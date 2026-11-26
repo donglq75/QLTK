@@ -1,5 +1,16 @@
 <?php
 declare(strict_types=1);
+$isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+ini_set('session.use_strict_mode', '1');
+ini_set('session.cookie_httponly', '1');
+ini_set('session.cookie_samesite', 'Lax');
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'secure' => $isHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
 session_start();
 $cfgFile=__DIR__.'/config.php'; if(!file_exists($cfgFile)){http_response_code(503);exit('Chưa cấu hình. Làm theo README.md.');}
 $cfg=require $cfgFile;
@@ -13,7 +24,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($_SESSION['csrf']??'',(string)($_POST['csrf']??''))){$error='Phiên biểu mẫu hết hạn; vui lòng thử lại.';}
  elseif(isset($_POST['login'])){$q=$db->prepare('SELECT * FROM users WHERE email=? AND active=1');$q->execute([trim($_POST['email']??'')]);$u=$q->fetch();if($u&&password_verify((string)($_POST['password']??''),$u['password_hash'])){session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['name']=$u['name'];$_SESSION['role']=$u['role'];header('Location: index.php');exit;}else $error='Email hoặc mật khẩu không đúng.';}
  elseif(isset($_POST['logout'])){session_destroy();header('Location: index.php');exit;}
- else{need_login();$action=$_POST['action']??'';try{
+ else{need_login();if(($_SESSION['role']??'')!=='admin'){$error='Tài khoản hiện chỉ có quyền xem; cần quyền quản trị để thay đổi dữ liệu.';}else{$action=$_POST['action']??'';try{
   if($action==='project'){$q=$db->prepare('INSERT INTO projects(code,name,project_type,owner_company,description,created_by) VALUES(?,?,?,?,?,?)');$q->execute([trim($_POST['code']),trim($_POST['name']),trim($_POST['project_type']),trim($_POST['owner_company']),trim($_POST['description']),$_SESSION['uid']]);}
   elseif($action==='document'){$q=$db->prepare('INSERT INTO documents(project_id,doc_code,title,stage,discipline,current_revision,consultant,onedrive_url,notes) VALUES(?,?,?,?,?,?,?,?,?)');$q->execute([(int)$_POST['project_id'],trim($_POST['doc_code']),trim($_POST['title']),trim($_POST['stage']),trim($_POST['discipline']),trim($_POST['revision']),trim($_POST['consultant']),trim($_POST['url']),trim($_POST['notes'])]);}
   elseif($action==='submission'){$did=(int)$_POST['document_id'];$rev=trim($_POST['revision']);$q=$db->prepare('INSERT INTO submissions(document_id,revision,submitted_at,status,onedrive_url,notes,created_by) VALUES(?,?,?,?,?,?,?)');$q->execute([$did,$rev,$_POST['submitted_at']?:null,trim($_POST['status']),trim($_POST['url']),trim($_POST['notes']),$_SESSION['uid']]);$db->prepare('UPDATE documents SET current_revision=?,current_status=? WHERE id=?')->execute([$rev,trim($_POST['status']),$did]);}
@@ -24,7 +35,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif($action==='payment'){$q=$db->prepare('INSERT INTO payments(package_id,stage,milestone,contract_percent,amount,product_status,request_date,status,notes) VALUES(?,?,?,?,?,?,?,?,?)');$q->execute([(int)$_POST['package_id'],trim($_POST['stage']),trim($_POST['milestone']),$_POST['contract_percent']!==''?$_POST['contract_percent']:null,$_POST['amount']!==''?$_POST['amount']:null,trim($_POST['product_status']),$_POST['request_date']?:null,trim($_POST['status']),trim($_POST['notes'])]);}
   elseif($action==='tender_score'){$q=$db->prepare('INSERT INTO tender_scores(project_id,bidder,criterion,max_score,score,comment,evaluated_by) VALUES(?,?,?,?,?,?,?)');$q->execute([(int)$_POST['project_id'],trim($_POST['bidder']),trim($_POST['criterion']),$_POST['max_score'],$_POST['score'],trim($_POST['comment']),$_SESSION['name']]);}
   header('Location: index.php?page='.rawurlencode($_POST['return_page']??'home'));exit;
- }catch(Throwable $e){$error='Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}
+ }catch(Throwable $e){$error='Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
 }
 $page=$_GET['page']??'home';
 if(empty($_SESSION['uid'])){?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập QLTK</title><style>body{font:16px Arial;background:#f3f6fb;color:#17304e}.box{max-width:420px;margin:10vh auto;background:#fff;padding:30px;border-radius:16px;box-shadow:0 8px 32px #17375e18}input{box-sizing:border-box;width:100%;padding:12px;margin:7px 0 16px;border:1px solid #c9d5e5;border-radius:8px}button{background:#1458a6;color:white;border:0;padding:12px 18px;border-radius:8px;font-weight:bold}.err{color:#9b1c1c}</style><div class="box"><h1><?=h($cfg['app_name'])?></h1><p>Đăng nhập để quản lý hồ sơ dự án.</p><?php if($error):?><p class="err"><?=h($error)?></p><?php endif?><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><label>Email</label><input type="email" name="email" required><label>Mật khẩu</label><input type="password" name="password" required><button name="login" value="1">Đăng nhập</button></form><p><small>Quản trị viên: chạy setup.php một lần để khởi tạo.</small></p></div></html><?php exit;}
