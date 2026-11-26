@@ -1,0 +1,43 @@
+# QLTK thử nghiệm — gói cài đặt
+
+Bản MVP PHP 7.4 + MySQL cho một dự án thử nghiệm. Giao diện co giãn cho PC và Android. Ứng dụng lưu thông tin quản lý trong MySQL; hồ sơ/bản vẽ vẫn nằm trên OneDrive và được tham chiếu bằng liên kết.
+
+## Có trong bản này
+
+- Đăng nhập quản trị ban đầu, mật khẩu được băm; biểu mẫu có CSRF token.
+- Danh mục dự án.
+- Danh mục hồ sơ theo giai đoạn/bộ môn, ghi nhận từng lần nộp và phiên bản.
+- Kết quả rà soát theo bộ môn/tiêu chí: Đạt, Đạt có điều kiện, Chưa đạt.
+- Theo dõi hồ sơ trình Chủ tịch, kết quả phê duyệt và bộ phát hành/đơn vị nhận.
+- Thông tin gói mời thầu TVTK, TOR, tiến độ, giai đoạn và tỷ lệ phí.
+- Ghi điểm từng tiêu chí chấm thầu kỹ thuật.
+- Theo dõi đề nghị tạm ứng/thanh toán theo giai đoạn, mốc hợp đồng, trạng thái sản phẩm và tỷ lệ/số tiền.
+
+## Cài trên DirectAdmin
+
+1. Tạo subdomain `qltk.ezc.vn`, gán thư mục riêng, bật PHP 7.4 cho riêng subdomain nếu hosting hỗ trợ.
+2. Tạo database MySQL và user riêng cho ứng dụng; cấp quyền database cho user đó. Ghi lại host, tên database, username và mật khẩu để tự nhập vào cấu hình.
+3. Bật HTTPS/SSL cho subdomain trước khi nhập dữ liệu hoặc đăng nhập.
+4. Tải toàn bộ nội dung thư mục này lên document root của subdomain. Không tải lên thư mục của website chính.
+5. Sao chép `config.example.php` thành `config.php`; điền thông tin MySQL. Đổi `setup_key` thành một chuỗi ngẫu nhiên dài ít nhất 32 ký tự. Không gửi file cấu hình hoặc khóa này cho người khác.
+6. Mở `https://qltk.ezc.vn/setup.php`, điền mã cài đặt, tên, email và mật khẩu quản trị (tối thiểu 12 ký tự).
+7. Sau khi trang báo cài đặt xong, xóa `setup.php` khỏi hosting bằng File Manager. Giữ `installed.lock` để ngăn cài đặt lại.
+8. Đăng nhập tại `https://qltk.ezc.vn/` và tạo một dự án thử nghiệm.
+
+Nếu PHP không thể đọc `schema.sql`, hoặc hosting không cho chạy câu lệnh tạo bảng, có thể nhập `schema.sql` từ mục phpMyAdmin rồi chạy lại bước setup.
+
+## Dùng thử an toàn
+
+- Bắt đầu với một dự án, một gói TVTK và một số hồ sơ đại diện; sao chép biểu mẫu thật nhưng thay thông tin nhạy cảm nếu cần.
+- Không tải bản vẽ lên hosting. Tạo thư mục/bộ hồ sơ trên OneDrive và dán liên kết vào trường tương ứng. Chia sẻ OneDrive theo phạm vi cần thiết; ứng dụng không tự cấp quyền OneDrive.
+- Bản này không gửi email, không đăng nhập Microsoft, không đồng bộ OneDrive, không xử lý tệp đính kèm và chưa có phân quyền theo phòng ban. Các tài khoản người dùng bổ sung cần được tạo trực tiếp trong database ở bản này, vì vậy trước mắt chỉ dùng tài khoản quản trị cho thử nghiệm cá nhân.
+- Bộ phát hành hiện ghi nhận đường dẫn và người nhận; chưa tự chụp/khóa danh sách phiên bản thành manifest. Trước khi phát hành chính thức, cần bổ sung bước chốt thành phần và kiểm tra phê duyệt.
+- PHP 7.4 đã hết vòng đời hỗ trợ bảo mật. Chỉ dùng môi trường thử nghiệm có giới hạn; trước khi đưa hồ sơ thật hoặc cho nhiều người dùng, nâng hosting lên PHP còn được hỗ trợ và bổ sung tài khoản/role, nhật ký thao tác, sao lưu, kiểm soát liên kết và quy trình chốt phiên bản.
+
+## Cấu trúc tệp
+
+- `index.php`: ứng dụng.
+- `setup.php`: cài một lần; xóa sau khi cài.
+- `schema.sql`: cấu trúc database.
+- `config.example.php`: mẫu cấu hình; sao chép thành `config.php`.
+- `.htaccess`: tắt liệt kê thư mục và chặn truy cập trực tiếp vào cấu hình/schema trên Apache.
