@@ -30,7 +30,7 @@ Nếu PHP không thể đọc `schema.sql`, hoặc hosting không cho chạy câ
 
 - Bắt đầu với một dự án, một gói TVTK và một số hồ sơ đại diện; sao chép biểu mẫu thật nhưng thay thông tin nhạy cảm nếu cần.
 - Không tải bản vẽ lên hosting. Tạo thư mục/bộ hồ sơ trên OneDrive và dán liên kết vào trường tương ứng. Chia sẻ OneDrive theo phạm vi cần thiết; ứng dụng không tự cấp quyền OneDrive.
-- Bản này không gửi email, không đăng nhập Microsoft, không đồng bộ OneDrive, không xử lý tệp đính kèm và chưa có phân quyền theo phòng ban. Các tài khoản người dùng bổ sung cần được tạo trực tiếp trong database ở bản này, vì vậy trước mắt chỉ dùng tài khoản quản trị cho thử nghiệm cá nhân.
+- Bản này không gửi email, không đăng nhập Microsoft, không đồng bộ OneDrive, không xử lý tệp đính kèm và chưa có phân quyền theo phòng ban. Chỉ tài khoản có role admin được phép ghi dữ liệu; tài khoản member (nếu được tạo trực tiếp trong database) chỉ xem. Chưa có giao diện quản lý tài khoản, vì vậy trước mắt chỉ dùng tài khoản quản trị cho thử nghiệm cá nhân.
 - Bộ phát hành hiện ghi nhận đường dẫn và người nhận; chưa tự chụp/khóa danh sách phiên bản thành manifest. Trước khi phát hành chính thức, cần bổ sung bước chốt thành phần và kiểm tra phê duyệt.
 - PHP 7.4 đã hết vòng đời hỗ trợ bảo mật. Do hosting hiện chỉ hỗ trợ tối đa PHP 7.4, chỉ dùng môi trường thử nghiệm có giới hạn; trước khi đưa hồ sơ thật hoặc cho nhiều người dùng, cần nâng hosting lên phiên bản PHP còn được hỗ trợ và bổ sung tài khoản/role, nhật ký thao tác, sao lưu, kiểm soát liên kết và quy trình chốt phiên bản.
 
