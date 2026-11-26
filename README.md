@@ -15,14 +15,14 @@ Bản MVP PHP 7.4 + MySQL cho một dự án thử nghiệm. Giao diện co giã
 
 ## Cài trên DirectAdmin
 
-1. Tạo subdomain `qltk.ezc.vn`, gán thư mục riêng, bật PHP 7.4 cho riêng subdomain nếu hosting hỗ trợ.
+1. Tạo subdomain `pm.ezc.vn`, gán thư mục riêng và chọn PHP 7.4 cho subdomain (theo giới hạn hosting hiện tại).
 2. Tạo database MySQL và user riêng cho ứng dụng; cấp quyền database cho user đó. Ghi lại host, tên database, username và mật khẩu để tự nhập vào cấu hình.
-3. Bật HTTPS/SSL cho subdomain trước khi nhập dữ liệu hoặc đăng nhập.
-4. Tải toàn bộ nội dung thư mục này lên document root của subdomain. Không tải lên thư mục của website chính.
-5. Sao chép `config.example.php` thành `config.php`; điền thông tin MySQL. Đổi `setup_key` thành một chuỗi ngẫu nhiên dài ít nhất 32 ký tự. Không gửi file cấu hình hoặc khóa này cho người khác.
-6. Mở `https://qltk.ezc.vn/setup.php`, điền mã cài đặt, tên, email và mật khẩu quản trị (tối thiểu 12 ký tự).
+3. Bật HTTPS/SSL cho `pm.ezc.vn` trước khi nhập dữ liệu hoặc đăng nhập.
+4. Tải toàn bộ nội dung thư mục này lên document root của subdomain. Không tải lên thư mục của website chính. Bảo đảm file ẩn `.htaccess` cũng được tải lên; file này tắt liệt kê thư mục và chặn truy cập web trực tiếp vào file cấu hình mẫu, cấu hình thật, schema và dấu cài đặt trên Apache 2.4.
+5. Sao chép `config.example.php` thành `config.php`; điền thông tin MySQL. Đổi `setup_key` thành một chuỗi ngẫu nhiên dài ít nhất 32 ký tự. Không tải `config.php` lên GitHub và không gửi file cấu hình hoặc khóa này cho người khác.
+6. Mở `https://pm.ezc.vn/setup.php`, điền mã cài đặt, tên, email và mật khẩu quản trị (tối thiểu 12 ký tự).
 7. Sau khi trang báo cài đặt xong, xóa `setup.php` khỏi hosting bằng File Manager. Giữ `installed.lock` để ngăn cài đặt lại.
-8. Đăng nhập tại `https://qltk.ezc.vn/` và tạo một dự án thử nghiệm.
+8. Đăng nhập tại `https://pm.ezc.vn/` và tạo một dự án thử nghiệm.
 
 Nếu PHP không thể đọc `schema.sql`, hoặc hosting không cho chạy câu lệnh tạo bảng, có thể nhập `schema.sql` từ mục phpMyAdmin rồi chạy lại bước setup.
 
@@ -32,7 +32,7 @@ Nếu PHP không thể đọc `schema.sql`, hoặc hosting không cho chạy câ
 - Không tải bản vẽ lên hosting. Tạo thư mục/bộ hồ sơ trên OneDrive và dán liên kết vào trường tương ứng. Chia sẻ OneDrive theo phạm vi cần thiết; ứng dụng không tự cấp quyền OneDrive.
 - Bản này không gửi email, không đăng nhập Microsoft, không đồng bộ OneDrive, không xử lý tệp đính kèm và chưa có phân quyền theo phòng ban. Các tài khoản người dùng bổ sung cần được tạo trực tiếp trong database ở bản này, vì vậy trước mắt chỉ dùng tài khoản quản trị cho thử nghiệm cá nhân.
 - Bộ phát hành hiện ghi nhận đường dẫn và người nhận; chưa tự chụp/khóa danh sách phiên bản thành manifest. Trước khi phát hành chính thức, cần bổ sung bước chốt thành phần và kiểm tra phê duyệt.
-- PHP 7.4 đã hết vòng đời hỗ trợ bảo mật. Chỉ dùng môi trường thử nghiệm có giới hạn; trước khi đưa hồ sơ thật hoặc cho nhiều người dùng, nâng hosting lên PHP còn được hỗ trợ và bổ sung tài khoản/role, nhật ký thao tác, sao lưu, kiểm soát liên kết và quy trình chốt phiên bản.
+- PHP 7.4 đã hết vòng đời hỗ trợ bảo mật. Do hosting hiện chỉ hỗ trợ tối đa PHP 7.4, chỉ dùng môi trường thử nghiệm có giới hạn; trước khi đưa hồ sơ thật hoặc cho nhiều người dùng, cần nâng hosting lên phiên bản PHP còn được hỗ trợ và bổ sung tài khoản/role, nhật ký thao tác, sao lưu, kiểm soát liên kết và quy trình chốt phiên bản.
 
 ## Cấu trúc tệp
 
