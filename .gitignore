@@ -1,0 +1,25 @@
+# Local configuration and secrets
+/config.php
+/.env
+/.env.*
+!/.env.example
+/installed.lock
+/onedrive.json
+/onedrive_private/
+/qltk_private/
+
+# Runtime data and logs
+*.log
+/logs/
+/tmp/
+
+# Local development / build output
+/vendor/
+/node_modules/
+/.idea/
+/.vscode/
+/android/.gradle/
+/android/local.properties
+/android/**/build/
+.DS_Store
+Thumbs.db
