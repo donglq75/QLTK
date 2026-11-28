@@ -3,14 +3,18 @@ package vn.ezc.qltk;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -25,12 +29,14 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
+    private static final String TAG = "QLTK-WebView";
     private static final String HOME = "https://pm.ezc.vn/";
     private WebView webView;
     private ProgressBar progressBar;
     private LinearLayout errorPanel;
     private TextView errorText;
     private ValueCallback<Uri[]> filePathCallback;
+    private boolean loadFailed = false;
     private static final int FILE_CHOOSER_REQUEST = 501;
 
     @Override
@@ -80,6 +86,7 @@ public class MainActivity extends Activity {
         Button retry = new Button(this);
         retry.setText("Tải lại");
         retry.setOnClickListener(v -> {
+            loadFailed = false;
             errorPanel.setVisibility(View.GONE);
             webView.loadUrl(HOME);
         });
@@ -88,6 +95,10 @@ public class MainActivity extends Activity {
         errorPanel.addView(retry, buttonParams);
         root.addView(errorPanel, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
@@ -131,22 +142,44 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                loadFailed = false;
                 errorPanel.setVisibility(View.GONE);
                 progressBar.setVisibility(View.VISIBLE);
+                Log.i(TAG, "Page started: " + url);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
-                errorPanel.setVisibility(View.GONE);
+                if (!loadFailed) errorPanel.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                Log.i(TAG, "Page finished: " + url);
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                String url = error == null ? "(không xác định)" : error.getUrl();
+                int code = error == null ? -1 : error.getPrimaryError();
+                String reason = sslErrorName(code);
+                Log.e(TAG, "SSL error " + code + " (" + reason + ") at " + url);
+                handler.cancel();
+                showLoadError("Kết nối HTTPS bị WebView từ chối.\n"
+                        + "Lý do: " + reason + " (mã " + code + ")\n"
+                        + "Địa chỉ: " + url + "\n\n"
+                        + "Ứng dụng đã chặn kết nối không an toàn. "
+                        + "Hãy gửi ảnh thông báo này để kiểm tra chứng chỉ máy chủ.");
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    showLoadError("Không tải được trang QLTK. Kiểm tra kết nối Internet rồi nhấn Tải lại.\nMã lỗi: "
-                            + error.getErrorCode());
+                    String detail = error == null ? "" : String.valueOf(error.getDescription());
+                    int code = error == null ? -1 : error.getErrorCode();
+                    Log.e(TAG, "Load error " + code + ": " + detail + " at " + request.getUrl());
+                    showLoadError("Không tải được trang QLTK.\n"
+                            + "Mã lỗi: " + code + "\nChi tiết: " + detail
+                            + "\nĐịa chỉ: " + request.getUrl()
+                            + "\n\nKiểm tra kết nối Internet rồi nhấn Tải lại.");
                 }
             }
 
@@ -154,14 +187,18 @@ public class MainActivity extends Activity {
             public void onReceivedHttpError(WebView view, WebResourceRequest request,
                                             android.webkit.WebResourceResponse response) {
                 if (request.isForMainFrame() && response.getStatusCode() >= 400) {
+                    Log.e(TAG, "HTTP " + response.getStatusCode() + " at " + request.getUrl());
                     showLoadError("Máy chủ trả về lỗi HTTP " + response.getStatusCode()
-                            + ". Bạn thử nhấn Tải lại sau nhé.");
+                            + ".\nĐịa chỉ: " + request.getUrl()
+                            + "\n\nBạn thử nhấn Tải lại sau nhé.");
                 }
             }
 
             @Override
             public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
-                showLoadError("Trình hiển thị trang vừa bị dừng. Nhấn Tải lại để mở QLTK.");
+                Log.e(TAG, "WebView renderer process gone");
+                showLoadError("Trình hiển thị trang vừa bị dừng.\n"
+                        + "Nhấn Tải lại để mở QLTK.");
                 return true;
             }
         });
@@ -186,6 +223,13 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+                Log.d(TAG, "JS console " + message.messageLevel() + ": "
+                        + message.message() + " (" + message.sourceId() + ":" + message.lineNumber() + ")");
+                return true;
+            }
         });
 
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
@@ -200,7 +244,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String sslErrorName(int code) {
+        switch (code) {
+            case SslError.SSL_NOTYETVALID: return "Chứng chỉ chưa đến thời hạn hiệu lực";
+            case SslError.SSL_EXPIRED: return "Chứng chỉ đã hết hạn";
+            case SslError.SSL_IDMISMATCH: return "Chứng chỉ không khớp tên miền";
+            case SslError.SSL_UNTRUSTED: return "Không tin cậy đơn vị cấp chứng chỉ";
+            case SslError.SSL_DATE_INVALID: return "Ngày giờ chứng chỉ không hợp lệ";
+            case SslError.SSL_INVALID: return "Chứng chỉ SSL không hợp lệ";
+            default: return "Lỗi chứng chỉ HTTPS chưa xác định";
+        }
+    }
+
     private void showLoadError(String message) {
+        loadFailed = true;
         if (errorText != null) errorText.setText(message);
         if (errorPanel != null) errorPanel.setVisibility(View.VISIBLE);
         if (progressBar != null) progressBar.setVisibility(View.GONE);
