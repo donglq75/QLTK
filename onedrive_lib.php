@@ -78,7 +78,7 @@ function qltk_od_token(array $data): array {
         'redirect_uri' => QLTK_ONEDRIVE_REDIRECT_URI,
         'scope' => 'offline_access Files.ReadWrite User.Read',
     ]);
-    $result = qltk_od_http('https://login.microsoftonline.com/consumers/oauth2/v2.0/token', ['Content-Type: application/x-www-form-urlencoded'], $post, 'POST');
+    $result = qltk_od_http('https://login.microsoftonline.com/organizations/oauth2/v2.0/token', ['Content-Type: application/x-www-form-urlencoded'], $post, 'POST');
     $token = $result['json'];
     if (empty($token['access_token'])) throw new RuntimeException('Microsoft không cấp access token mới. Hãy kết nối lại.');
     $data['access_token'] = $token['access_token'];
