@@ -21,7 +21,7 @@ if (isset($_GET['od_connect'])) {
  if (!qltk_od_ready($od)) { header('Location: index.php?page=onedrive'); exit; }
  $_SESSION['od_oauth_state']=bin2hex(random_bytes(24));
  $params=http_build_query(['client_id'=>QLTK_ONEDRIVE_CLIENT_ID,'response_type'=>'code','redirect_uri'=>QLTK_ONEDRIVE_REDIRECT_URI,'response_mode'=>'query','scope'=>'offline_access Files.ReadWrite User.Read','state'=>$_SESSION['od_oauth_state'],'prompt'=>'select_account']);
- header('Location: https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?'.$params); exit;
+ header('Location: https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?'.$params); exit;
 }
 try{$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);}catch(Throwable $e){http_response_code(503);exit('Không kết nối được database. Kiểm tra cấu hình hosting.');}
 function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
