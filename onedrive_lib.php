@@ -43,12 +43,12 @@ function qltk_od_write(array $data): void {
 function qltk_od_ready(array $data): bool {
     return !empty($data['client_secret']);
 }
-function qltk_od_http(string $url, array $headers = [], ?string $body = null): array {
+function qltk_od_http(string $url, array $headers = [], ?string $body = null, string $method = 'GET'): array {
     if (!function_exists('curl_init')) throw new RuntimeException('Hosting chưa bật PHP cURL.');
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CUSTOMREQUEST => $body === null ? 'GET' : 'POST',
+        CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_CONNECTTIMEOUT => 20,
@@ -78,7 +78,7 @@ function qltk_od_token(array $data): array {
         'redirect_uri' => QLTK_ONEDRIVE_REDIRECT_URI,
         'scope' => 'offline_access Files.ReadWrite User.Read',
     ]);
-    $result = qltk_od_http('https://login.microsoftonline.com/consumers/oauth2/v2.0/token', ['Content-Type: application/x-www-form-urlencoded'], $post);
+    $result = qltk_od_http('https://login.microsoftonline.com/consumers/oauth2/v2.0/token', ['Content-Type: application/x-www-form-urlencoded'], $post, 'POST');
     $token = $result['json'];
     if (empty($token['access_token'])) throw new RuntimeException('Microsoft không cấp access token mới. Hãy kết nối lại.');
     $data['access_token'] = $token['access_token'];
@@ -103,7 +103,7 @@ function qltk_od_upload(string $localPath, string $fileName, array $data): array
     $result = qltk_od_http($url, [
         'Authorization: Bearer ' . $data['access_token'],
         'Content-Type: ' . $mime,
-    ], $content);
+    ], $content, 'PUT');
     $item = $result['json'];
     return [
         'name' => $item['name'] ?? $safeName,
