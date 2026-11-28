@@ -30,7 +30,7 @@ try {
         'redirect_uri' => QLTK_ONEDRIVE_REDIRECT_URI,
         'scope' => 'offline_access Files.ReadWrite User.Read',
     ]);
-    $ch = curl_init('https://login.microsoftonline.com/consumers/oauth2/v2.0/token');
+    $ch = curl_init('https://login.microsoftonline.com/organizations/oauth2/v2.0/token');
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$post,CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded'],CURLOPT_CONNECTTIMEOUT=>20,CURLOPT_TIMEOUT=>45]);
     $response = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
