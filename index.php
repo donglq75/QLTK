@@ -14,6 +14,15 @@ session_set_cookie_params([
 session_start();
 $cfgFile=__DIR__.'/config.php'; if(!file_exists($cfgFile)){http_response_code(503);exit('Chưa cấu hình. Làm theo README.md.');}
 $cfg=require $cfgFile;
+require_once __DIR__ . '/onedrive_lib.php';
+if (isset($_GET['od_connect'])) {
+ if (empty($_SESSION['uid']) || ($_SESSION['role'] ?? '') !== 'admin') { http_response_code(403); exit('Không có quyền.'); }
+ $od=qltk_od_read();
+ if (!qltk_od_ready($od)) { header('Location: index.php?page=onedrive'); exit; }
+ $_SESSION['od_oauth_state']=bin2hex(random_bytes(24));
+ $params=http_build_query(['client_id'=>QLTK_ONEDRIVE_CLIENT_ID,'response_type'=>'code','redirect_uri'=>QLTK_ONEDRIVE_REDIRECT_URI,'response_mode'=>'query','scope'=>'offline_access Files.ReadWrite User.Read','state'=>$_SESSION['od_oauth_state'],'prompt'=>'select_account']);
+ header('Location: https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?'.$params); exit;
+}
 try{$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);}catch(Throwable $e){http_response_code(503);exit('Không kết nối được database. Kiểm tra cấu hình hosting.');}
 function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function safe_url($v){$u=trim((string)$v);$scheme=strtolower((string)parse_url($u,PHP_URL_SCHEME));return in_array($scheme,['http','https'],true)?h($u):'';}
@@ -25,7 +34,29 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  elseif(isset($_POST['login'])){$q=$db->prepare('SELECT * FROM users WHERE email=? AND active=1');$q->execute([trim($_POST['email']??'')]);$u=$q->fetch();if($u&&password_verify((string)($_POST['password']??''),$u['password_hash'])){session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['name']=$u['name'];$_SESSION['role']=$u['role'];header('Location: index.php');exit;}else $error='Email hoặc mật khẩu không đúng.';}
  elseif(isset($_POST['logout'])){session_destroy();header('Location: index.php');exit;}
  else{need_login();if(($_SESSION['role']??'')!=='admin'){$error='Tài khoản hiện chỉ có quyền xem; cần quyền quản trị để thay đổi dữ liệu.';}else{$action=$_POST['action']??'';try{
-  if($action==='project'){$q=$db->prepare('INSERT INTO projects(code,name,project_type,owner_company,description,created_by) VALUES(?,?,?,?,?,?)');$q->execute([trim($_POST['code']),trim($_POST['name']),trim($_POST['project_type']),trim($_POST['owner_company']),trim($_POST['description']),$_SESSION['uid']]);$newProjectId=(int)$db->lastInsertId();$core=$db->query('SELECT id FROM disciplines WHERE is_core=1 AND active=1')->fetchAll();$link=$db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)');foreach($core as $item){$link->execute([$newProjectId,(int)$item['id']]);}$defaults=[['project','Mã dự án','project_code',10,1,1],['area','Khu vực','area_code',20,0,0],['building','Công trình','building_code',30,0,0],['discipline','Bộ môn','discipline_code',40,1,1],['stage','Giai đoạn','stage_text',50,1,1],['title','Tên bản vẽ','title_text',60,1,1],['revision','Phiên bản','revision_text',70,1,0]];$cq=$db->prepare('INSERT INTO project_code_components(project_id,component_key,label,source_type,sort_order,separator_after,enabled,required) VALUES(?,?,?,?,?,\'_\',1,?)');foreach($defaults as $c){$cq->execute([$newProjectId,$c[0],$c[1],$c[2],$c[3],$c[5]]);}}
+  if($action==='onedrive_save'){
+   $secret=trim((string)($_POST['client_secret']??''));
+   $od=qltk_od_read();
+   if($secret!==''){
+    if(strlen($secret)<20||strlen($secret)>500)throw new RuntimeException('Client Secret không hợp lệ.');
+    $od['client_secret']=$secret;
+   }
+   if(empty($od['client_secret']))throw new RuntimeException('Bạn cần nhập Client Secret lần đầu.');
+   qltk_od_write($od);
+   $_SESSION['od_notice']='Đã lưu cấu hình bảo mật OneDrive trên hosting.';
+   header('Location: index.php?page=onedrive');exit;
+  }
+  elseif($action==='onedrive_upload'){
+   $od=qltk_od_read();
+   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi tải tệp.');
+   if(empty($_FILES['od_file'])||($_FILES['od_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Chưa chọn được tệp hoặc tải tệp lên bị lỗi.');
+   if((int)$_FILES['od_file']['size']>4194304)throw new RuntimeException('Tệp thử nghiệm tối đa 4 MB.');
+   $uploaded=qltk_od_upload((string)$_FILES['od_file']['tmp_name'],(string)$_FILES['od_file']['name'],$od);
+   $_SESSION['od_last_upload']=$uploaded;
+   $_SESSION['od_notice']='Tải tệp lên OneDrive thành công.';
+   header('Location: index.php?page=onedrive');exit;
+  }
+  elseif($action==='project'){$q=$db->prepare('INSERT INTO projects(code,name,project_type,owner_company,description,created_by) VALUES(?,?,?,?,?,?)');$q->execute([trim($_POST['code']),trim($_POST['name']),trim($_POST['project_type']),trim($_POST['owner_company']),trim($_POST['description']),$_SESSION['uid']]);$newProjectId=(int)$db->lastInsertId();$core=$db->query('SELECT id FROM disciplines WHERE is_core=1 AND active=1')->fetchAll();$link=$db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)');foreach($core as $item){$link->execute([$newProjectId,(int)$item['id']]);}$defaults=[['project','Mã dự án','project_code',10,1,1],['area','Khu vực','area_code',20,0,0],['building','Công trình','building_code',30,0,0],['discipline','Bộ môn','discipline_code',40,1,1],['stage','Giai đoạn','stage_text',50,1,1],['title','Tên bản vẽ','title_text',60,1,1],['revision','Phiên bản','revision_text',70,1,0]];$cq=$db->prepare('INSERT INTO project_code_components(project_id,component_key,label,source_type,sort_order,separator_after,enabled,required) VALUES(?,?,?,?,?,\'_\',1,?)');foreach($defaults as $c){$cq->execute([$newProjectId,$c[0],$c[1],$c[2],$c[3],$c[5]]);}}
   elseif($action==='project_area'){$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên khu vực.');$q=$db->prepare('INSERT INTO project_areas(project_id,code,name,sort_order) VALUES(?,?,?,?)');$q->execute([$pid,$code,$name,(int)($_POST['sort_order']??0)]);}
   elseif($action==='project_area_update'){$id=(int)($_POST['area_id']??0);$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên khu vực.');$q=$db->prepare('UPDATE project_areas SET code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);if(!$q->rowCount()&&$q->errorCode()!=='00000')throw new RuntimeException('Không cập nhật được khu vực.');}
   elseif($action==='project_building_update'){$id=(int)($_POST['building_id']??0);$pid=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên công trình.');if($areaId>0){$check=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$check->execute([$areaId,$pid]);if(!$check->fetchColumn())throw new RuntimeException('Khu vực không thuộc dự án.');}$q=$db->prepare('UPDATE project_buildings SET area_id=?,code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$areaId?:null,$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);}
@@ -43,9 +74,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif($action==='payment'){$q=$db->prepare('INSERT INTO payments(package_id,stage,milestone,contract_percent,amount,product_status,request_date,status,notes) VALUES(?,?,?,?,?,?,?,?,?)');$q->execute([(int)$_POST['package_id'],trim($_POST['stage']),trim($_POST['milestone']),$_POST['contract_percent']!==''?$_POST['contract_percent']:null,$_POST['amount']!==''?$_POST['amount']:null,trim($_POST['product_status']),$_POST['request_date']?:null,trim($_POST['status']),trim($_POST['notes'])]);}
   elseif($action==='tender_score'){$q=$db->prepare('INSERT INTO tender_scores(project_id,bidder,criterion,max_score,score,comment,evaluated_by) VALUES(?,?,?,?,?,?,?)');$q->execute([(int)$_POST['project_id'],trim($_POST['bidder']),trim($_POST['criterion']),$_POST['max_score'],$_POST['score'],trim($_POST['comment']),$_SESSION['name']]);}
   header('Location: index.php?page='.rawurlencode($_POST['return_page']??'home'));exit;
- }catch(Throwable $e){$error='Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
+ }catch(Throwable $e){$error=(strpos((string)$action,'onedrive_')===0)?$e->getMessage():'Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
 }
 $page=$_GET['page']??'home';
+if($page==='onedrive' && ($_SESSION['role']??'')!=='admin'){header('Location: index.php');exit;}
+$odPageData=qltk_od_read();
+$odConnected=!empty($odPageData['access_token']);
+$odNotice=$_SESSION['od_notice']??'';unset($_SESSION['od_notice']);
+$odLastUpload=$_SESSION['od_last_upload']??null;unset($_SESSION['od_last_upload']);
 if(empty($_SESSION['uid'])){?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập QLTK</title><style>body{font:16px Arial;background:#f3f6fb;color:#17304e}.box{max-width:420px;margin:10vh auto;background:#fff;padding:30px;border-radius:16px;box-shadow:0 8px 32px #17375e18}input{box-sizing:border-box;width:100%;padding:12px;margin:7px 0 16px;border:1px solid #c9d5e5;border-radius:8px}button{background:#1458a6;color:white;border:0;padding:12px 18px;border-radius:8px;font-weight:bold}.err{color:#9b1c1c}</style><div class="box"><h1><?=h($cfg['app_name'])?></h1><p>Đăng nhập để quản lý hồ sơ dự án.</p><?php if($error):?><p class="err"><?=h($error)?></p><?php endif?><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><label>Email</label><input type="email" name="email" required><label>Mật khẩu</label><input type="password" name="password" required><button name="login" value="1">Đăng nhập</button></form><p><small>Quản trị viên: chạy setup.php một lần để khởi tạo.</small></p></div></html><?php exit;}
 $projects=$db->query('SELECT * FROM projects ORDER BY created_at DESC')->fetchAll();
 $projectAreas=$db->query('SELECT a.*,p.name project_name FROM project_areas a JOIN projects p ON p.id=a.project_id ORDER BY p.name,a.sort_order,a.name')->fetchAll();
@@ -66,8 +102,49 @@ function field($label,$name,$type='text',$required=false,$placeholder=''){echo '
 function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name).'" rows="2"></textarea></label>';}
 ?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=h($cfg['app_name'])?></title><style>
 :root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}header{background:white;border-bottom:1px solid var(--line);padding:15px 22px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:3}header strong{font-size:19px;color:var(--blue)}header small{color:var(--muted)}.wrap{max-width:1250px;margin:22px auto;padding:0 16px}.nav{display:flex;gap:8px;overflow:auto;margin-bottom:18px}.nav a{white-space:nowrap;text-decoration:none;background:#fff;color:var(--ink);padding:10px 13px;border-radius:9px;border:1px solid var(--line)}.nav a.active{background:var(--blue);color:white}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:14px;box-shadow:0 2px 9px #17375e08}.card h2,.card h3{margin:0 0 14px}.stat{font-size:26px;font-weight:bold;color:var(--blue)}.muted{color:var(--muted)}form label{display:block;font-size:13px;font-weight:bold;margin:10px 0;color:#455971}input,select,textarea{width:100%;padding:10px;margin-top:5px;border:1px solid #cbd6e3;border-radius:7px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{background:var(--blue);color:white;border:0;border-radius:7px;padding:10px 14px;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-block;margin-top:7px}table{border-collapse:collapse;width:100%;background:#fff}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:#52657c;background:#f7f9fc}td{font-size:13px}a{color:var(--blue)}.scroll{overflow:auto}.notice{background:#fff7df;border:1px solid #f1d88b;padding:11px 14px;border-radius:9px;margin-bottom:14px}.error{background:#fff0f0;color:#8e2525;padding:10px;border-radius:8px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.cols{grid-template-columns:1fr}header{padding:12px}.wrap{margin:14px auto}.card{padding:14px}}
-</style><header><div><strong><?=h($cfg['app_name'])?></strong><br><small>Quản lý thiết kế · bản thử nghiệm</small></div><div><?=h($_SESSION['name'])?> <form style="display:inline" method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><button name="logout" value="1">Thoát</button></form></div></header><main class="wrap"><div class="notice">Bản thử nghiệm: hồ sơ được liên kết bằng URL OneDrive; không tải tệp lên hosting. Hãy chỉ nhập dữ liệu được phép dùng thử.</div><?php if($error):?><p class="error"><?=h($error)?></p><?php endif?><nav class="nav"><?php foreach(['home'=>'Tổng quan','projects'=>'Dự án','project_setup'=>'Bộ môn dự án','project_definition'=>'Định nghĩa dự án','documents'=>'Danh mục hồ sơ','reviews'=>'Rà soát','approvals'=>'TTr & phát hành','consultants'=>'TVTK & thanh toán'] as $k=>$v):?><a class="<?=$page===$k?'active':''?>" href="?page=<?=$k?>"><?=h($v)?></a><?php endforeach?></nav>
-<?php if($page==='home'):?><div class="grid"><section class="card"><div class="muted">Dự án</div><div class="stat"><?=count($projects)?></div></section><section class="card"><div class="muted">Hồ sơ trong danh mục</div><div class="stat"><?=count($docs)?></div></section><section class="card"><div class="muted">Lần nộp</div><div class="stat"><?=count($subs)?></div></section><section class="card"><div class="muted">Bộ trình/phê duyệt</div><div class="stat"><?=count($approvals)?></div></section></div><section class="card"><h2>Tiến độ hồ sơ gần đây</h2><div class="scroll"><table><tr><th>Dự án</th><th>Mã/Tên hồ sơ</th><th>Giai đoạn</th><th>Bộ môn</th><th>Phiên bản</th><th>Trạng thái</th></tr><?php foreach(array_slice($docs,0,12) as $d):?><tr><td><?=h($d['project_name'])?></td><td><?=h($d['doc_code'].' · '.$d['title'])?></td><td><?=h($d['stage'])?></td><td><?=h($d['discipline'])?></td><td><?=h($d['current_revision'])?></td><td><?=h($d['current_status'])?></td></tr><?php endforeach?></table></div></section>
+</style><header><div><strong><?=h($cfg['app_name'])?></strong><br><small>Quản lý thiết kế · bản thử nghiệm</small></div><div><?=h($_SESSION['name'])?> <form style="display:inline" method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><button name="logout" value="1">Thoát</button></form></div></header><main class="wrap"><div class="notice">Bản thử nghiệm QLTK. Tích hợp tải tệp OneDrive đang ở giai đoạn kiểm tra; khu vực OneDrive chỉ dành cho quản trị viên.</div><?php if($error):?><p class="error"><?=h($error)?></p><?php endif?><nav class="nav"><?php foreach(['home'=>'Tổng quan','projects'=>'Dự án','project_setup'=>'Bộ môn dự án','project_definition'=>'Định nghĩa dự án','documents'=>'Danh mục hồ sơ','reviews'=>'Rà soát','approvals'=>'TTr & phát hành','consultants'=>'TVTK & thanh toán'] as $k=>$v):?><a class="<?=$page===$k?'active':''?>" href="?page=<?=$k?>"><?=h($v)?></a><?php endforeach?><?php if(($_SESSION['role']??'')==='admin'):?><a class="<?=$page==='onedrive'?'active':''?>" href="?page=onedrive">OneDrive</a><?php endif?></nav>
+<?php if($page==='onedrive'):?>
+<section class="card">
+<h2>Kết nối OneDrive</h2>
+<p class="muted">QLTK chỉ sử dụng thư mục thử nghiệm <b>QLTK_test</b>. Tệp được gửi trực tiếp từ trình duyệt qua hosting tới OneDrive; không lưu thành tệp hồ sơ trên hosting.</p>
+<?php if($odNotice):?><p class="notice"><?=h($odNotice)?></p><?php endif?>
+<?php if($error):?><p class="error"><?=h($error)?></p><?php endif?>
+<p>Trạng thái: <b><?= $odConnected ? 'Đã kết nối Microsoft' : 'Chưa kết nối' ?></b></p>
+<div class="cols">
+<div>
+<h3>1. Cấu hình ứng dụng Microsoft</h3>
+<p class="muted">Client ID đã được tích hợp trong bản thử nghiệm. Nhập Client Secret vào ô bên dưới. Giá trị được gửi bằng POST và lưu ngoài thư mục public_html; không hiển thị lại trên màn hình.</p>
+<form method="post" autocomplete="off">
+<input type="hidden" name="csrf" value="<?=h(csrf())?>">
+<input type="hidden" name="action" value="onedrive_save">
+<input type="hidden" name="return_page" value="onedrive">
+<label>Client Secret<input type="password" name="client_secret" autocomplete="new-password" placeholder="<?=!empty($odPageData['client_secret'])?'Đã lưu — chỉ nhập khi cần thay mới':'Dán Client Secret Value vào đây'?>"></label>
+<button type="submit">Lưu cấu hình an toàn</button>
+</form>
+</div>
+<div>
+<h3>2. Xác thực tài khoản OneDrive</h3>
+<p class="muted">Sau khi lưu Client Secret, nhấn nút dưới đây và đăng nhập tài khoản Microsoft đã tạo ứng dụng. QLTK xin quyền Files.ReadWrite để tải tệp lên.</p>
+<?php if(!empty($odPageData['client_secret'])):?><a class="btn" href="index.php?od_connect=1">Kết nối / cấp quyền Microsoft</a><?php else:?><p class="muted">Hãy hoàn thành bước 1 trước.</p><?php endif?>
+</div>
+</div>
+</section>
+<section class="card">
+<h2>3. Thử tải tệp lên thư mục QLTK_test</h2>
+<?php if($odConnected):?>
+<form method="post" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="<?=h(csrf())?>">
+<input type="hidden" name="action" value="onedrive_upload">
+<label>Chọn tệp (tối đa 4 MB)<input type="file" name="od_file" required></label>
+<button type="submit">Tải lên OneDrive</button>
+</form>
+<?php else:?><p class="muted">Cần kết nối Microsoft thành công trước khi thử tải tệp.</p><?php endif?>
+<?php if(is_array($odLastUpload)):?>
+<p class="notice">Đã tải lên: <b><?=h($odLastUpload['name']??'')?></b> · <?=h(number_format((int)($odLastUpload['size']??0)))?> bytes</p>
+<?php if(!empty($odLastUpload['webUrl'])):?><p><a href="<?=h($odLastUpload['webUrl'])?>" target="_blank" rel="noopener">Mở tệp trên OneDrive</a></p><?php endif?>
+<?php endif?>
+</section>
+<?php elseif($page==='home'):?><div class="grid"><section class="card"><div class="muted">Dự án</div><div class="stat"><?=count($projects)?></div></section><section class="card"><div class="muted">Hồ sơ trong danh mục</div><div class="stat"><?=count($docs)?></div></section><section class="card"><div class="muted">Lần nộp</div><div class="stat"><?=count($subs)?></div></section><section class="card"><div class="muted">Bộ trình/phê duyệt</div><div class="stat"><?=count($approvals)?></div></section></div><section class="card"><h2>Tiến độ hồ sơ gần đây</h2><div class="scroll"><table><tr><th>Dự án</th><th>Mã/Tên hồ sơ</th><th>Giai đoạn</th><th>Bộ môn</th><th>Phiên bản</th><th>Trạng thái</th></tr><?php foreach(array_slice($docs,0,12) as $d):?><tr><td><?=h($d['project_name'])?></td><td><?=h($d['doc_code'].' · '.$d['title'])?></td><td><?=h($d['stage'])?></td><td><?=h($d['discipline'])?></td><td><?=h($d['current_revision'])?></td><td><?=h($d['current_status'])?></td></tr><?php endforeach?></table></div></section>
 <?php elseif($page==='projects'):?><div class="cols"><section class="card"><h2>Tạo dự án</h2><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="project"><input type="hidden" name="return_page" value="projects"><?php field('Mã dự án','code','text',true);field('Tên dự án','name','text',true);field('Loại hình','project_type','text',false,'Nhà ở / khách sạn / công nghiệp');field('Đơn vị đề xuất','owner_company');area('Mô tả','description');?><button>Lưu dự án</button></form></section><section class="card"><h2>Danh sách dự án</h2><?php foreach($projects as $p):?><p><b><?=h($p['code'])?> · <?=h($p['name'])?></b><br><span class="muted"><?=h($p['project_type'])?> · <?=h($p['status'])?></span></p><?php endforeach?></section></div>
 <?php elseif($page==='project_setup'):?><section class="card"><h2>Cấu hình bộ môn theo dự án</h2><p class="muted">Mỗi dự án mặc định có Kiến trúc, Kết cấu và Cơ điện. Có thể bật thêm các bộ môn cần thiết cho từng dự án.</p></section><div class="grid"><?php foreach($projects as $p):$activeIds=$projectDisciplineMap[(int)$p['id']]??[];?><section class="card"><h3><?=h($p['code'].' · '.$p['name'])?></h3><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="project_disciplines"><input type="hidden" name="return_page" value="project_setup"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><div class="grid"><?php foreach($disciplines as $d):?><label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin:5px 0"><input style="width:auto;margin:0" type="checkbox" name="discipline_ids[]" value="<?=h($d['id'])?>" <?=in_array((int)$d['id'],$activeIds,true)?'checked':''?>><?=h($d['name'])?><?php if((int)$d['is_core']===1):?> <small class="muted">(cốt lõi)</small><?php endif?></label><?php endforeach?></div><button>Lưu bộ môn dự án</button></form></section><?php endforeach?></div>
 <?php elseif($page==='project_definition'):?>
