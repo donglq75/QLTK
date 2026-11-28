@@ -1,5 +1,5 @@
 Options -Indexes
 
-<FilesMatch "^(config\.php|config\.example\.php|schema\.sql|installed\.lock)$">
+<FilesMatch "^(config\.php|config\.example\.php|schema\.sql|installed\.lock|onedrive_lib\.php)$">
     Require all denied
 </FilesMatch>
