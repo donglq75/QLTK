@@ -39,24 +39,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             if ($action === 'add_link') {
                 $sourceId = (int)($_POST['source_document_id'] ?? 0);
-                $referenceId = (int)($_POST['reference_document_id'] ?? 0);
-                if ($projectId < 1 || $sourceId < 1 || $referenceId < 1 || $sourceId === $referenceId) {
-                    throw new RuntimeException('Hãy chọn hai bản vẽ khác nhau trong cùng dự án.');
-                }
+                $referenceIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['reference_document_ids'] ?? [])))));
+                if ($projectId < 1 || $sourceId < 1 || !$referenceIds) throw new RuntimeException('Hãy chọn bản vẽ phụ thuộc và ít nhất một bản vẽ căn cứ.');
+                if (in_array($sourceId, $referenceIds, true)) throw new RuntimeException('Không thể chọn chính bản vẽ nguồn làm bản vẽ căn cứ.');
                 $q = $db->prepare('SELECT id,current_revision FROM documents WHERE id=? AND project_id=?');
                 $q->execute([$sourceId,$projectId]); $source = $q->fetch();
-                $q->execute([$referenceId,$projectId]); $reference = $q->fetch();
-                if (!$source || !$reference) throw new RuntimeException('Bản vẽ không thuộc dự án đã chọn.');
+                if (!$source) throw new RuntimeException('Bản vẽ nguồn không thuộc dự án đã chọn.');
                 $sourceRevision = trim((string)($_POST['source_revision'] ?? ''));
-                $referenceRevision = trim((string)($_POST['reference_revision'] ?? ''));
                 if ($sourceRevision === '') $sourceRevision = (string)$source['current_revision'];
-                if ($referenceRevision === '') $referenceRevision = (string)$reference['current_revision'];
-                $dup = $db->prepare('SELECT id FROM document_coordination_links WHERE project_id=? AND source_document_id=? AND source_revision=? AND reference_document_id=? AND reference_revision=? LIMIT 1');
-                $dup->execute([$projectId,$sourceId,$sourceRevision,$referenceId,$referenceRevision]);
-                if ($dup->fetchColumn()) throw new RuntimeException('Quan hệ phối hợp này đã được khai báo.');
                 $ins = $db->prepare('INSERT INTO document_coordination_links(project_id,source_document_id,source_revision,reference_document_id,reference_revision,status,note,created_by) VALUES(?,?,?,?,?,?,?,?)');
-                $ins->execute([$projectId,$sourceId,$sourceRevision,$referenceId,$referenceRevision,'pending',trim((string)($_POST['note'] ?? '')),(int)$_SESSION['uid']]);
-                $_SESSION['coord_notice'] = 'Đã ghi nhận quan hệ phối hợp. Bản vẽ căn cứ đang ở trạng thái chờ xác nhận.';
+                $added = 0; $skipped = 0;
+                foreach ($referenceIds as $referenceId) {
+                    $q->execute([$referenceId,$projectId]); $reference = $q->fetch();
+                    if (!$reference) throw new RuntimeException('Có bản vẽ căn cứ không thuộc dự án đã chọn.');
+                    $referenceRevision = (string)$reference['current_revision'];
+                    $dup = $db->prepare('SELECT id FROM document_coordination_links WHERE project_id=? AND source_document_id=? AND source_revision=? AND reference_document_id=? AND reference_revision=? LIMIT 1');
+                    $dup->execute([$projectId,$sourceId,$sourceRevision,$referenceId,$referenceRevision]);
+                    if ($dup->fetchColumn()) { $skipped++; continue; }
+                    $ins->execute([$projectId,$sourceId,$sourceRevision,$referenceId,$referenceRevision,'pending',trim((string)($_POST['note'] ?? '')),(int)$_SESSION['uid']]);
+                    $added++;
+                }
+                if ($added === 0) throw new RuntimeException('Các quan hệ đã chọn đều đã được khai báo ở revision hiện tại.');
+                $_SESSION['coord_notice'] = 'Đã thêm '.$added.' quan hệ phối hợp riêng biệt'.($skipped ? '; bỏ qua '.$skipped.' quan hệ đã tồn tại.' : '.').' Mỗi bản vẽ căn cứ có trạng thái rà soát riêng.';
                 header('Location: coordination.php?project_id='.$projectId); exit;
             } elseif ($action === 'update_status') {
                 $linkId = (int)($_POST['link_id'] ?? 0);
@@ -111,7 +115,7 @@ $statusLabels = ['pending'=>'Chờ xác nhận','confirmed'=>'Đã xác nhận p
 <section class="card">
 <h2>Quan hệ phối hợp theo dự án</h2>
 <form method="get"><label>Dự án<select name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=ch($p['id'])?>" <?=((int)$p['id']===$projectId?'selected':'')?>><?=ch($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label></form>
-<p class="muted">Mỗi dòng thể hiện một bản vẽ phát hành/đang quản lý dựa trên một bản vẽ căn cứ cụ thể. QLTK lưu lại revision của cả hai tại thời điểm khai báo. Khi revision của bản vẽ căn cứ thay đổi, hệ thống tự cảnh báo cần rà soát.</p>
+<p class="muted">Một bản vẽ có thể liên kết với nhiều bản vẽ căn cứ thuộc nhiều bộ môn. Mỗi căn cứ được lưu thành một quan hệ riêng để theo dõi revision và trạng thái rà soát độc lập. QLTK lưu lại revision của cả hai tại thời điểm khai báo. Khi revision của bản vẽ căn cứ thay đổi, hệ thống tự cảnh báo cần rà soát.</p>
 </section>
 <?php if ($isAdmin && $projectId > 0): ?>
 <section class="card">
@@ -120,7 +124,7 @@ $statusLabels = ['pending'=>'Chờ xác nhận','confirmed'=>'Đã xác nhận p
 <form method="post"><input type="hidden" name="csrf" value="<?=ch(coord_csrf())?>"><input type="hidden" name="action" value="add_link"><input type="hidden" name="project_id" value="<?=ch($projectId)?>">
 <div class="cols">
 <div><h3>Bản vẽ cần phát hành / bản vẽ phụ thuộc</h3><label>Chọn bản vẽ<select name="source_document_id" id="source_doc" required><?php foreach($docs as $d):?><option value="<?=ch($d['id'])?>"><?=ch($d['discipline'].' · '.$d['doc_code'].' · '.$d['title'].' [Rev '.($d['current_revision'] ?: '—').']')?></option><?php endforeach?></select></label><label>Revision của bản vẽ này<input name="source_revision" placeholder="Để trống sẽ lấy revision hiện tại"></label></div>
-<div><h3>Bản vẽ căn cứ phối hợp</h3><label>Chọn bản vẽ căn cứ<select name="reference_document_id" id="reference_doc" required><?php foreach($docs as $d):?><option value="<?=ch($d['id'])?>"><?=ch($d['discipline'].' · '.$d['doc_code'].' · '.$d['title'].' [Rev '.($d['current_revision'] ?: '—').']')?></option><?php endforeach?></select></label><label>Revision căn cứ đã phối hợp<input name="reference_revision" placeholder="Để trống sẽ lấy revision hiện tại"></label></div>
+<div><h3>Bản vẽ căn cứ phối hợp</h3><label>Chọn các bản vẽ căn cứ <span class="muted">(có thể chọn nhiều bản vẽ, thuộc nhiều bộ môn)</span><select name="reference_document_ids[]" id="reference_docs" multiple size="9" required><?php $groupedDocs=[]; foreach($docs as $d){$groupedDocs[$d['discipline'] ?: 'Chưa phân bộ môn'][]=$d;} foreach($groupedDocs as $discipline=>$items):?><optgroup label="<?=ch($discipline)?>"><?php foreach($items as $d):?><option value="<?=ch($d['id'])?>"><?=ch($d['doc_code'].' · '.$d['title'].' [Rev '.($d['current_revision'] ?: '—').']')?></option><?php endforeach?></optgroup><?php endforeach?></select><small class="muted">Giữ Ctrl (Windows) hoặc Cmd (Mac) để chọn nhiều bản vẽ. Trên điện thoại, chạm chọn hoặc bỏ chọn từng mục.</small></label><p class="muted">Revision căn cứ được ghi riêng theo revision hiện tại của từng bản vẽ tại thời điểm lưu.</p></div>
 </div>
 <label>Nội dung phối hợp / hạng mục liên quan<textarea name="note" rows="2" placeholder="VD: vị trí dầm, lỗ mở sàn, cao độ trần, tuyến ống..."></textarea></label><button>Lưu quan hệ phối hợp</button>
 </form><?php endif ?>
