@@ -55,3 +55,11 @@ Sau khi cập nhật mã nguồn, chạy `migration_v5_project_schedule_onedrive
 - `schema.sql`: cấu trúc database.
 - `config.example.php`: mẫu cấu hình; sao chép thành `config.php`.
 - `.htaccess`: tắt liệt kê thư mục và chặn truy cập trực tiếp vào cấu hình/schema trên Apache.
+
+
+## Kho hồ sơ và tải phiên bản (migration v6)
+
+- Sau khi cập nhật mã nguồn, chạy `migration_v6_document_files.sql` một lần trong phpMyAdmin trên database QLTK. Migration tạo bảng lịch sử tệp theo từng hồ sơ; không chạy lặp nếu bảng đã tồn tại.
+- Mở mục **Kho hồ sơ** để chọn hồ sơ, nhập mã phiên bản và tải tệp lên OneDrive. Mỗi lần tải tạo một tệp mới trong thư mục riêng của hồ sơ; không ghi đè phiên bản đã tải trước.
+- Lịch sử lưu phiên bản, tên tệp, dung lượng, thời điểm, người tải và liên kết mở tệp trên OneDrive.
+- Bản MVP hiện giới hạn tệp tối đa 4 MB và chỉ cho phép một số định dạng hồ sơ phổ biến. Tải tệp lớn theo phiên (upload session/chunked upload) sẽ được bổ sung ở bước sau; không dùng giới hạn này cho triển khai hồ sơ dung lượng lớn.
