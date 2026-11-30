@@ -38,7 +38,7 @@ Sau khi cập nhật mã nguồn, chạy `migration_v5_project_schedule_onedrive
 - Mỗi lần nhập được lưu thành một phiên bản nguồn riêng; WBS, ngày kế hoạch và quan hệ FS/SS/FF/SF được giữ theo dữ liệu XML. Có thể liên kết từng đầu việc chi tiết với hồ sơ trong danh mục QLTK.
 - Trong **OneDrive**, sau khi kết nối tài khoản, chọn **Tạo / cập nhật thư mục** cho từng dự án. Cây thư mục mẫu nằm dưới `QLTK_test/01_DU_AN/` và chia thành hồ sơ thiết kế theo giai đoạn/bộ môn, hồ sơ trình duyệt, bộ phát hành, tài liệu tham chiếu và hồ sơ khác.
 - Khi thêm hồ sơ mới trong QLTK, nếu OneDrive đã kết nối, ứng dụng tự tạo thư mục riêng theo mã/tên hồ sơ bên dưới nhánh dự án → giai đoạn → bộ môn và lưu liên kết thư mục vào danh mục hồ sơ.
-- Tên thư mục có số thứ tự và tên tiếng Việt không dấu để dễ đọc khi duyệt trực tiếp trong OneDrive. Chức năng hiện tạo cấu trúc thư mục; chưa tự tải hoặc di chuyển file hồ sơ hiện có.
+- Tên thư mục có số thứ tự, mã phân loại và nhãn dễ hiểu để dễ đọc khi duyệt trực tiếp trong OneDrive. Chức năng hiện tạo cấu trúc thư mục; chưa tự tải hoặc di chuyển file hồ sơ hiện có.
 
 ## Dùng thử an toàn
 
