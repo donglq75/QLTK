@@ -130,13 +130,15 @@ if ($project) {
 $scheduleId = (int)($_GET['schedule_id'] ?? ($schedules[0]['id'] ?? 0));
 $schedule = null;
 foreach ($schedules as $s) if ((int)$s['id'] === $scheduleId) $schedule = $s;
-$tasks = []; $linksBySuccessor = []; $documents = [];
+$tasks = []; $linksBySuccessor = []; $documents = []; $linkTypeCounts = [];
 if ($schedule) {
     $q = $db->prepare('SELECT t.*,d.doc_code,d.title doc_title FROM project_schedule_tasks t LEFT JOIN documents d ON d.id=t.document_id WHERE t.schedule_id=? ORDER BY t.sort_order');
     $q->execute([$scheduleId]); $tasks = $q->fetchAll();
     $q = $db->prepare('SELECT l.*,p.task_name predecessor_name FROM project_schedule_links l LEFT JOIN project_schedule_tasks p ON p.schedule_id=l.schedule_id AND p.external_uid=l.predecessor_uid WHERE l.schedule_id=?');
     $q->execute([$scheduleId]);
     foreach ($q->fetchAll() as $link) $linksBySuccessor[$link['successor_uid']][] = $link;
+    $q = $db->prepare('SELECT link_type,COUNT(*) AS total FROM project_schedule_links WHERE schedule_id=? GROUP BY link_type ORDER BY link_type');
+    $q->execute([$scheduleId]); $linkTypeCounts = $q->fetchAll();
     $q = $db->prepare('SELECT id,doc_code,title,stage,discipline,current_revision,current_status FROM documents WHERE project_id=? ORDER BY stage,discipline,doc_code');
     $q->execute([$projectId]); $documents = $q->fetchAll();
 }
@@ -165,7 +167,7 @@ if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ 
 <?php if(!$project):?><p class="muted">Chưa có dự án. Hãy tạo dự án trước.</p>
 <?php elseif(!$schedule):?><p class="muted">Dự án này chưa có tiến độ Project được nhập.</p>
 <?php else:?>
-<div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau</div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
+<div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
 <p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?> · Dữ liệu kế hoạch từ Project.</p>
 <div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>Quan hệ predecessor</th><th>Hồ sơ QLTK liên kết</th></tr></thead><tbody>
 <?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag">Nhóm</span><?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_uid'])?> · <?=sh($ln['predecessor_name']??'UID ngoài')?> <span class="tag"><?=sh($ln['link_type'])?></span></div><?php endforeach;endif?></td><td>
