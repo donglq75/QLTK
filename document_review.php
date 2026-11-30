@@ -59,17 +59,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    qltk_notify_user($db,(int)$file['uploaded_by'],$mailSubject,$mailBody);
   } else {
    qltk_notify_user($db,(int)$file['uploaded_by'],$mailSubject,$mailBody);
-   $leadNotify=$db->prepare("SELECT r.user_id FROM project_user_roles r JOIN disciplines d ON d.id=r.discipline_id WHERE r.project_id=? AND r.role_key='project_lead' AND r.active=1");
+   $leadNotify=$db->prepare("SELECT r.user_id FROM project_user_roles r WHERE r.project_id=? AND r.role_key='project_lead' AND r.active=1");
    $leadNotify->execute([(int)$file['project_id']]);
    qltk_notify_users($db,array_map('intval',$leadNotify->fetchAll(PDO::FETCH_COLUMN)),$mailSubject,$mailBody);
   }
-  $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='discipline_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
+  $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
   header('Location: document_review.php');exit;
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
 }
 $q=$db->query("SELECT f.id,f.document_id,f.revision,f.file_name,f.file_size,f.onedrive_url,f.review_status,f.uploaded_at,d.project_id,d.doc_code,d.title,d.stage,d.discipline,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status IN ('pending_lead','pending_director') ORDER BY f.uploaded_at");
 $pending=$q->fetchAll();$visible=[];
-$leadCheck=$db->prepare("SELECT r.id FROM project_user_roles r JOIN disciplines x ON x.id=r.discipline_id WHERE r.user_id=? AND r.project_id=? AND r.role_key='project_lead' AND r.active=1 LIMIT 1");
+$leadCheck=$db->prepare("SELECT r.id FROM project_user_roles r WHERE r.user_id=? AND r.project_id=? AND r.role_key='project_lead' AND r.active=1 LIMIT 1");
 $directorCheck=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$directorCheck->execute([$userId]);$isDirector=(bool)$directorCheck->fetchColumn();
 foreach($pending as $p){
  $can=false;
