@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($file['review_status']==='pending_lead'){
    $check=$db->prepare("SELECT r.id FROM project_user_roles r WHERE r.user_id=? AND r.project_id=? AND r.role_key='project_lead' AND r.active=1 LIMIT 1");
    $check->execute([$userId,(int)$file['project_id']]);
-   if(!$check->fetchColumn())throw new RuntimeException('Bạn không phải chủ nhiệm được phân công cho dự án/bộ môn này.');
+   if(!$check->fetchColumn())throw new RuntimeException('Bạn không phải chủ nhiệm được phân công cho dự án này.');
    $roleStage='project_lead';$next=$decision==='approved'?'pending_director':'rejected_lead';
   } elseif($file['review_status']==='pending_director'){
    $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");
