@@ -233,10 +233,17 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
         $documentFolder,
     ];
     $item = qltk_od_ensure_folder($path, $data);
+    $pending = qltk_od_ensure_folder(array_merge($path, ['PENDING_REVIEW']), $data);
+    $current = qltk_od_ensure_folder(array_merge($path, ['CURRENT']), $data);
+    $archive = qltk_od_ensure_folder(array_merge($path, ['ARCHIVE']), $data);
     return [
         'name' => $item['name'] ?? $documentFolder,
         'webUrl' => $item['webUrl'] ?? '',
-        'id' => $item['id'] ?? '',
+        'id' => $pending['id'] ?? '',
+        'pending_folder_id' => $pending['id'] ?? '',
+        'official_folder_id' => $current['id'] ?? '',
+        'archive_folder_id' => $archive['id'] ?? '',
+        'document_folder_id' => $item['id'] ?? '',
     ];
 }
 
@@ -305,4 +312,18 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
         'size' => $item['size'] ?? $size,
         'id' => $item['id'] ?? '',
     ];
+}
+
+
+/** Move a Drive item to another folder without downloading its contents. */
+function qltk_od_move_item(string $itemId, string $destinationFolderId, array $data): array {
+    if ($itemId === '' || $destinationFolderId === '') throw new RuntimeException('Thiếu mã tệp hoặc thư mục đích OneDrive.');
+    $data = qltk_od_token($data);
+    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($itemId);
+    $payload = json_encode(['parentReference' => ['id' => $destinationFolderId]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $result = qltk_od_http($url, [
+        'Authorization: Bearer ' . $data['access_token'],
+        'Content-Type: application/json',
+    ], $payload, 'PATCH');
+    return $result['json'];
 }
