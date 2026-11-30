@@ -124,3 +124,17 @@ CREATE TABLE document_file_events (
   CONSTRAINT fk_file_events_file FOREIGN KEY (document_file_id) REFERENCES document_files(id) ON DELETE CASCADE,
   CONSTRAINT fk_file_events_user FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE email_notifications (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NULL,
+  recipient_email VARCHAR(190) NOT NULL,
+  subject VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  delivery_status ENUM('sent','failed','skipped') NOT NULL DEFAULT 'failed',
+  error_text VARCHAR(500) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_email_notifications_user (user_id, created_at),
+  KEY idx_email_notifications_status (delivery_status, created_at),
+  CONSTRAINT fk_email_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
