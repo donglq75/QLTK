@@ -175,6 +175,8 @@ function qltk_od_ensure_folder(array $segments, array $data): array {
  * the structure remains understandable when browsing OneDrive outside QLTK.
  */
 function qltk_od_create_project_tree(array $project, array $disciplines, array $data): array {
+    // Refresh once and pass the fresh token through the folder-creation loop.
+    $data = qltk_od_token($data);
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
     $base = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder];
     $root = qltk_od_ensure_folder($base, $data);
