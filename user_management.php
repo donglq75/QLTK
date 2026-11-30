@@ -21,8 +21,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   // Serialize role assignments made through this admin screen. This protects the
   // single global Director and one-project-per-Lead rules from concurrent submits.
   $db->beginTransaction();
-  $adminLock=$db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND active=1 FOR UPDATE");
-  $adminLock->execute([(int)$_SESSION['uid']]);
+  $adminLock=$db->query("SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1 FOR UPDATE");
   if(!$adminLock->fetchColumn()) throw new RuntimeException('Phiên Admin không còn hiệu lực.');
   $action=(string)($_POST['action']??'');
   if($action==='create_user'){
