@@ -73,19 +73,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $project = ['code'=>$doc['project_code'],'name'=>$doc['project_name']];
         $folder = qltk_od_create_document_folder($project, (string)$doc['stage'], $discipline, (string)$doc['doc_code'], (string)$doc['title'], $od);
         if (empty($folder['id'])) throw new RuntimeException('Không lấy được thư mục hồ sơ trên OneDrive.');
-        $pendingFolder = qltk_od_ensure_child_folder((string)$folder['id'], 'PENDING_REVIEW', $od);
-        if (empty($pendingFolder['id'])) throw new RuntimeException('Không tạo được thư mục chờ duyệt trên OneDrive.');
-        $uploaded = qltk_od_upload_to_folder($tmp, $originalName, (string)$pendingFolder['id'], $od);
+        $pendingFolderId=(string)($folder['pending_folder_id']??'');
+        if ($pendingFolderId==='' || empty($folder['official_folder_id']) || empty($folder['archive_folder_id'])) throw new RuntimeException('Không tạo đủ thư mục PENDING_REVIEW, CURRENT và ARCHIVE trên OneDrive.');
+        $uploaded = qltk_od_upload_to_folder($tmp, $originalName, $pendingFolderId, $od);
         $db->beginTransaction();
-        $ins = $db->prepare("INSERT INTO document_files(document_id,revision,file_name,file_size,mime_type,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id) VALUES(?,?,?,?,?,?,?,?, 'pending_lead',0,?,?)");
+        $ins = $db->prepare("INSERT INTO document_files(document_id,revision,file_name,file_size,mime_type,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id) VALUES(?,?,?,?,?,?,?,?, 'pending_lead',0,?,?,?)");
         $mime = function_exists('mime_content_type') ? (mime_content_type($tmp) ?: 'application/octet-stream') : 'application/octet-stream';
-        $ins->execute([$documentId,$revision,$originalName,$size,$mime,$uploaded['id'] ?? '',$uploaded['webUrl'] ?? '',(int)$_SESSION['uid'],(string)$pendingFolder['id'],(string)$folder['id']]);
+        $ins->execute([$documentId,$revision,$originalName,$size,$mime,$uploaded['id'] ?? '',$uploaded['webUrl'] ?? '',(int)$_SESSION['uid'],$pendingFolderId,(string)$folder['official_folder_id'],(string)$folder['archive_folder_id']]);
         $fileId = (int)$db->lastInsertId();
         $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")
             ->execute([$fileId,(int)$_SESSION['uid'],'Tệp được tải vào PENDING_REVIEW; chưa thay thế bản chính thức.']);
         $db->commit();
-        $notify = $db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='discipline_lead' AND discipline_id=(SELECT id FROM disciplines WHERE name=? LIMIT 1) AND active=1");
-        $notify->execute([(int)$doc['project_id'],(string)$doc['discipline']]);
+        $notify = $db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");
+        $notify->execute([(int)$doc['project_id']]);
         $leadIds = array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
         qltk_notify_users($db,$leadIds,'QLTK: Hồ sơ mới chờ chủ nhiệm duyệt',
             "Có phiên bản hồ sơ mới cần bạn xem xét.\nDự án: ".$doc['project_code']." · ".$doc['project_name']."\nHồ sơ: ".$doc['doc_code']." · ".$doc['title']."\nBộ môn: ".$doc['discipline']."\nPhiên bản: ".$revision."\nĐăng nhập QLTK để duyệt.");
