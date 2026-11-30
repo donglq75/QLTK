@@ -105,8 +105,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stamp = strtotime($value);
                     return $stamp ? date('Y-m-d H:i:s', $stamp) : null;
                 };
+                $previousQ=$db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
+                $previousQ->execute([$projectId]);
+                $previousScheduleId=(int)$previousQ->fetchColumn();
                 $diagStage = 'before_db_transaction';
-                $diagLog($diagStage, ['project_id' => $projectId, 'task_nodes' => count($taskNodes)]);
+                $diagLog($diagStage, ['project_id' => $projectId, 'task_nodes' => count($taskNodes),'previous_schedule_id'=>$previousScheduleId]);
                 $db->beginTransaction();
                 $diagStage = 'db_transaction_started';
                 $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,?,?,?)');
@@ -148,6 +151,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $linkCount++;
                         }
                     }
+                }
+                if ($previousScheduleId > 0) {
+                    // Carry prior WBS classifications forward by stable Microsoft Project UID as suggestions.
+                    // The new import remains a separate version and never silently overwrites confirmed project structure.
+                    $carry=$db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,target_id,target_code,target_name,parent_code,mapping_status,mapping_note)
+                        SELECT nt.id,?,pm.target_type,pm.target_id,pm.target_code,pm.target_name,pm.parent_code,'suggested',
+                               CONCAT('Gợi ý kế thừa từ phiên MPP #',?,'; cần kiểm tra lại.')
+                        FROM project_schedule_tasks nt
+                        JOIN project_schedule_tasks ot ON ot.external_uid=nt.external_uid AND ot.schedule_id=?
+                        JOIN project_wbs_mappings pm ON pm.schedule_task_id=ot.id
+                        WHERE nt.schedule_id=?");
+                    $carry->execute([$projectId,$previousScheduleId,$previousScheduleId,$scheduleId]);
                 }
                 $diagStage = 'before_commit';
                 $diagLog($diagStage, ['tasks_inserted' => $order, 'links_inserted' => $linkCount, 'schedule_id' => $scheduleId]);
