@@ -111,6 +111,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $diagStage = 'before_db_transaction';
                 $diagLog($diagStage, ['project_id' => $projectId, 'task_nodes' => count($taskNodes),'previous_schedule_id'=>$previousScheduleId]);
                 $db->beginTransaction();
+                $previousScheduleQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
+                $previousScheduleQ->execute([$projectId]);
+                $previousScheduleId = (int)$previousScheduleQ->fetchColumn();
+                $previousMappingQ = $db->prepare('SELECT m.* FROM project_schedule_tasks t JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=? AND t.external_uid=? LIMIT 1');
+                $mappingCopyInsert = $db->prepare('INSERT INTO project_wbs_mappings(schedule_task_id,project_id,target_type,target_id,target_code,target_name,parent_code,mapping_status,mapping_note,confirmed_by,confirmed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
                 $diagStage = 'db_transaction_started';
                 $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,?,?,?)');
                 $ins->execute([$projectId, substr(basename($filename),0,255), $sourceTitle, sha1_file((string)$_FILES['schedule_xml']['tmp_name']), $toDate($sourceStart), $toDate($sourceFinish), count($taskNodes), 0, (int)$_SESSION['uid']]);
@@ -135,7 +140,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $toDate($read($node, 'Start')), $toDate($read($node, 'Finish')),
                         $duration, (float)($read($node, 'PercentComplete') ?: 0), $order++
                     ]);
-                    $mappingInsert->execute([(int)$db->lastInsertId(), $projectId]);
+                    $newTaskId = (int)$db->lastInsertId();
+                    $previousMapping = null;
+                    if ($previousScheduleId > 0) {
+                        $previousMappingQ->execute([$previousScheduleId, $uid]);
+                        $previousMapping = $previousMappingQ->fetch();
+                    }
+                    if ($previousMapping) {
+                        $mappingCopyInsert->execute([
+                            $newTaskId,$projectId,$previousMapping['target_type'],$previousMapping['target_id'],
+                            $previousMapping['target_code'],$previousMapping['target_name'],$previousMapping['parent_code'],
+                            $previousMapping['mapping_status'],$previousMapping['mapping_note'],$previousMapping['confirmed_by'],$previousMapping['confirmed_at']
+                        ]);
+                    } else {
+                        $mappingInsert->execute([$newTaskId, $projectId]);
+                    }
                     if ($order === 1 || $order % 25 === 0) {
                         $diagStage = 'tasks_inserting';
                         $diagLog($diagStage, ['tasks_inserted' => $order, 'task_nodes' => count($taskNodes)]);
