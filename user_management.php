@@ -25,9 +25,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $role=(string)($_POST['role_key']??'specialist');
    if(!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException('Vai trò không hợp lệ.');
    $projectId=(int)($_POST['project_id']??0); $disciplineId=(int)($_POST['discipline_id']??0);
-   if($role==='director'){ $projectId=0; $disciplineId=0; }
-   elseif($role==='project_lead'){ if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.'); $disciplineId=0; }
-   elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
+   if($role==='director'){
+    $existingDirector=$db->query("SELECT user_id FROM project_user_roles WHERE role_key='director' AND active=1 LIMIT 1")->fetchColumn();
+    if($existingDirector) throw new RuntimeException('QLTK chỉ cấu hình một Giám đốc Ban. Hãy gán vai trò cho tài khoản Giám đốc hiện có.');
+    $projectId=0;$disciplineId=0;
+   } elseif($role==='project_lead'){
+    if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.');
+    $disciplineId=0;
+   } elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
    $db->beginTransaction();
    $q=$db->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'member',1)");
    $q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
@@ -39,9 +44,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   } elseif($action==='assign_role'){
    $userId=(int)($_POST['user_id']??0); $role=(string)($_POST['role_key']??''); $projectId=(int)($_POST['project_id']??0); $disciplineId=(int)($_POST['discipline_id']??0);
    if($userId<1||!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException('Thông tin gán vai trò không hợp lệ.');
-   if($role==='director'){ $projectId=0; $disciplineId=0; }
-   elseif($role==='project_lead'){ if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.'); $disciplineId=0; }
-   elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
+   if($role==='director'){
+    $existingDirector=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND active=1 LIMIT 1");$existingDirector->execute();$directorUser=(int)$existingDirector->fetchColumn();
+    if($directorUser && $directorUser!==$userId) throw new RuntimeException('QLTK chỉ cấu hình một Giám đốc Ban.');
+    $projectId=0;$disciplineId=0;
+   } elseif($role==='project_lead'){
+    if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.');
+    $existingLead=$db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$existingLead->execute([$userId]);$leadProject=(int)$existingLead->fetchColumn();
+    if($leadProject && $leadProject!==$projectId) throw new RuntimeException('Mỗi chủ nhiệm chỉ được phân công một dự án.');
+    $disciplineId=0;
+   } elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
    $q=$db->prepare('SELECT id FROM project_user_roles WHERE user_id=? AND role_key=? AND IFNULL(project_id,0)=? AND IFNULL(discipline_id,0)=? AND active=1 LIMIT 1');
    $q->execute([$userId,$role,$projectId,$disciplineId]);
    if(!$q->fetchColumn()){
