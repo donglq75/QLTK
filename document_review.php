@@ -16,6 +16,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định không hợp lệ.');
   $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=?');
   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+  if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.');
   $roleStage='';
   if($file['review_status']==='pending_lead'){
    $check=$db->prepare("SELECT r.id FROM project_user_roles r WHERE r.user_id=? AND r.project_id=? AND r.role_key='project_lead' AND r.active=1 LIMIT 1");
