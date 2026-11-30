@@ -237,7 +237,8 @@ function qltk_od_stage_folder(string $stage, array $projectStages = []): string 
     if (strpos($value, 'TKCS') !== false || strpos($value, 'BCNCKT') !== false) return '02_TKCS_BCNCKT - Thiet ke co so';
     if (strpos($value, 'TKKT') !== false) return '03_TKKT - Thiet ke ky thuat';
     if (strpos($value, 'BVTC') !== false) return '04_BVTC - Ban ve thi cong';
-    return '05_PHAP_LY - Ho so phap ly va tham dinh';
+    if (strpos($value, 'PHAP') !== false || strpos($value, 'LEGAL') !== false || strpos($value, 'THAM DINH') !== false) return '05_PHAP_LY - Ho so phap ly va tham dinh';
+    return qltk_od_folder_name($stage);
 }
 
 /** Return a document-specific folder URL beneath its project/stage/discipline. */
