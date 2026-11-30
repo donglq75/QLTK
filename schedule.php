@@ -115,6 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $diagStage = 'schedule_row_inserted';
                 $diagLog($diagStage, ['schedule_id' => $scheduleId]);
                 $taskInsert = $db->prepare('INSERT INTO project_schedule_tasks(schedule_id,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+                $mappingInsert = $db->prepare("INSERT INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')");
                 $linkInsert = $db->prepare('INSERT INTO project_schedule_links(schedule_id,predecessor_uid,successor_uid,link_type,lag_value) VALUES(?,?,?,?,?)');
                 $linkCount = 0;
                 $typeMap = ['0'=>'FF','1'=>'FS','2'=>'SF','3'=>'SS'];
@@ -131,6 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $toDate($read($node, 'Start')), $toDate($read($node, 'Finish')),
                         $duration, (float)($read($node, 'PercentComplete') ?: 0), $order++
                     ]);
+                    $mappingInsert->execute([(int)$db->lastInsertId(), $projectId]);
                     if ($order === 1 || $order % 25 === 0) {
                         $diagStage = 'tasks_inserting';
                         $diagLog($diagStage, ['tasks_inserted' => $order, 'task_nodes' => count($taskNodes)]);
