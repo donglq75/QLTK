@@ -142,32 +142,3 @@ CREATE TABLE email_notifications (
   KEY idx_email_notifications_status (delivery_status, created_at),
   CONSTRAINT fk_email_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Optional normalized links from the document catalog to MPP-derived structure.
-ALTER TABLE documents
-  ADD COLUMN project_area_id INT UNSIGNED NULL,
-  ADD COLUMN project_building_id INT UNSIGNED NULL,
-  ADD COLUMN project_stage_id INT UNSIGNED NULL,
-  ADD COLUMN discipline_id INT UNSIGNED NULL,
-  ADD KEY idx_documents_project_area (project_area_id),
-  ADD KEY idx_documents_project_building (project_building_id),
-  ADD KEY idx_documents_project_stage (project_stage_id),
-  ADD KEY idx_documents_discipline (discipline_id),
-  ADD CONSTRAINT fk_documents_project_area FOREIGN KEY (project_area_id) REFERENCES project_areas(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_documents_project_building FOREIGN KEY (project_building_id) REFERENCES project_buildings(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_documents_project_stage FOREIGN KEY (project_stage_id) REFERENCES project_stages(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_documents_discipline FOREIGN KEY (discipline_id) REFERENCES disciplines(id) ON DELETE SET NULL;
-
-CREATE TABLE email_notifications (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  user_id INT UNSIGNED NOT NULL,
-  recipient_email VARCHAR(190) NOT NULL,
-  subject VARCHAR(255) NOT NULL,
-  body TEXT NOT NULL,
-  delivery_status ENUM('sent','failed') NOT NULL DEFAULT 'failed',
-  error_text VARCHAR(500) NOT NULL DEFAULT '',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_email_notifications_user (user_id,created_at),
-  KEY idx_email_notifications_status (delivery_status,created_at),
-  CONSTRAINT fk_email_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
