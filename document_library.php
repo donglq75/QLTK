@@ -10,6 +10,7 @@ $cfgFile = __DIR__ . '/config.php';
 if (!is_file($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
 $cfg = require $cfgFile;
 require_once __DIR__ . '/onedrive_lib.php';
+require_once __DIR__ . '/notifications_lib.php';
 try {
     $db = new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC
@@ -78,6 +79,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")
             ->execute([$fileId,(int)$_SESSION['uid'],'Tệp được tải vào PENDING_REVIEW; chưa thay thế bản chính thức.']);
         $db->commit();
+        $notify = $db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='discipline_lead' AND discipline_id=(SELECT id FROM disciplines WHERE name=? LIMIT 1) AND active=1");
+        $notify->execute([(int)$doc['project_id'],(string)$doc['discipline']]);
+        $leadIds = array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
+        qltk_notify_users($db,$leadIds,'QLTK: Hồ sơ mới chờ chủ nhiệm duyệt',
+            "Có phiên bản hồ sơ mới cần bạn xem xét.\nDự án: ".$doc['project_code']." · ".$doc['project_name']."\nHồ sơ: ".$doc['doc_code']." · ".$doc['title']."\nBộ môn: ".$doc['discipline']."\nPhiên bản: ".$revision."\nĐăng nhập QLTK để duyệt.");
         $_SESSION['document_library_notice'] = 'Đã tải phiên bản '.$revision.' vào khu vực chờ chủ nhiệm duyệt. Bản chính thức hiện tại vẫn được giữ nguyên.';
         header('Location: document_library.php'); exit;
     } catch (Throwable $e) {
