@@ -58,10 +58,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   } elseif($roleStage==='project_lead' && $decision==='rejected'){
    qltk_notify_user($db,(int)$file['uploaded_by'],$mailSubject,$mailBody);
   } else {
-   qltk_notify_user($db,(int)$file['uploaded_by'],$mailSubject,$mailBody);
-   $leadNotify=$db->prepare("SELECT r.user_id FROM project_user_roles r WHERE r.project_id=? AND r.role_key='project_lead' AND r.active=1");
-   $leadNotify->execute([(int)$file['project_id']]);
-   qltk_notify_users($db,array_map('intval',$leadNotify->fetchAll(PDO::FETCH_COLUMN)),$mailSubject,$mailBody);
+   $projectUsers=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");
+   $projectUsers->execute([(int)$file['project_id']]);
+   $notifyIds=array_map('intval',$projectUsers->fetchAll(PDO::FETCH_COLUMN));
+   $notifyIds[]=(int)$file['uploaded_by'];
+   qltk_notify_users($db,$notifyIds,$mailSubject,$mailBody);
   }
   $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
   header('Location: document_review.php');exit;
