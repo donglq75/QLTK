@@ -20,7 +20,7 @@ CREATE TABLE project_user_roles (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,
   project_id INT UNSIGNED NULL,
-  role_key ENUM('specialist','discipline_lead','director') NOT NULL,
+  role_key ENUM('specialist','project_lead','director') NOT NULL,
   discipline_id INT UNSIGNED NULL,
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
