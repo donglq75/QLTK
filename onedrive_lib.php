@@ -43,7 +43,7 @@ function qltk_od_write(array $data): void {
 function qltk_od_ready(array $data): bool {
     return !empty($data['client_secret']);
 }
-function qltk_od_http(string $url, array $headers = [], ?string $body = null, string $method = 'GET'): array {
+function qltk_od_http(string $url, array $headers = [], ?string $body = null, string $method = 'GET', bool $allowNotFound = false): array {
     if (!function_exists('curl_init')) throw new RuntimeException('Hosting chưa bật PHP cURL.');
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -60,6 +60,7 @@ function qltk_od_http(string $url, array $headers = [], ?string $body = null, st
     curl_close($ch);
     if ($response === false) throw new RuntimeException('Lỗi kết nối Microsoft: ' . $error);
     $decoded = json_decode((string)$response, true);
+    if ($allowNotFound && $status === 404) return ['status' => $status, 'json' => is_array($decoded) ? $decoded : [], 'body' => (string)$response];
     if ($status < 200 || $status >= 300) {
         $message = is_array($decoded) ? ($decoded['error_description'] ?? $decoded['error']['message'] ?? $decoded['error'] ?? 'HTTP ' . $status) : 'HTTP ' . $status;
         throw new RuntimeException('Microsoft Graph trả lỗi: ' . (is_string($message) ? $message : 'HTTP ' . $status));
@@ -110,5 +111,97 @@ function qltk_od_upload(string $localPath, string $fileName, array $data): array
         'webUrl' => $item['webUrl'] ?? '',
         'size' => $item['size'] ?? $size,
         'id' => $item['id'] ?? '',
+    ];
+}
+
+
+/** Make a readable OneDrive folder name while retaining Vietnamese text. */
+function qltk_od_folder_name(string $name): string {
+    $name = trim(preg_replace('/["*:<>?\\/\\\\|]+/u', '-', $name), " .-\\t\\n\\r\\0\\x0B");
+    return $name !== '' ? $name : 'Chua_phan_loai';
+}
+
+/** Create or find one folder under the supplied parent path. */
+function qltk_od_ensure_folder(array $segments, array $data): array {
+    $data = qltk_od_token($data);
+    $clean = [];
+    foreach ($segments as $segment) {
+        $segment = qltk_od_folder_name((string)$segment);
+        if ($segment !== '') $clean[] = $segment;
+    }
+    if (!$clean) throw new RuntimeException('Thiếu tên thư mục OneDrive.');
+    $current = [];
+    $item = [];
+    foreach ($clean as $segment) {
+        $current[] = $segment;
+        $fullPath = implode('/', array_map('rawurlencode', $current));
+        $getUrl = 'https://graph.microsoft.com/v1.0/me/drive/root:/' . $fullPath;
+        $found = qltk_od_http($getUrl, ['Authorization: Bearer ' . $data['access_token']], null, 'GET', true);
+        if ($found['status'] === 200) {
+            $item = $found['json'];
+            continue;
+        }
+        $parent = array_slice($current, 0, -1);
+        if (!$parent) {
+            $postUrl = 'https://graph.microsoft.com/v1.0/me/drive/root/children';
+        } else {
+            $parentPath = implode('/', array_map('rawurlencode', $parent));
+            $postUrl = 'https://graph.microsoft.com/v1.0/me/drive/root:/' . $parentPath . ':/children';
+        }
+        $payload = json_encode([
+            'name' => $segment,
+            'folder' => new stdClass(),
+            '@microsoft.graph.conflictBehavior' => 'fail',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        try {
+            $created = qltk_od_http($postUrl, [
+                'Authorization: Bearer ' . $data['access_token'],
+                'Content-Type: application/json',
+            ], $payload, 'POST');
+            $item = $created['json'];
+        } catch (Throwable $e) {
+            // Another QLTK request may have created this folder moments earlier.
+            $retry = qltk_od_http($getUrl, ['Authorization: Bearer ' . $data['access_token']], null, 'GET', true);
+            if ($retry['status'] !== 200) throw $e;
+            $item = $retry['json'];
+        }
+    }
+    return $item;
+}
+
+/**
+ * Create the standard folder tree for a project.
+ * Folder names deliberately include numbers and readable Vietnamese labels so
+ * the structure remains understandable when browsing OneDrive outside QLTK.
+ */
+function qltk_od_create_project_tree(array $project, array $disciplines, array $data): array {
+    $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
+    $base = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder];
+    $root = qltk_od_ensure_folder($base, $data);
+    $stages = [
+        ['01_CONCEPT', '01_CONCEPT - Thiet ke y tuong'],
+        ['02_TKCS_BCNCKT', '02_TKCS_BCNCKT - Thiet ke co so'],
+        ['03_TKKT', '03_TKKT - Thiet ke ky thuat'],
+        ['04_BVTC', '04_BVTC - Ban ve thi cong'],
+        ['05_PHAP_LY', '05_PHAP_LY - Ho so phap ly va tham dinh'],
+    ];
+    foreach ($stages as $stage) {
+        $stagePath = array_merge($base, ['01_HO_SO_THIET_KE', $stage[1]]);
+        qltk_od_ensure_folder($stagePath, $data);
+        foreach ($disciplines as $discipline) {
+            $code = trim((string)($discipline['code'] ?? ''));
+            $name = trim((string)($discipline['name'] ?? ''));
+            if ($code === '' && $name === '') continue;
+            qltk_od_ensure_folder(array_merge($stagePath, [qltk_od_folder_name($code . ' - ' . $name)]), $data);
+        }
+        qltk_od_ensure_folder(array_merge($base, ['02_HO_SO_TRINH_DUYET', $stage[1]]), $data);
+        qltk_od_ensure_folder(array_merge($base, ['03_BO_PHAT_HANH', $stage[1]]), $data);
+    }
+    qltk_od_ensure_folder(array_merge($base, ['04_TAI_LIEU_THAM_CHIEU']), $data);
+    qltk_od_ensure_folder(array_merge($base, ['05_HO_SO_KHAC']), $data);
+    return [
+        'name' => $root['name'] ?? $projectFolder,
+        'webUrl' => $root['webUrl'] ?? '',
+        'id' => $root['id'] ?? '',
     ];
 }
