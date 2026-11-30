@@ -174,19 +174,30 @@ function qltk_od_ensure_folder(array $segments, array $data): array {
  * Folder names deliberately include numbers and readable Vietnamese labels so
  * the structure remains understandable when browsing OneDrive outside QLTK.
  */
-function qltk_od_create_project_tree(array $project, array $disciplines, array $data): array {
+function qltk_od_create_project_tree(array $project, array $disciplines, array $data, array $projectStages = []): array {
     // Refresh once and pass the fresh token through the folder-creation loop.
     $data = qltk_od_token($data);
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
     $base = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder];
     $root = qltk_od_ensure_folder($base, $data);
-    $stages = [
-        ['01_CONCEPT', '01_CONCEPT - Thiet ke y tuong'],
-        ['02_TKCS_BCNCKT', '02_TKCS_BCNCKT - Thiet ke co so'],
-        ['03_TKKT', '03_TKKT - Thiet ke ky thuat'],
-        ['04_BVTC', '04_BVTC - Ban ve thi cong'],
-        ['05_PHAP_LY', '05_PHAP_LY - Ho so phap ly va tham dinh'],
-    ];
+    $stages = [];
+    if ($projectStages) {
+        foreach ($projectStages as $stageRow) {
+            $stageCode = trim((string)($stageRow['stage_code'] ?? ''));
+            $stageName = trim((string)($stageRow['stage_name'] ?? ''));
+            if ($stageCode === '' && $stageName === '') continue;
+            $stages[] = [$stageCode, qltk_od_folder_name($stageCode . ' - ' . $stageName)];
+        }
+    }
+    if (!$stages) {
+        $stages = [
+            ['01_CONCEPT', '01_CONCEPT - Thiet ke y tuong'],
+            ['02_TKCS_BCNCKT', '02_TKCS_BCNCKT - Thiet ke co so'],
+            ['03_TKKT', '03_TKKT - Thiet ke ky thuat'],
+            ['04_BVTC', '04_BVTC - Ban ve thi cong'],
+            ['05_PHAP_LY', '05_PHAP_LY - Ho so phap ly va tham dinh'],
+        ];
+    }
     foreach ($stages as $stage) {
         $stagePath = array_merge($base, ['01_HO_SO_THIET_KE', $stage[1]]);
         qltk_od_ensure_folder($stagePath, $data);
@@ -209,7 +220,13 @@ function qltk_od_create_project_tree(array $project, array $disciplines, array $
 }
 
 
-function qltk_od_stage_folder(string $stage): string {
+function qltk_od_stage_folder(string $stage, array $projectStages = []): string {
+    foreach ($projectStages as $stageRow) {
+        $code = trim((string)($stageRow['stage_code'] ?? ''));
+        $name = trim((string)($stageRow['stage_name'] ?? ''));
+        if ($code !== '' && stripos($stage, $code) !== false) return qltk_od_folder_name($code . ' - ' . $name);
+        if ($name !== '' && stripos($stage, $name) !== false) return qltk_od_folder_name($code . ' - ' . $name);
+    }
     $value = strtoupper($stage);
     if (strpos($value, 'CONCEPT') !== false || strpos($value, 'Ý TƯỞNG') !== false) return '01_CONCEPT - Thiet ke y tuong';
     if (strpos($value, 'TKCS') !== false || strpos($value, 'BCNCKT') !== false) return '02_TKCS_BCNCKT - Thiet ke co so';
@@ -219,7 +236,7 @@ function qltk_od_stage_folder(string $stage): string {
 }
 
 /** Return a document-specific folder URL beneath its project/stage/discipline. */
-function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data): array {
+function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data, array $projectStages = []): array {
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
     $disciplineFolder = qltk_od_folder_name((string)($discipline['code'] ?? '') . ' - ' . (string)($discipline['name'] ?? ''));
     $documentFolder = qltk_od_folder_name($docCode . ' - ' . $title);
@@ -228,7 +245,7 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
         '01_DU_AN',
         $projectFolder,
         '01_HO_SO_THIET_KE',
-        qltk_od_stage_folder($stage),
+        qltk_od_stage_folder($stage, $projectStages),
         $disciplineFolder,
         $documentFolder,
     ];
