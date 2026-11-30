@@ -174,8 +174,9 @@ function qltk_od_ensure_folder(array $segments, array $data): array {
  * Folder names deliberately include numbers and readable Vietnamese labels so
  * the structure remains understandable when browsing OneDrive outside QLTK.
  */
-function qltk_od_create_project_tree(array $project, array $disciplines, array $data, array $structure = []): array {
+function qltk_od_create_project_tree(array $project, array $disciplines, array $data, array $stagesInput = [], array $areasInput = [], array $buildingsInput = []): array {
     $data = qltk_od_token($data);
+    $structure = ['stages'=>$stagesInput,'areas'=>$areasInput,'buildings'=>$buildingsInput];
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
     $base = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder];
     $root = qltk_od_ensure_folder($base, $data);
