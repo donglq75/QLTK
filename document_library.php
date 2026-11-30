@@ -73,7 +73,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $project = ['code'=>$doc['project_code'],'name'=>$doc['project_name']];
         $stageQ = $db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');
         $stageQ->execute([(int)$doc['project_id']]); $projectStages = $stageQ->fetchAll();
-        $folder = qltk_od_create_document_folder($project, (string)$doc['stage'], $discipline, (string)$doc['doc_code'], (string)$doc['title'], $od, $projectStages);
+        $areaRow=[];$buildingRow=[];
+        if(!empty($doc['project_area_id'])){$aq=$db->prepare('SELECT code,name FROM project_areas WHERE id=? AND project_id=?');$aq->execute([(int)$doc['project_area_id'],(int)$doc['project_id']]);$areaRow=$aq->fetch()?:[];}
+        if(!empty($doc['project_building_id'])){$bq=$db->prepare('SELECT code,name FROM project_buildings WHERE id=? AND project_id=?');$bq->execute([(int)$doc['project_building_id'],(int)$doc['project_id']]);$buildingRow=$bq->fetch()?:[];}
+        $folder = qltk_od_create_document_folder($project, (string)$doc['stage'], $discipline, (string)$doc['doc_code'], (string)$doc['title'], $od, $projectStages, $areaRow, $buildingRow);
         if (empty($folder['id'])) throw new RuntimeException('Không lấy được thư mục hồ sơ trên OneDrive.');
         $pendingFolderId=(string)($folder['pending_folder_id']??'');
         if ($pendingFolderId==='' || empty($folder['official_folder_id']) || empty($folder['archive_folder_id'])) throw new RuntimeException('Không tạo đủ thư mục PENDING_REVIEW, CURRENT và ARCHIVE trên OneDrive.');
