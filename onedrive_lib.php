@@ -239,3 +239,42 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
         'id' => $item['id'] ?? '',
     ];
 }
+
+
+/**
+ * Upload one document version into an existing OneDrive document folder.
+ * The first MVP uses Graph's simple upload endpoint and is limited to 4 MB.
+ */
+function qltk_od_upload_to_folder(string $localPath, string $originalName, string $folderId, array $data): array {
+    $data = qltk_od_token($data);
+    $size = @filesize($localPath);
+    if ($size === false || $size < 1 || $size > 4194304) {
+        throw new RuntimeException('Bản thử nghiệm hiện giới hạn mỗi tệp tối đa 4 MB.');
+    }
+    $baseName = basename($originalName);
+    $safeName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $baseName);
+    $safeName = trim((string)$safeName, '._');
+    if ($safeName === '') $safeName = 'ho_so';
+    $stamp = date('Ymd_His');
+    $dot = strrpos($safeName, '.');
+    if ($dot !== false && $dot > 0) {
+        $safeName = substr($safeName, 0, $dot) . '_' . $stamp . substr($safeName, $dot);
+    } else {
+        $safeName .= '_' . $stamp;
+    }
+    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($folderId) . ':/' . rawurlencode($safeName) . ':/content';
+    $content = @file_get_contents($localPath);
+    if (!is_string($content)) throw new RuntimeException('Không đọc được tệp tải lên.');
+    $mime = function_exists('mime_content_type') ? (mime_content_type($localPath) ?: 'application/octet-stream') : 'application/octet-stream';
+    $result = qltk_od_http($url, [
+        'Authorization: Bearer ' . $data['access_token'],
+        'Content-Type: ' . $mime,
+    ], $content, 'PUT');
+    $item = $result['json'];
+    return [
+        'name' => $item['name'] ?? $safeName,
+        'webUrl' => $item['webUrl'] ?? '',
+        'size' => $item['size'] ?? $size,
+        'id' => $item['id'] ?? '',
+    ];
+}
