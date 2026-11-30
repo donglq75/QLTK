@@ -32,6 +32,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = (string)($_POST['action'] ?? '');
         try {
             if ($action === 'import_schedule') {
+                // Diagnostic logging goes to the hosting PHP/Apache error log.
+                // Never log credentials, XML contents, or user-submitted field values.
+                $diagStage = 'request_received';
+                $diagLog = function($stage, array $meta = []) {
+                    $safe = [];
+                    foreach ($meta as $key => $value) {
+                        if (is_scalar($value) || $value === null) $safe[$key] = $value;
+                    }
+                    error_log('[QLTK_SCHEDULE_IMPORT] ' . json_encode([
+                        'time' => date('c'),
+                        'stage' => $stage,
+                        'meta' => $safe
+                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                };
+                register_shutdown_function(function() use (&$diagStage, $diagLog) {
+                    $last = error_get_last();
+                    if ($last && in_array($last['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+                        $diagLog('fatal_shutdown', [
+                            'stage_before_fatal' => $diagStage,
+                            'error_type' => $last['type'],
+                            'message' => substr((string)$last['message'], 0, 500),
+                            'file' => basename((string)$last['file']),
+                            'line' => $last['line']
+                        ]);
+                    }
+                });
+                $diagLog($diagStage, [
+                    'php_version' => PHP_VERSION,
+                    'upload_error' => $_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE,
+                    'upload_size' => $_FILES['schedule_xml']['size'] ?? 0
+                ]);
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=?');
                 $projectCheck->execute([$projectId]);
@@ -40,13 +71,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
                 $filename = (string)$_FILES['schedule_xml']['name'];
                 if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'xml') throw new RuntimeException('Microsoft Project cần được xuất thành XML trước khi nhập.');
+                $diagStage = 'before_xml_parse';
+                $diagLog($diagStage, ['filename' => basename($filename), 'upload_size' => (int)$_FILES['schedule_xml']['size']]);
                 if (!function_exists('simplexml_load_file')) throw new RuntimeException('Hosting chưa bật PHP SimpleXML. Hãy bật extension SimpleXML trong DirectAdmin.');
+                libxml_use_internal_errors(true);
                 $xml = @simplexml_load_file((string)$_FILES['schedule_xml']['tmp_name'], 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOBLANKS);
-                if (!$xml) throw new RuntimeException('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.');
+                if (!$xml) {
+                    $xmlErrors = [];
+                    foreach (array_slice(libxml_get_errors(), 0, 5) as $xmlError) {
+                        $xmlErrors[] = ['code' => $xmlError->code, 'line' => $xmlError->line, 'message' => trim($xmlError->message)];
+                    }
+                    $diagLog('xml_parse_failed', ['xml_errors' => json_encode($xmlErrors, JSON_UNESCAPED_UNICODE)]);
+                    throw new RuntimeException('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.');
+                }
+                libxml_clear_errors();
+                $diagStage = 'xml_parsed';
+                $diagLog($diagStage);
                 $ns = 'http://schemas.microsoft.com/project';
                 $xml->registerXPathNamespace('m', $ns);
                 $taskNodes = $xml->xpath('/m:Project/m:Tasks/m:Task');
                 if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException('XML không có danh sách công việc Microsoft Project.');
+                $diagStage = 'tasks_detected';
+                $diagLog($diagStage, ['task_nodes' => count($taskNodes)]);
                 $read = function($node, $field) use ($ns) {
                     $children = $node->children($ns);
                     return isset($children->{$field}) ? trim((string)$children->{$field}) : '';
@@ -59,10 +105,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stamp = strtotime($value);
                     return $stamp ? date('Y-m-d H:i:s', $stamp) : null;
                 };
+                $diagStage = 'before_db_transaction';
+                $diagLog($diagStage, ['project_id' => $projectId, 'task_nodes' => count($taskNodes)]);
                 $db->beginTransaction();
+                $diagStage = 'db_transaction_started';
                 $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,?,?,?)');
                 $ins->execute([$projectId, substr(basename($filename),0,255), $sourceTitle, sha1_file((string)$_FILES['schedule_xml']['tmp_name']), $toDate($sourceStart), $toDate($sourceFinish), count($taskNodes), 0, (int)$_SESSION['uid']]);
                 $scheduleId = (int)$db->lastInsertId();
+                $diagStage = 'schedule_row_inserted';
+                $diagLog($diagStage, ['schedule_id' => $scheduleId]);
                 $taskInsert = $db->prepare('INSERT INTO project_schedule_tasks(schedule_id,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
                 $linkInsert = $db->prepare('INSERT INTO project_schedule_links(schedule_id,predecessor_uid,successor_uid,link_type,lag_value) VALUES(?,?,?,?,?)');
                 $linkCount = 0;
@@ -80,6 +131,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $toDate($read($node, 'Start')), $toDate($read($node, 'Finish')),
                         $duration, (float)($read($node, 'PercentComplete') ?: 0), $order++
                     ]);
+                    if ($order === 1 || $order % 25 === 0) {
+                        $diagStage = 'tasks_inserting';
+                        $diagLog($diagStage, ['tasks_inserted' => $order, 'task_nodes' => count($taskNodes)]);
+                    }
                     $children = $node->children($ns);
                     if (isset($children->PredecessorLink)) {
                         foreach ($children->PredecessorLink as $pred) {
@@ -92,8 +147,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                 }
+                $diagStage = 'before_commit';
+                $diagLog($diagStage, ['tasks_inserted' => $order, 'links_inserted' => $linkCount, 'schedule_id' => $scheduleId]);
                 $db->prepare('UPDATE project_schedules SET link_count=? WHERE id=?')->execute([$linkCount, $scheduleId]);
                 $db->commit();
+                $diagStage = 'committed';
+                $diagLog($diagStage, ['tasks_inserted' => $order, 'links_inserted' => $linkCount, 'schedule_id' => $scheduleId]);
                 header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.$scheduleId.'&imported=1');
                 exit;
             } elseif ($action === 'link_document') {
@@ -113,6 +172,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
         } catch (Throwable $e) {
+            if (isset($diagLog)) {
+                $diagLog('exception_caught', [
+                    'stage_before_exception' => $diagStage ?? 'unknown',
+                    'exception_class' => get_class($e),
+                    'message' => substr($e->getMessage(), 0, 700),
+                    'file' => basename($e->getFile()),
+                    'line' => $e->getLine()
+                ]);
+            }
             if ($db->inTransaction()) $db->rollBack();
             $error = $e->getMessage();
         }
