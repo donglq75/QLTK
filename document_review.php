@@ -14,7 +14,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!hash_equals((string)($_SESSION['document_review_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
   $fileId=(int)($_POST['file_id']??0);$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
   if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định không hợp lệ.');
-  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=?');
+  // Serialize all review decisions for the same document before checking its state.
+  $docLookup=$db->prepare('SELECT document_id FROM document_files WHERE id=?');
+  $docLookup->execute([$fileId]);$documentId=(int)$docLookup->fetchColumn();
+  if($documentId<1)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+  $db->beginTransaction();
+  $lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
+  $lockDoc->execute([$documentId]);
+  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
   if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.');
   $roleStage='';
@@ -29,29 +36,34 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $roleStage='director';$next=$decision==='approved'?'approved':'rejected_director';
   } else throw new RuntimeException('Phiên bản này không ở trạng thái chờ duyệt.');
   $od=qltk_od_read();
+  $movedNew=null;$movedOld=[];$dbCommitted=false;
   if($roleStage==='director'&&$decision==='approved'){
    if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để đưa phiên bản được duyệt vào thư mục chính thức.');
    $officialFolder=(string)$file['official_folder_id'];if($officialFolder==='')throw new RuntimeException('Thiếu thư mục hồ sơ chính thức trên OneDrive.');
    if(empty($file['onedrive_item_id']))throw new RuntimeException('Không có OneDrive item ID để phát hành phiên bản.');
    // Move the approved file first. Only then archive the previous official version.
-   $moved=qltk_od_move_item((string)$file['onedrive_item_id'],$officialFolder,$od);
-   $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND is_current=1 AND id<>?');$oldQ->execute([(int)$file['document_id'],$fileId]);$oldFiles=$oldQ->fetchAll();
+   $movedNew=qltk_od_move_item((string)$file['onedrive_item_id'],$officialFolder,$od);
+   $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND is_current=1 AND id<>? FOR UPDATE');$oldQ->execute([(int)$file['document_id'],$fileId]);$oldFiles=$oldQ->fetchAll();
    if($oldFiles){
     $archiveFolder=(string)($file['archive_folder_id']??'');if($archiveFolder==='')throw new RuntimeException('Thiếu thư mục ARCHIVE trên OneDrive.');
-    foreach($oldFiles as $old){if(!empty($old['onedrive_item_id']))qltk_od_move_item((string)$old['onedrive_item_id'],$archiveFolder,$od);}
+    foreach($oldFiles as $old){
+     if(!empty($old['onedrive_item_id'])){
+      $oldMove=qltk_od_move_item((string)$old['onedrive_item_id'],$archiveFolder,$od);
+      $movedOld[]=['id'=>(string)$old['onedrive_item_id'],'folder'=>(string)($old['official_folder_id']??''),'url'=>$old['onedrive_url']??''];
+     }
+    }
    }
   }
-  $db->beginTransaction();
   $db->prepare('INSERT INTO document_file_reviews(document_file_id,review_stage,decision,reviewer_id,comments) VALUES(?,?,?,?,?)')->execute([$fileId,$roleStage,$decision,$userId,$comments]);
   $db->prepare('INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,?,?,?,?,?)')->execute([$fileId,$decision,$file['review_status'],$next,$userId,$comments]);
   if($roleStage==='director'&&$decision==='approved'){
    $db->prepare('UPDATE document_files SET is_current=0 WHERE document_id=?')->execute([(int)$file['document_id']]);
-   $db->prepare("UPDATE document_files SET review_status='approved',is_current=1,reviewed_by=?,reviewed_at=NOW(),review_note=?,onedrive_url=? WHERE id=?")->execute([$userId,$comments,(string)($moved['webUrl']??$file['onedrive_url']),$fileId]);
+   $db->prepare("UPDATE document_files SET review_status='approved',is_current=1,reviewed_by=?,reviewed_at=NOW(),review_note=?,onedrive_url=? WHERE id=?")->execute([$userId,$comments,(string)($movedNew['webUrl']??$file['onedrive_url']),$fileId]);
    $db->prepare("UPDATE documents SET current_revision=?,current_status='Đã duyệt phát hành',onedrive_url=? WHERE id=?")->execute([$file['revision'],(string)($moved['webUrl']??$file['onedrive_url']),(int)$file['document_id']]);
   } else {
    $db->prepare('UPDATE document_files SET review_status=?,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=?')->execute([$next,$userId,$comments,$fileId]);
   }
-  $db->commit();
+  $db->commit();$dbCommitted=true;
   $mailSubject='QLTK: Cập nhật duyệt hồ sơ '.$file['doc_code'];
   $mailBody="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments."\nĐăng nhập QLTK để xem chi tiết.";
   $projectUsers=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");
@@ -66,7 +78,19 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   qltk_notify_users($db,$notifyIds,$mailSubject,$mailBody);
   $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
   header('Location: document_review.php');exit;
- }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
+ }catch(Throwable $e){
+  if($db->inTransaction()){
+   // Compensate OneDrive moves if the database transition did not commit.
+   if(isset($movedOld)&&is_array($movedOld)&&isset($od)&&!empty($od['access_token'])){
+    foreach(array_reverse($movedOld) as $m){try{if($m['folder']!=='')qltk_od_move_item($m['id'],$m['folder'],$od);}catch(Throwable $compensationError){error_log('[QLTK_REVIEW_RECOVERY] Could not restore archived item '.$m['id'].': '.$compensationError->getMessage());}}
+   }
+   if(!empty($movedNew)&&!empty($file['pending_folder_id'])&&isset($od)){
+    try{qltk_od_move_item((string)$file['onedrive_item_id'],(string)$file['pending_folder_id'],$od);}catch(Throwable $compensationError){error_log('[QLTK_REVIEW_RECOVERY] Could not return approved item to pending folder: '.$compensationError->getMessage());}
+   }
+   $db->rollBack();
+  }
+  $error=$e->getMessage();
+ }
 }
 $q=$db->query("SELECT f.id,f.document_id,f.revision,f.file_name,f.file_size,f.onedrive_url,f.review_status,f.uploaded_at,d.project_id,d.doc_code,d.title,d.stage,d.discipline,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status IN ('pending_lead','pending_director') ORDER BY f.uploaded_at");
 $pending=$q->fetchAll();$visible=[];
