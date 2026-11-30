@@ -174,7 +174,7 @@ function qltk_od_ensure_folder(array $segments, array $data): array {
  * Folder names deliberately include numbers and readable Vietnamese labels so
  * the structure remains understandable when browsing OneDrive outside QLTK.
  */
-function qltk_od_create_project_tree(array $project, array $disciplines, array $data, array $projectStages = []): array {
+function qltk_od_create_project_tree(array $project, array $disciplines, array $data, array $projectStages = [], array $projectAreas = [], array $projectBuildings = []): array {
     // Refresh once and pass the fresh token through the folder-creation loop.
     $data = qltk_od_token($data);
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
@@ -198,8 +198,7 @@ function qltk_od_create_project_tree(array $project, array $disciplines, array $
             ['05_PHAP_LY', '05_PHAP_LY - Ho so phap ly va tham dinh'],
         ];
     }
-    foreach ($stages as $stage) {
-        $stagePath = array_merge($base, ['01_HO_SO_THIET_KE', $stage[1]]);
+    $createDisciplineFolders = function(array $stagePath) use ($disciplines, $data) {
         qltk_od_ensure_folder($stagePath, $data);
         foreach ($disciplines as $discipline) {
             $code = trim((string)($discipline['code'] ?? ''));
@@ -207,6 +206,40 @@ function qltk_od_create_project_tree(array $project, array $disciplines, array $
             if ($code === '' && $name === '') continue;
             qltk_od_ensure_folder(array_merge($stagePath, [qltk_od_folder_name($code . ' - ' . $name)]), $data);
         }
+    };
+    $designRoots = [];
+    if ($projectAreas) {
+        foreach ($projectAreas as $area) {
+            $areaFolder = qltk_od_folder_name(trim((string)$area['code']) . ' - ' . trim((string)$area['name']));
+            $areaPath = array_merge($base, ['01_HO_SO_THIET_KE', $areaFolder]);
+            qltk_od_ensure_folder($areaPath, $data);
+            $areaBuildings = array_values(array_filter($projectBuildings, function($b) use ($area) {
+                return (int)($b['area_id'] ?? 0) === (int)$area['id'];
+            }));
+            if ($areaBuildings) {
+                foreach ($areaBuildings as $building) {
+                    $buildingPath = array_merge($areaPath, [qltk_od_folder_name(trim((string)$building['code']) . ' - ' . trim((string)$building['name']))]);
+                    qltk_od_ensure_folder($buildingPath, $data);
+                    foreach ($stages as $stage) {
+                        $stagePath = array_merge($buildingPath, [$stage[1]]);
+                        $createDisciplineFolders($stagePath);
+                    }
+                }
+            } else {
+                foreach ($stages as $stage) {
+                    $stagePath = array_merge($areaPath, [$stage[1]]);
+                    $createDisciplineFolders($stagePath);
+                }
+            }
+            $designRoots[] = $areaFolder;
+        }
+    } else {
+        foreach ($stages as $stage) {
+            $stagePath = array_merge($base, ['01_HO_SO_THIET_KE', $stage[1]]);
+            $createDisciplineFolders($stagePath);
+        }
+    }
+    foreach ($stages as $stage) {
         qltk_od_ensure_folder(array_merge($base, ['02_HO_SO_TRINH_DUYET', $stage[1]]), $data);
         qltk_od_ensure_folder(array_merge($base, ['03_BO_PHAT_HANH', $stage[1]]), $data);
     }
@@ -236,19 +269,16 @@ function qltk_od_stage_folder(string $stage, array $projectStages = []): string 
 }
 
 /** Return a document-specific folder URL beneath its project/stage/discipline. */
-function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data, array $projectStages = []): array {
+function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data, array $projectStages = [], array $area = [], array $building = []): array {
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
     $disciplineFolder = qltk_od_folder_name((string)($discipline['code'] ?? '') . ' - ' . (string)($discipline['name'] ?? ''));
     $documentFolder = qltk_od_folder_name($docCode . ' - ' . $title);
-    $path = [
-        QLTK_ONEDRIVE_FOLDER,
-        '01_DU_AN',
-        $projectFolder,
-        '01_HO_SO_THIET_KE',
-        qltk_od_stage_folder($stage, $projectStages),
-        $disciplineFolder,
-        $documentFolder,
-    ];
+    $path = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder, '01_HO_SO_THIET_KE'];
+    if ($area) $path[] = qltk_od_folder_name(trim((string)($area['code'] ?? '')) . ' - ' . trim((string)($area['name'] ?? '')));
+    if ($building) $path[] = qltk_od_folder_name(trim((string)($building['code'] ?? '')) . ' - ' . trim((string)($building['name'] ?? '')));
+    $path[] = qltk_od_stage_folder($stage, $projectStages);
+    $path[] = $disciplineFolder;
+    $path[] = $documentFolder;
     $item = qltk_od_ensure_folder($path, $data);
     $pending = qltk_od_ensure_folder(array_merge($path, ['PENDING_REVIEW']), $data);
     $current = qltk_od_ensure_folder(array_merge($path, ['CURRENT']), $data);
