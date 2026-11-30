@@ -36,7 +36,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $roleStage='director';$next=$decision==='approved'?'approved':'rejected_director';
   } else throw new RuntimeException('Phiên bản này không ở trạng thái chờ duyệt.');
   $od=qltk_od_read();
-  $movedNew=null;$movedOld=[];$dbCommitted=false;
+  $movedNew=null;$movedOld=[];
   if($roleStage==='director'&&$decision==='approved'){
    if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để đưa phiên bản được duyệt vào thư mục chính thức.');
    $officialFolder=(string)$file['official_folder_id'];if($officialFolder==='')throw new RuntimeException('Thiếu thư mục hồ sơ chính thức trên OneDrive.');
@@ -59,11 +59,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($roleStage==='director'&&$decision==='approved'){
    $db->prepare('UPDATE document_files SET is_current=0 WHERE document_id=?')->execute([(int)$file['document_id']]);
    $db->prepare("UPDATE document_files SET review_status='approved',is_current=1,reviewed_by=?,reviewed_at=NOW(),review_note=?,onedrive_url=? WHERE id=?")->execute([$userId,$comments,(string)($movedNew['webUrl']??$file['onedrive_url']),$fileId]);
-   $db->prepare("UPDATE documents SET current_revision=?,current_status='Đã duyệt phát hành',onedrive_url=? WHERE id=?")->execute([$file['revision'],(string)($moved['webUrl']??$file['onedrive_url']),(int)$file['document_id']]);
+   $db->prepare("UPDATE documents SET current_revision=?,current_status='Đã duyệt phát hành',onedrive_url=? WHERE id=?")->execute([$file['revision'],(string)($movedNew['webUrl']??$file['onedrive_url']),(int)$file['document_id']]);
   } else {
    $db->prepare('UPDATE document_files SET review_status=?,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=?')->execute([$next,$userId,$comments,$fileId]);
   }
-  $db->commit();$dbCommitted=true;
+  $db->commit();
   $mailSubject='QLTK: Cập nhật duyệt hồ sơ '.$file['doc_code'];
   $mailBody="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments."\nĐăng nhập QLTK để xem chi tiết.";
   $projectUsers=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");
