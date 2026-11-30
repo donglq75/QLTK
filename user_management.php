@@ -33,6 +33,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.');
     $disciplineId=0;
    } elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
+   if($role==='specialist'){$check=$db->prepare('SELECT COUNT(*) FROM project_disciplines WHERE project_id=? AND discipline_id=?');$check->execute([$projectId,$disciplineId]);if(!(int)$check->fetchColumn())throw new RuntimeException('Bộ môn này chưa được kích hoạt trong dự án.');}
    $db->beginTransaction();
    $q=$db->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'member',1)");
    $q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
@@ -54,6 +55,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($leadProject && $leadProject!==$projectId) throw new RuntimeException('Mỗi chủ nhiệm chỉ được phân công một dự án.');
     $disciplineId=0;
    } elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
+   $systemUser=$db->prepare('SELECT role FROM users WHERE id=? AND active=1');$systemUser->execute([$userId]);$systemRole=$systemUser->fetchColumn();
+   if($systemRole===false)throw new RuntimeException('Không tìm thấy tài khoản đang hoạt động.');
+   if($systemRole==='admin')throw new RuntimeException('Tài khoản Admin hệ thống được giữ riêng, không gán làm Chủ nhiệm hoặc Giám đốc.');
+   if($role==='specialist'){$check=$db->prepare('SELECT COUNT(*) FROM project_disciplines WHERE project_id=? AND discipline_id=?');$check->execute([$projectId,$disciplineId]);if(!(int)$check->fetchColumn())throw new RuntimeException('Bộ môn này chưa được kích hoạt trong dự án.');}
    $q=$db->prepare('SELECT id FROM project_user_roles WHERE user_id=? AND role_key=? AND IFNULL(project_id,0)=? AND IFNULL(discipline_id,0)=? AND active=1 LIMIT 1');
    $q->execute([$userId,$role,$projectId,$disciplineId]);
    if(!$q->fetchColumn()){
