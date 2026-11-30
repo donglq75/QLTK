@@ -22,21 +22,23 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='create_user'){
    $name=trim((string)($_POST['name']??'')); $email=strtolower(trim((string)($_POST['email']??''))); $password=(string)($_POST['password']??'');
    if($name===''||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<12) throw new RuntimeException('Nhập tên, email hợp lệ và mật khẩu tối thiểu 12 ký tự.');
-   $q=$db->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'member',1)");
-   $q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
-   $userId=(int)$db->lastInsertId();
    $role=(string)($_POST['role_key']??'specialist');
    if(!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException('Vai trò không hợp lệ.');
    $projectId=(int)($_POST['project_id']??0); $disciplineId=(int)($_POST['discipline_id']??0);
    if($role==='director'){ $projectId=0; $disciplineId=0; }
    elseif($role==='project_lead'){ if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.'); $disciplineId=0; }
    elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
+   $db->beginTransaction();
+   $q=$db->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'member',1)");
+   $q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
+   $userId=(int)$db->lastInsertId();
    $q=$db->prepare('INSERT INTO project_user_roles(user_id,project_id,role_key,discipline_id) VALUES(?,?,?,?)');
    $q->execute([$userId,$projectId?:null,$role,$disciplineId?:null]);
+   $db->commit();
    $notice='Đã tạo tài khoản và gán vai trò. Tài khoản Admin hiện hữu được giữ nguyên.';
   } elseif($action==='assign_role'){
    $userId=(int)($_POST['user_id']??0); $role=(string)($_POST['role_key']??''); $projectId=(int)($_POST['project_id']??0); $disciplineId=(int)($_POST['discipline_id']??0);
-   if($userId<1||!in_array($role,['specialist','discipline_lead','director'],true)) throw new RuntimeException('Thông tin gán vai trò không hợp lệ.');
+   if($userId<1||!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException('Thông tin gán vai trò không hợp lệ.');
    if($role==='director'){ $projectId=0; $disciplineId=0; }
    elseif($role==='project_lead'){ if($projectId<1) throw new RuntimeException('Chủ nhiệm phải được gán một dự án.'); $disciplineId=0; }
    elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
@@ -68,7 +70,7 @@ $roles=$db->query("SELECT r.*,u.name user_name,u.email,p.code project_code,p.nam
 <div id="projectFields"><label>Dự án<select name="project_id"><option value="0">-- Chọn dự án --</option><?php foreach($projects as $p):?><option value="<?=uh($p['id'])?>"><?=uh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label><label>Bộ môn<select name="discipline_id"><option value="0">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uh($d['id'])?>"><?=uh($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label></div><button type="submit">Tạo tài khoản</button></form></section>
 <section class="card"><h2>Gán thêm vai trò</h2><form method="post"><input type="hidden" name="csrf" value="<?=uh(ucsrf())?>"><input type="hidden" name="action" value="assign_role">
 <label>Tài khoản<select name="user_id" required><option value="">-- Chọn tài khoản --</option><?php foreach($users as $u):?><option value="<?=uh($u['id'])?>"><?=uh($u['name'].' · '.$u['email'])?></option><?php endforeach?></select></label>
-<label>Vai trò<select name="role_key" id="assignRole" onchange="toggleAssignFields()"><option value="specialist">Chuyên viên</option><option value="discipline_lead">Chủ nhiệm bộ môn</option><option value="director">Giám đốc Ban</option></select></label><div id="assignFields"><label>Dự án<select name="project_id"><option value="0">-- Chọn dự án --</option><?php foreach($projects as $p):?><option value="<?=uh($p['id'])?>"><?=uh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label><label>Bộ môn<select name="discipline_id"><option value="0">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uh($d['id'])?>"><?=uh($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label></div><button type="submit">Gán vai trò</button></form></section></div>
+<label>Vai trò<select name="role_key" id="assignRole" onchange="toggleAssignFields()"><option value="specialist">Chuyên viên</option><option value="project_lead">Chủ nhiệm dự án</option><option value="director">Giám đốc Ban</option></select></label><div id="assignFields"><label>Dự án<select name="project_id"><option value="0">-- Chọn dự án --</option><?php foreach($projects as $p):?><option value="<?=uh($p['id'])?>"><?=uh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label><label>Bộ môn<select name="discipline_id"><option value="0">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uh($d['id'])?>"><?=uh($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label></div><button type="submit">Gán vai trò</button></form></section></div>
 <section class="card"><h2>Phân công đang hiệu lực</h2><div class="scroll"><table><tr><th>Người dùng</th><th>Vai trò</th><th>Phạm vi</th><th></th></tr><?php foreach($roles as $r):?><tr><td><b><?=uh($r['user_name'])?></b><br><?=uh($r['email'])?></td><td><?=uh(['specialist'=>'Chuyên viên','project_lead'=>'Chủ nhiệm dự án','director'=>'Giám đốc Ban'][$r['role_key']]??$r['role_key'])?></td><td><?= $r['role_key']==='director'?'Toàn bộ dự án':uh(($r['project_code']??'').' · '.($r['project_name']??'').($r['role_key']==='specialist'?' / '.($r['discipline_name']??'Chưa gán bộ môn'):'')) ?></td><td><form method="post" onsubmit="return confirm('Ngừng phân công này?')"><input type="hidden" name="csrf" value="<?=uh(ucsrf())?>"><input type="hidden" name="action" value="deactivate_role"><input type="hidden" name="assignment_id" value="<?=uh($r['id'])?>"><button class="secondary" type="submit">Ngừng</button></form></td></tr><?php endforeach?><?php if(!$roles):?><tr><td colspan="4" class="muted">Chưa có phân công.</td></tr><?php endif?></table></div></section>
 <section class="card"><h2>Tài khoản hiện có</h2><div class="scroll"><table><tr><th>Họ tên</th><th>Email</th><th>Loại tài khoản hệ thống</th><th>Trạng thái</th></tr><?php foreach($users as $u):?><tr><td><?=uh($u['name'])?></td><td><?=uh($u['email'])?></td><td><?=uh($u['role']==='admin'?'Admin hệ thống':'Thành viên')?></td><td><?= $u['active']?'Đang hoạt động':'Đã khóa' ?></td></tr><?php endforeach?></table></div></section></main>
 <script>function toggleRoleFields(){var r=document.getElementById('newRole').value;document.getElementById('projectFields').style.display=r==='director'?'none':'block';document.querySelector('#projectFields label:nth-child(2)').style.display=r==='specialist'?'block':'none'}function toggleAssignFields(){var r=document.getElementById('assignRole').value;document.getElementById('assignFields').style.display=r==='director'?'none':'block';document.querySelector('#assignFields label:nth-child(2)').style.display=r==='specialist'?'block':'none'}toggleRoleFields();toggleAssignFields();</script></html>
