@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")
             ->execute([$fileId,(int)$_SESSION['uid'],'Tệp được tải vào PENDING_REVIEW; chưa thay thế bản chính thức.']);
         $db->commit();
-        $notify = $db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");
+        $notify = $db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE (project_id=? OR (project_id IS NULL AND role_key='director')) AND active=1");
         $notify->execute([(int)$doc['project_id']]);
         $projectUserIds = array_values(array_filter(array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN)),function($id){return $id!==(int)$_SESSION['uid'];}));
         qltk_notify_users($db,$projectUserIds,'QLTK: Có hồ sơ mới chờ duyệt',
