@@ -43,6 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $q->execute([$documentId]);
         $doc = $q->fetch();
         if (!$doc) throw new RuntimeException('Không tìm thấy hồ sơ.');
+        if (!$isAdmin) {
+            $roleCheck=$db->prepare("SELECT COUNT(*) FROM project_user_roles r JOIN disciplines d ON d.id=r.discipline_id WHERE r.user_id=? AND r.project_id=? AND r.role_key='specialist' AND r.active=1 AND d.name=?");
+            $roleCheck->execute([(int)$_SESSION['uid'],(int)$doc['project_id'],(string)$doc['discipline']]);
+            if (!(int)$roleCheck->fetchColumn()) throw new RuntimeException('Bạn chưa được phân công chuyên viên cho dự án và bộ môn của hồ sơ này.');
+        }
         if (!$isSystemAdmin) {
             $permission = $db->prepare("SELECT r.id FROM project_user_roles r JOIN disciplines d ON d.id=r.discipline_id WHERE r.user_id=? AND r.project_id=? AND r.role_key='specialist' AND r.active=1 AND d.name=? LIMIT 1");
             $permission->execute([(int)$_SESSION['uid'],(int)$doc['project_id'],(string)$doc['discipline']]);
@@ -97,7 +102,7 @@ if ($isSystemAdmin) {
     $q = $db->prepare("SELECT d.id,d.doc_code,d.title,d.stage,d.discipline,d.current_revision,d.current_status,p.code project_code,p.name project_name FROM documents d JOIN projects p ON p.id=d.project_id WHERE EXISTS (SELECT 1 FROM project_user_roles r JOIN disciplines x ON x.id=r.discipline_id WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.active=1 AND x.name=d.discipline) ORDER BY p.name,d.stage,d.discipline,d.doc_code");
     $q->execute([(int)$_SESSION['uid']]); $docs = $q->fetchAll();
 }
-$files = $db->query('SELECT f.*,d.doc_code,d.title,d.stage,d.discipline,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by ORDER BY f.uploaded_at DESC LIMIT 200')->fetchAll();
+$files = $db->query('SELECT f.*,d.doc_code,d.title,d.stage,d.discipline,p.id project_id,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by ORDER BY f.uploaded_at DESC LIMIT 200')->fetchAll();
 $od = qltk_od_read();
 ?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kho hồ sơ · QLTK</title>
 <style>
@@ -114,7 +119,7 @@ $od = qltk_od_read();
 <label>Phiên bản<input name="revision" required placeholder="VD: A, B, C hoặc 01, 02"></label>
 <label>Chọn tệp (PDF, DWG, RVT, DOCX, XLSX, ZIP... · tối đa 4 MB)<input type="file" name="document_file" required></label>
 <button type="submit" <?=empty($od['access_token'])?'disabled':''?>>Tải lên OneDrive và ghi phiên bản</button></form></section>
-<section class="card"><h2>Nguyên tắc lưu trữ</h2><p>Thư mục đích được tạo theo cấu trúc:</p><p><b>QLTK_test / 01_DU_AN / Dự án / 01_HO_SO_THIET_KE / Giai đoạn / Bộ môn / Mã hồ sơ - Tên hồ sơ</b></p><p>Mỗi lần tải lên sẽ tạo tệp mới, tên gốc được giữ nguyên nếu không trùng; OneDrive sẽ tự xử lý tên tệp đã tồn tại bằng cách QLTK thêm thời điểm tải lên.</p><p class="muted">Giới hạn 4 MB là giới hạn tạm thời của bản thử nghiệm hiện tại. Chưa hỗ trợ tải tệp lớn theo từng phần.</p></section></div>
+<section class="card"><h2>Nguyên tắc lưu trữ</h2><p>Thư mục đích được tạo theo cấu trúc:</p><p><b>QLTK_test / 01_DU_AN / Dự án / 01_HO_SO_THIET_KE / Giai đoạn / Bộ môn / Mã hồ sơ - Tên hồ sơ</b></p><p>Mỗi hồ sơ có ba thư mục con: <b>PENDING_REVIEW</b> (bản chờ duyệt), <b>CURRENT</b> (bản hiện hành) và <b>ARCHIVE</b> (bản cũ sau khi thay thế).</p><p class="muted">Giới hạn 4 MB là giới hạn tạm thời của bản thử nghiệm hiện tại. Chưa hỗ trợ tải tệp lớn theo từng phần.</p></section></div>
 <section class="card"><h2>Lịch sử tệp đã tải lên</h2><div class="scroll"><table><tr><th>Dự án</th><th>Mã / Hồ sơ</th><th>Giai đoạn / Bộ môn</th><th>Phiên bản</th><th>Trạng thái duyệt</th><th>Tệp</th><th>Ngày tải</th><th>Người tải</th></tr>
 <?php foreach($files as $f): ?><tr><td><?=dh($f['project_name'])?></td><td><b><?=dh($f['doc_code'])?></b><br><?=dh($f['title'])?></td><td><?=dh($f['stage'])?><br><?=dh($f['discipline'])?></td><td><?=dh($f['revision'])?></td><td><?=dh(['legacy_approved'=>'Bản cũ / đã có','pending_lead'=>'Chờ chủ nhiệm','pending_director'=>'Chờ Giám đốc','approved'=>'Đã duyệt','rejected_lead'=>'Bị trả lại ở cấp chủ nhiệm','rejected_director'=>'Bị trả lại ở cấp Giám đốc'][$f['review_status']]??$f['review_status'])?></td><td><a href="<?=dh($f['onedrive_url'])?>" target="_blank" rel="noopener"><?=dh($f['file_name'])?></a><br><span class="muted"><?=number_format((int)$f['file_size'])?> bytes</span></td><td><?=dh($f['uploaded_at'])?></td><td><?=dh($f['uploader'])?></td></tr><?php endforeach ?>
 <?php if (!$files): ?><tr><td colspan="8" class="muted">Chưa có tệp nào được tải lên từ Kho hồ sơ.</td></tr><?php endif ?></table></div></section></main></html>
