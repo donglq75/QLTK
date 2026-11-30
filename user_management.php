@@ -18,6 +18,12 @@ $error=''; $notice='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['user_admin_csrf']??''),(string)($_POST['csrf']??''))) throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  // Serialize role assignments made through this admin screen. This protects the
+  // single global Director and one-project-per-Lead rules from concurrent submits.
+  $db->beginTransaction();
+  $adminLock=$db->prepare("SELECT id FROM users WHERE id=? AND role='admin' AND active=1 FOR UPDATE");
+  $adminLock->execute([(int)$_SESSION['uid']]);
+  if(!$adminLock->fetchColumn()) throw new RuntimeException('Phiên Admin không còn hiệu lực.');
   $action=(string)($_POST['action']??'');
   if($action==='create_user'){
    $name=trim((string)($_POST['name']??'')); $email=strtolower(trim((string)($_POST['email']??''))); $password=(string)($_POST['password']??'');
@@ -34,13 +40,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $disciplineId=0;
    } elseif($projectId<1||$disciplineId<1) throw new RuntimeException('Chuyên viên phải được gán dự án và bộ môn.');
    if($role==='specialist'){$check=$db->prepare('SELECT COUNT(*) FROM project_disciplines WHERE project_id=? AND discipline_id=?');$check->execute([$projectId,$disciplineId]);if(!(int)$check->fetchColumn())throw new RuntimeException('Bộ môn này chưa được kích hoạt trong dự án.');}
-   $db->beginTransaction();
    $q=$db->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'member',1)");
    $q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
    $userId=(int)$db->lastInsertId();
    $q=$db->prepare('INSERT INTO project_user_roles(user_id,project_id,role_key,discipline_id) VALUES(?,?,?,?)');
    $q->execute([$userId,$projectId?:null,$role,$disciplineId?:null]);
-   $db->commit();
    $notice='Đã tạo tài khoản và gán vai trò. Tài khoản Admin hiện hữu được giữ nguyên.';
   } elseif($action==='assign_role'){
    $userId=(int)($_POST['user_id']??0); $role=(string)($_POST['role_key']??''); $projectId=(int)($_POST['project_id']??0); $disciplineId=(int)($_POST['discipline_id']??0);
@@ -71,6 +75,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE project_user_roles SET active=0 WHERE id=?')->execute([$id]);
    $notice='Đã ngừng phân công vai trò; tài khoản không bị xóa.';
   }
+  if($db->inTransaction())$db->commit();
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e instanceof PDOException?'Không lưu được. Có thể email đã tồn tại hoặc migration v7 chưa được chạy.':$e->getMessage();}
 }
 $users=$db->query('SELECT id,name,email,role,active FROM users ORDER BY active DESC,name')->fetchAll();
