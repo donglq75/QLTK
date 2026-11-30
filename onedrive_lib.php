@@ -260,6 +260,15 @@ function qltk_od_ensure_child_folder(string $parentId, string $name, array $data
     }
 }
 
+/** Move a Drive item to another folder using Microsoft Graph. */
+function qltk_od_move_item(string $itemId, string $targetFolderId, array $data): array {
+    $data = qltk_od_token($data);
+    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($itemId);
+    $payload = json_encode(['parentReference'=>['id'=>$targetFolderId]], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    $result = qltk_od_http($url, ['Authorization: Bearer '.$data['access_token'],'Content-Type: application/json'], $payload, 'PATCH');
+    return $result['json'];
+}
+
 /**
  * Upload one document version into an existing OneDrive document folder.
  * The first MVP uses Graph's simple upload endpoint and is limited to 4 MB.
