@@ -73,6 +73,7 @@ ALTER TABLE document_files
   ADD COLUMN reviewed_at DATETIME NULL,
   ADD COLUMN pending_folder_id VARCHAR(180) NOT NULL DEFAULT '',
   ADD COLUMN official_folder_id VARCHAR(180) NOT NULL DEFAULT '',
+  ADD COLUMN archive_folder_id VARCHAR(180) NOT NULL DEFAULT '',
   ADD KEY idx_document_files_review (review_status, uploaded_at),
   ADD KEY idx_document_files_current (document_id, is_current);
 
