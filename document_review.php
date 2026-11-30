@@ -31,13 +31,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($roleStage==='director'&&$decision==='approved'){
    if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để đưa phiên bản được duyệt vào thư mục chính thức.');
    $officialFolder=(string)$file['official_folder_id'];if($officialFolder==='')throw new RuntimeException('Thiếu thư mục hồ sơ chính thức trên OneDrive.');
+   if(empty($file['onedrive_item_id']))throw new RuntimeException('Không có OneDrive item ID để phát hành phiên bản.');
+   // Move the approved file first. Only then archive the previous official version.
+   $moved=qltk_od_move_item((string)$file['onedrive_item_id'],$officialFolder,$od);
    $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND is_current=1 AND id<>?');$oldQ->execute([(int)$file['document_id'],$fileId]);$oldFiles=$oldQ->fetchAll();
    if($oldFiles){
     $archiveFolder=(string)($file['archive_folder_id']??'');if($archiveFolder==='')throw new RuntimeException('Thiếu thư mục ARCHIVE trên OneDrive.');
     foreach($oldFiles as $old){if(!empty($old['onedrive_item_id']))qltk_od_move_item((string)$old['onedrive_item_id'],$archiveFolder,$od);}
    }
-   if(empty($file['onedrive_item_id']))throw new RuntimeException('Không có OneDrive item ID để phát hành phiên bản.');
-   $moved=qltk_od_move_item((string)$file['onedrive_item_id'],$officialFolder,$od);
   }
   $db->beginTransaction();
   $db->prepare('INSERT INTO document_file_reviews(document_file_id,review_stage,decision,reviewer_id,comments) VALUES(?,?,?,?,?)')->execute([$fileId,$roleStage,$decision,$userId,$comments]);
