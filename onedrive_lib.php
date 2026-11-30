@@ -239,7 +239,7 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
     return [
         'name' => $item['name'] ?? $documentFolder,
         'webUrl' => $item['webUrl'] ?? '',
-        'id' => $pending['id'] ?? '',
+        'id' => $item['id'] ?? '',
         'pending_folder_id' => $pending['id'] ?? '',
         'official_folder_id' => $current['id'] ?? '',
         'archive_folder_id' => $archive['id'] ?? '',
