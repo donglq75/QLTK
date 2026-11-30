@@ -89,15 +89,18 @@ WHERE f.review_status = 'legacy_approved';
 
 
 ALTER TABLE documents
-  ADD COLUMN area_id INT UNSIGNED NULL,
-  ADD COLUMN building_id INT UNSIGNED NULL,
-  ADD COLUMN stage_id INT UNSIGNED NULL,
-  ADD KEY idx_documents_area (area_id),
-  ADD KEY idx_documents_building (building_id),
-  ADD KEY idx_documents_stage (stage_id),
-  ADD CONSTRAINT fk_documents_area FOREIGN KEY (area_id) REFERENCES project_areas(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_documents_building FOREIGN KEY (building_id) REFERENCES project_buildings(id) ON DELETE SET NULL,
-  ADD CONSTRAINT fk_documents_stage FOREIGN KEY (stage_id) REFERENCES project_stages(id) ON DELETE SET NULL;
+  ADD COLUMN project_area_id INT UNSIGNED NULL,
+  ADD COLUMN project_building_id INT UNSIGNED NULL,
+  ADD COLUMN project_stage_id INT UNSIGNED NULL,
+  ADD COLUMN discipline_id INT UNSIGNED NULL,
+  ADD KEY idx_documents_project_area (project_area_id),
+  ADD KEY idx_documents_project_building (project_building_id),
+  ADD KEY idx_documents_project_stage (project_stage_id),
+  ADD KEY idx_documents_discipline (discipline_id),
+  ADD CONSTRAINT fk_documents_project_area FOREIGN KEY (project_area_id) REFERENCES project_areas(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_documents_project_building FOREIGN KEY (project_building_id) REFERENCES project_buildings(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_documents_project_stage FOREIGN KEY (project_stage_id) REFERENCES project_stages(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_documents_discipline FOREIGN KEY (discipline_id) REFERENCES disciplines(id) ON DELETE SET NULL;
 
 CREATE TABLE document_file_reviews (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
