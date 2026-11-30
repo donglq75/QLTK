@@ -154,3 +154,17 @@ ALTER TABLE documents
   ADD CONSTRAINT fk_documents_project_building FOREIGN KEY (project_building_id) REFERENCES project_buildings(id) ON DELETE SET NULL,
   ADD CONSTRAINT fk_documents_project_stage FOREIGN KEY (project_stage_id) REFERENCES project_stages(id) ON DELETE SET NULL,
   ADD CONSTRAINT fk_documents_discipline FOREIGN KEY (discipline_id) REFERENCES disciplines(id) ON DELETE SET NULL;
+
+CREATE TABLE email_notifications (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  recipient_email VARCHAR(190) NOT NULL,
+  subject VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  delivery_status ENUM('sent','failed') NOT NULL DEFAULT 'failed',
+  error_text VARCHAR(500) NOT NULL DEFAULT '',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_email_notifications_user (user_id,created_at),
+  KEY idx_email_notifications_status (delivery_status,created_at),
+  CONSTRAINT fk_email_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
