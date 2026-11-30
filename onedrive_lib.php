@@ -117,7 +117,7 @@ function qltk_od_upload(string $localPath, string $fileName, array $data): array
 
 /** Make a readable OneDrive folder name while retaining Vietnamese text. */
 function qltk_od_folder_name(string $name): string {
-    $name = trim(preg_replace('/["*:<>?\\/\\\\|]+/u', '-', $name), " .-\\t\\n\\r\\0\\x0B");
+    $name = trim(preg_replace('/["*:<>?\\/\\\\|]+/u', '-', $name), " .-\t\n\r\0\x0B");
     return $name !== '' ? $name : 'Chua_phan_loai';
 }
 
