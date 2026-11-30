@@ -224,6 +224,29 @@ if ($schedule) {
     $q = $db->prepare('SELECT id,doc_code,title,stage,discipline,current_revision,current_status FROM documents WHERE project_id=? ORDER BY stage,discipline,doc_code');
     $q->execute([$projectId]); $documents = $q->fetchAll();
 }
+$scheduleDiff = null;
+if ($schedule && count($schedules) > 1) {
+    $currentIndex = -1;
+    foreach ($schedules as $i => $row) if ((int)$row['id'] === $scheduleId) { $currentIndex = $i; break; }
+    if ($currentIndex >= 0 && isset($schedules[$currentIndex + 1])) {
+        $previousScheduleId = (int)$schedules[$currentIndex + 1]['id'];
+        $q = $db->prepare('SELECT external_uid,outline_number,task_name,is_summary,start_at,finish_at,duration_text FROM project_schedule_tasks WHERE schedule_id=?');
+        $q->execute([$previousScheduleId]); $previousTasks = $q->fetchAll();
+        $q->execute([$scheduleId]); $currentTasks = $q->fetchAll();
+        $previousMap = []; foreach ($previousTasks as $row) $previousMap[(string)$row['external_uid']] = $row;
+        $currentMap = []; foreach ($currentTasks as $row) $currentMap[(string)$row['external_uid']] = $row;
+        $added = 0; $changed = 0; $removed = 0;
+        foreach ($currentMap as $uid => $row) {
+            if (!isset($previousMap[$uid])) { $added++; continue; }
+            $oldRow = $previousMap[$uid];
+            foreach (['outline_number','task_name','is_summary','start_at','finish_at','duration_text'] as $field) {
+                if ((string)$row[$field] !== (string)$oldRow[$field]) { $changed++; break; }
+            }
+        }
+        foreach ($previousMap as $uid => $row) if (!isset($currentMap[$uid])) $removed++;
+        $scheduleDiff = ['previous'=>$schedules[$currentIndex + 1]['source_filename'],'added'=>$added,'changed'=>$changed,'removed'=>$removed];
+    }
+}
 if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ liệu gốc được giữ nguyên; các mốc và quan hệ được hiển thị để liên kết với danh mục hồ sơ QLTK.';
 ?>
 <!doctype html>
@@ -251,6 +274,7 @@ if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ 
 <?php else:?>
 <div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
 <p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?> · Dữ liệu kế hoạch từ Project.</p>
+<?php if($scheduleDiff):?><div class="notice"><b>So sánh với lần nhập trước:</b> <?=sh($scheduleDiff['previous'])?><div class="stats"><div class="stat"><b><?=sh($scheduleDiff['added'])?></b> đầu việc mới</div><div class="stat"><b><?=sh($scheduleDiff['changed'])?></b> đầu việc thay đổi</div><div class="stat"><b><?=sh($scheduleDiff['removed'])?></b> đầu việc không còn trong bản mới</div></div><span class="small">Đây là đối chiếu theo UID của Microsoft Project. QLTK vẫn giữ nguyên các phiên bản MPP cũ và không tự xóa cấu trúc/hồ sơ đã xác nhận.</span></div><?php endif?>
 <div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>Quan hệ predecessor</th><th>Hồ sơ QLTK liên kết</th></tr></thead><tbody>
 <?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag">Nhóm</span><?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_uid'])?> · <?=sh($ln['predecessor_name']??'UID ngoài')?> <span class="tag"><?=sh($ln['link_type'])?></span></div><?php endforeach;endif?></td><td>
 <?php $linkedDocs=$taskDocumentMap[(int)$t['id']]??[];if(!$linkedDocs && !empty($t['document_id']) && !empty($t['doc_code']))$linkedDocs=[['document_id'=>$t['document_id'],'doc_code'=>$t['doc_code'],'title'=>$t['doc_title']]];?>
