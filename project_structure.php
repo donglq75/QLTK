@@ -47,7 +47,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 $projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();$projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
 $q=$db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');$q->execute([$projectId]);$schedules=$q->fetchAll();$scheduleId=(int)($_GET['schedule_id']??($schedules[0]['id']??0));
 if($scheduleId){$q=$db->prepare('INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) SELECT t.id,s.project_id,\'unclassified\',\'suggested\' FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.schedule_id=?');$q->execute([$scheduleId]);}
-$q=$db->prepare('SELECT t.*,m.target_type,m.target_id,m.mapping_status,m.mapping_note FROM project_schedule_tasks t LEFT JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=? ORDER BY t.sort_order');$q->execute([$scheduleId]);$tasks=$q->fetchAll();
+$q=$db->prepare('SELECT t.*,m.target_type,m.target_id,m.target_code,m.target_name,m.mapping_status,m.mapping_note FROM project_schedule_tasks t LEFT JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=? ORDER BY t.sort_order');$q->execute([$scheduleId]);$tasks=$q->fetchAll();
 $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
 $q=$db->prepare('SELECT id,code,name FROM disciplines WHERE active=1 ORDER BY sort_order,name');$q->execute([]);$disciplines=$q->fetchAll();
 if(isset($_GET['saved']))$notice='Đã lưu ánh xạ WBS. QLTK chưa tự thay đổi các nhánh chưa được bạn xác nhận.';
