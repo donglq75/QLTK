@@ -241,6 +241,25 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
 }
 
 
+/** Find or create a child folder beneath a known OneDrive item. */
+function qltk_od_ensure_child_folder(string $parentId, string $name, array $data): array {
+    $data = qltk_od_token($data);
+    $name = qltk_od_folder_name($name);
+    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($parentId) . ':/' . rawurlencode($name);
+    $found = qltk_od_http($url, ['Authorization: Bearer ' . $data['access_token']], null, 'GET', true);
+    if ($found['status'] === 200) return $found['json'];
+    $createUrl = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($parentId) . '/children';
+    $payload = json_encode(['name'=>$name,'folder'=>new stdClass(),'@microsoft.graph.conflictBehavior'=>'fail'], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    try {
+        $created = qltk_od_http($createUrl, ['Authorization: Bearer '.$data['access_token'],'Content-Type: application/json'], $payload, 'POST');
+        return $created['json'];
+    } catch (Throwable $e) {
+        $retry = qltk_od_http($url, ['Authorization: Bearer '.$data['access_token']], null, 'GET', true);
+        if ($retry['status'] === 200) return $retry['json'];
+        throw $e;
+    }
+}
+
 /**
  * Upload one document version into an existing OneDrive document folder.
  * The first MVP uses Graph's simple upload endpoint and is limited to 4 MB.
