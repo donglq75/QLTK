@@ -207,3 +207,35 @@ function qltk_od_create_project_tree(array $project, array $disciplines, array $
         'id' => $root['id'] ?? '',
     ];
 }
+
+
+function qltk_od_stage_folder(string $stage): string {
+    $value = strtoupper($stage);
+    if (strpos($value, 'CONCEPT') !== false || strpos($value, 'Ý TƯỞNG') !== false) return '01_CONCEPT - Thiet ke y tuong';
+    if (strpos($value, 'TKCS') !== false || strpos($value, 'BCNCKT') !== false) return '02_TKCS_BCNCKT - Thiet ke co so';
+    if (strpos($value, 'TKKT') !== false) return '03_TKKT - Thiet ke ky thuat';
+    if (strpos($value, 'BVTC') !== false) return '04_BVTC - Ban ve thi cong';
+    return '05_PHAP_LY - Ho so phap ly va tham dinh';
+}
+
+/** Return a document-specific folder URL beneath its project/stage/discipline. */
+function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data): array {
+    $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
+    $disciplineFolder = qltk_od_folder_name((string)($discipline['code'] ?? '') . ' - ' . (string)($discipline['name'] ?? ''));
+    $documentFolder = qltk_od_folder_name($docCode . ' - ' . $title);
+    $path = [
+        QLTK_ONEDRIVE_FOLDER,
+        '01_DU_AN',
+        $projectFolder,
+        '01_HO_SO_THIET_KE',
+        qltk_od_stage_folder($stage),
+        $disciplineFolder,
+        $documentFolder,
+    ];
+    $item = qltk_od_ensure_folder($path, $data);
+    return [
+        'name' => $item['name'] ?? $documentFolder,
+        'webUrl' => $item['webUrl'] ?? '',
+        'id' => $item['id'] ?? '',
+    ];
+}
