@@ -7,6 +7,8 @@ Bản MVP PHP 7.4 + MySQL cho một dự án thử nghiệm. Giao diện co giã
 - Đăng nhập quản trị ban đầu, mật khẩu được băm; biểu mẫu có CSRF token.
 - Danh mục dự án.
 - Danh mục hồ sơ theo giai đoạn/bộ môn, ghi nhận từng lần nộp và phiên bản.
+- Nhập tiến độ Microsoft Project (XML), lưu WBS và quan hệ predecessor; liên kết từng đầu việc với hồ sơ QLTK.
+- Tạo cây thư mục OneDrive theo dự án → giai đoạn → bộ môn; tách hồ sơ thiết kế, trình duyệt và phát hành.
 - Kết quả rà soát theo bộ môn/tiêu chí: Đạt, Đạt có điều kiện, Chưa đạt.
 - Theo dõi hồ sơ trình Chủ tịch, kết quả phê duyệt và bộ phát hành/đơn vị nhận.
 - Thông tin gói mời thầu TVTK, TOR, tiến độ, giai đoạn và tỷ lệ phí.
@@ -25,6 +27,18 @@ Bản MVP PHP 7.4 + MySQL cho một dự án thử nghiệm. Giao diện co giã
 8. Đăng nhập tại `https://pm.ezc.vn/` và tạo một dự án thử nghiệm.
 
 Nếu PHP không thể đọc `schema.sql`, hoặc hosting không cho chạy câu lệnh tạo bảng, có thể nhập `schema.sql` từ mục phpMyAdmin rồi chạy lại bước setup.
+
+## Nâng cấp database từ bản hiện tại
+
+Sau khi cập nhật mã nguồn, chạy `migration_v5_project_schedule_onedrive.sql` một lần trong phpMyAdmin trên database QLTK. Migration bổ sung liên kết thư mục OneDrive cho dự án/hồ sơ và các bảng lưu lịch sử nhập tiến độ Project, đầu việc và quan hệ predecessor. Không chạy lại migration nếu các cột/bảng đã tồn tại.
+
+## Tiến độ Project và OneDrive
+
+- Mở mục **Tiến độ Project** để nhập file XML được xuất từ Microsoft Project. File `.mpp` cần được mở bằng Microsoft Project và xuất thành XML trước khi nhập.
+- Mỗi lần nhập được lưu thành một phiên bản nguồn riêng; WBS, ngày kế hoạch và quan hệ FS/SS/FF/SF được giữ theo dữ liệu XML. Có thể liên kết từng đầu việc chi tiết với hồ sơ trong danh mục QLTK.
+- Trong **OneDrive**, sau khi kết nối tài khoản, chọn **Tạo / cập nhật thư mục** cho từng dự án. Cây thư mục mẫu nằm dưới `QLTK_test/01_DU_AN/` và chia thành hồ sơ thiết kế theo giai đoạn/bộ môn, hồ sơ trình duyệt, bộ phát hành, tài liệu tham chiếu và hồ sơ khác.
+- Khi thêm hồ sơ mới trong QLTK, nếu OneDrive đã kết nối, ứng dụng tự tạo thư mục riêng theo mã/tên hồ sơ bên dưới nhánh dự án → giai đoạn → bộ môn và lưu liên kết thư mục vào danh mục hồ sơ.
+- Tên thư mục có số thứ tự và tên tiếng Việt không dấu để dễ đọc khi duyệt trực tiếp trong OneDrive. Chức năng hiện tạo cấu trúc thư mục; chưa tự tải hoặc di chuyển file hồ sơ hiện có.
 
 ## Dùng thử an toàn
 

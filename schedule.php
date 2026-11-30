@@ -1,0 +1,182 @@
+<?php
+declare(strict_types=1);
+$isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+ini_set('session.use_strict_mode', '1');
+ini_set('session.cookie_httponly', '1');
+ini_set('session.cookie_samesite', 'Lax');
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);
+session_start();
+$cfgFile = __DIR__ . '/config.php';
+if (!file_exists($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+$cfg = require $cfgFile;
+try {
+    $db = new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+    ]);
+} catch (Throwable $e) { http_response_code(503); exit('Không kết nối được database QLTK.'); }
+function sh($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+function schedule_csrf() {
+    if (empty($_SESSION['schedule_csrf'])) $_SESSION['schedule_csrf'] = bin2hex(random_bytes(32));
+    return $_SESSION['schedule_csrf'];
+}
+if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
+$error = '';
+$notice = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals((string)($_SESSION['schedule_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) {
+        $error = 'Phiên biểu mẫu hết hạn. Hãy tải lại trang.';
+    } elseif (($_SESSION['role'] ?? '') !== 'admin') {
+        $error = 'Chỉ quản trị viên mới được nhập tiến độ hoặc liên kết hồ sơ.';
+    } else {
+        $action = (string)($_POST['action'] ?? '');
+        try {
+            if ($action === 'import_schedule') {
+                $projectId = (int)($_POST['project_id'] ?? 0);
+                $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=?');
+                $projectCheck->execute([$projectId]);
+                if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
+                if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('Chưa chọn được file XML tiến độ.');
+                if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
+                $filename = (string)$_FILES['schedule_xml']['name'];
+                if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'xml') throw new RuntimeException('Microsoft Project cần được xuất thành XML trước khi nhập.');
+                if (!function_exists('simplexml_load_file')) throw new RuntimeException('Hosting chưa bật PHP SimpleXML. Hãy bật extension SimpleXML trong DirectAdmin.');
+                $xml = @simplexml_load_file((string)$_FILES['schedule_xml']['tmp_name'], 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOBLANKS);
+                if (!$xml) throw new RuntimeException('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.');
+                $ns = 'http://schemas.microsoft.com/project';
+                $xml->registerXPathNamespace('m', $ns);
+                $taskNodes = $xml->xpath('/m:Project/m:Tasks/m:Task');
+                if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException('XML không có danh sách công việc Microsoft Project.');
+                $read = function($node, $field) use ($ns) {
+                    $children = $node->children($ns);
+                    return isset($children->{$field}) ? trim((string)$children->{$field}) : '';
+                };
+                $sourceTitle = $read($xml, 'Title');
+                $sourceStart = $read($xml, 'StartDate');
+                $sourceFinish = $read($xml, 'FinishDate');
+                $toDate = function($value) {
+                    if ($value === '') return null;
+                    $stamp = strtotime($value);
+                    return $stamp ? date('Y-m-d H:i:s', $stamp) : null;
+                };
+                $db->beginTransaction();
+                $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,?,?,?)');
+                $ins->execute([$projectId, substr(basename($filename),0,255), $sourceTitle, sha1_file((string)$_FILES['schedule_xml']['tmp_name']), $toDate($sourceStart), $toDate($sourceFinish), count($taskNodes), 0, (int)$_SESSION['uid']]);
+                $scheduleId = (int)$db->lastInsertId();
+                $taskInsert = $db->prepare('INSERT INTO project_schedule_tasks(schedule_id,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+                $linkInsert = $db->prepare('INSERT INTO project_schedule_links(schedule_id,predecessor_uid,successor_uid,link_type,lag_value) VALUES(?,?,?,?,?)');
+                $linkCount = 0;
+                $typeMap = ['0'=>'FF','1'=>'FS','2'=>'SF','3'=>'SS'];
+                $order = 0;
+                foreach ($taskNodes as $node) {
+                    $uid = $read($node, 'UID');
+                    if ($uid === '') continue;
+                    $outline = $read($node, 'OutlineNumber');
+                    $level = (int)$read($node, 'OutlineLevel');
+                    $summary = $read($node, 'Summary') === '1' ? 1 : 0;
+                    $duration = $read($node, 'Duration');
+                    $taskInsert->execute([
+                        $scheduleId, $uid, $outline, $level, $read($node, 'Name'), $summary,
+                        $toDate($read($node, 'Start')), $toDate($read($node, 'Finish')),
+                        $duration, (float)($read($node, 'PercentComplete') ?: 0), $order++
+                    ]);
+                    $children = $node->children($ns);
+                    if (isset($children->PredecessorLink)) {
+                        foreach ($children->PredecessorLink as $pred) {
+                            $pc = $pred->children($ns);
+                            $predUid = isset($pc->PredecessorUID) ? trim((string)$pc->PredecessorUID) : '';
+                            if ($predUid === '') continue;
+                            $typeRaw = isset($pc->Type) ? trim((string)$pc->Type) : '1';
+                            $linkInsert->execute([$scheduleId, $predUid, $uid, $typeMap[$typeRaw] ?? 'FS', (int)(isset($pc->LinkLag) ? (string)$pc->LinkLag : 0)]);
+                            $linkCount++;
+                        }
+                    }
+                }
+                $db->prepare('UPDATE project_schedules SET link_count=? WHERE id=?')->execute([$linkCount, $scheduleId]);
+                $db->commit();
+                header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.$scheduleId.'&imported=1');
+                exit;
+            } elseif ($action === 'link_document') {
+                $taskId = (int)($_POST['task_id'] ?? 0);
+                $documentId = (int)($_POST['document_id'] ?? 0);
+                $q = $db->prepare('SELECT s.project_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=?');
+                $q->execute([$taskId]);
+                $projectId = (int)$q->fetchColumn();
+                if (!$projectId) throw new RuntimeException('Không tìm thấy đầu việc Project.');
+                if ($documentId > 0) {
+                    $check = $db->prepare('SELECT id FROM documents WHERE id=? AND project_id=?');
+                    $check->execute([$documentId, $projectId]);
+                    if (!$check->fetchColumn()) throw new RuntimeException('Hồ sơ phải thuộc cùng dự án với tiến độ.');
+                }
+                $db->prepare('UPDATE project_schedule_tasks SET document_id=? WHERE id=?')->execute([$documentId ?: null, $taskId]);
+                header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.(int)($_POST['schedule_id'] ?? 0).'#task-'.$taskId);
+                exit;
+            }
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            $error = $e->getMessage();
+        }
+    }
+}
+$projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+$projectId = (int)($_GET['project_id'] ?? ($projects[0]['id'] ?? 0));
+$project = null;
+foreach ($projects as $p) if ((int)$p['id'] === $projectId) $project = $p;
+$schedules = [];
+if ($project) {
+    $q = $db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');
+    $q->execute([$projectId]); $schedules = $q->fetchAll();
+}
+$scheduleId = (int)($_GET['schedule_id'] ?? ($schedules[0]['id'] ?? 0));
+$schedule = null;
+foreach ($schedules as $s) if ((int)$s['id'] === $scheduleId) $schedule = $s;
+$tasks = []; $linksBySuccessor = []; $documents = []; $linkTypeCounts = [];
+if ($schedule) {
+    $q = $db->prepare('SELECT t.*,d.doc_code,d.title doc_title FROM project_schedule_tasks t LEFT JOIN documents d ON d.id=t.document_id WHERE t.schedule_id=? ORDER BY t.sort_order');
+    $q->execute([$scheduleId]); $tasks = $q->fetchAll();
+    $q = $db->prepare('SELECT l.*,p.task_name predecessor_name FROM project_schedule_links l LEFT JOIN project_schedule_tasks p ON p.schedule_id=l.schedule_id AND p.external_uid=l.predecessor_uid WHERE l.schedule_id=?');
+    $q->execute([$scheduleId]);
+    foreach ($q->fetchAll() as $link) $linksBySuccessor[$link['successor_uid']][] = $link;
+    $q = $db->prepare('SELECT link_type,COUNT(*) AS total FROM project_schedule_links WHERE schedule_id=? GROUP BY link_type ORDER BY link_type');
+    $q->execute([$scheduleId]); $linkTypeCounts = $q->fetchAll();
+    $q = $db->prepare('SELECT id,doc_code,title,stage,discipline,current_revision,current_status FROM documents WHERE project_id=? ORDER BY stage,discipline,doc_code');
+    $q->execute([$projectId]); $documents = $q->fetchAll();
+}
+if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ liệu gốc được giữ nguyên; các mốc và quan hệ được hiển thị để liên kết với danh mục hồ sơ QLTK.';
+?>
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiến độ Project · QLTK</title>
+<style>
+:root{--blue:#1458a6;--ink:#18304e;--muted:#63758a;--line:#dce4ee;--bg:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:var(--ink)}header{background:#fff;border-bottom:1px solid var(--line);padding:15px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}main{max-width:1400px;margin:22px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:15px;box-shadow:0 3px 12px #17375e08}h1{font-size:21px;margin:0 0 4px}h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted)}label{display:block;font-weight:600;margin:10px 0 5px}input,select{width:100%;padding:10px;border:1px solid #cbd6e4;border-radius:8px;background:#fff;color:var(--ink)}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:600;text-decoration:none;cursor:pointer}button.secondary,.btn.secondary{background:#eef4fb;color:var(--blue);border:1px solid #d3e1f1}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row>div{flex:1;min-width:190px}.notice{padding:11px 13px;background:#eef6ff;border:1px solid #d2e4fa;border-radius:9px;margin:10px 0}.error{padding:11px 13px;background:#fff0f0;color:#8e2525;border-radius:9px;margin:10px 0}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.stat{padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fafcff}.tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:9px}table{width:100%;border-collapse:collapse;min-width:950px}th,td{padding:9px 10px;border-bottom:1px solid #edf1f6;text-align:left;vertical-align:top}th{position:sticky;top:0;background:#f6f8fb;z-index:1;color:#52657c;font-size:12px}td{font-size:13px}.small{font-size:12px;color:var(--muted)}.taskname{min-width:290px}.summary{font-weight:700;background:#f9fbfe}.indent{display:inline-block}.tag{display:inline-block;padding:3px 7px;border-radius:6px;background:#f0f4f8;color:#53667c;font-size:11px}.linked{color:#187044;font-weight:600}.unlinked{color:#9a6a16}.taskform{display:flex;gap:5px;min-width:290px}.taskform select{min-width:190px;padding:6px}.taskform button{padding:7px 9px;font-size:12px}@media(max-width:650px){header{padding:12px;align-items:flex-start;flex-direction:column}main{margin:12px auto}.card{padding:13px}}
+</style></head><body>
+<header><div><h1>Tiến độ Project</h1><div class="muted">Quan hệ và trình tự công việc làm căn cứ tổ chức hồ sơ QLTK</div></div><a class="btn secondary" href="index.php">← Trở về QLTK</a></header>
+<main>
+<?php if($error):?><div class="error"><?=sh($error)?></div><?php endif?>
+<?php if($notice):?><div class="notice"><?=sh($notice)?></div><?php endif?>
+<section class="card"><h2>1. Nhập tiến độ Microsoft Project</h2><p class="muted">Xuất file từ Microsoft Project dưới định dạng XML rồi nhập vào dự án tương ứng. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.</p>
+<?php if(($_SESSION['role']??'')==='admin'):?>
+<form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="import_schedule">
+<div class="row"><div><label>Dự án QLTK</label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><div><label>File tiến độ XML</label><input type="file" name="schedule_xml" accept=".xml,text/xml,application/xml" required></div><div style="flex:0 0 auto"><button type="submit">Nhập tiến độ</button></div></div>
+</form>
+<?php else:?><p class="muted">Tài khoản hiện tại có quyền xem.</p><?php endif?>
+</section>
+<section class="card"><h2>2. Tiến độ đã nhập</h2>
+<form method="get" class="row"><div><label>Chọn dự án</label><select name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
+<?php if($schedules):?><div><label>Lần nhập</label><select name="schedule_id" onchange="this.form.submit()"><?php foreach($schedules as $s):?><option value="<?=sh($s['id'])?>" <?=$scheduleId===(int)$s['id']?'selected':''?>><?=sh(date('d/m/Y H:i',strtotime($s['imported_at'])).' · '.$s['source_filename'])?></option><?php endforeach?></select></div><?php endif?></form>
+<?php if(!$project):?><p class="muted">Chưa có dự án. Hãy tạo dự án trước.</p>
+<?php elseif(!$schedule):?><p class="muted">Dự án này chưa có tiến độ Project được nhập.</p>
+<?php else:?>
+<div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
+<p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?> · Dữ liệu kế hoạch từ Project.</p>
+<div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>Quan hệ predecessor</th><th>Hồ sơ QLTK liên kết</th></tr></thead><tbody>
+<?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag">Nhóm</span><?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_uid'])?> · <?=sh($ln['predecessor_name']??'UID ngoài')?> <span class="tag"><?=sh($ln['link_type'])?></span></div><?php endforeach;endif?></td><td>
+<?php if($t['is_summary']):?><span class="small">Nhóm tiến độ</span>
+<?php elseif(($_SESSION['role']??'')==='admin'):?><form class="taskform" method="post"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="link_document"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><select name="document_id"><option value="0">— Chưa liên kết —</option><?php foreach($documents as $d):?><option value="<?=sh($d['id'])?>" <?=(int)$t['document_id']===(int)$d['id']?'selected':''?>><?=sh($d['doc_code'].' · '.$d['title'])?></option><?php endforeach?></select><button type="submit">Lưu</button></form>
+<?php elseif($t['doc_code']):?><span class="linked"><?=sh($t['doc_code'].' · '.$t['doc_title'])?></span><?php else:?><span class="unlinked">Chưa liên kết</span><?php endif?>
+<?php if($t['doc_code']):?><div class="small linked"><?=sh($t['doc_code'].' · '.$t['doc_title'])?></div><?php endif?>
+</td></tr><?php endforeach?>
+</tbody></table></div>
+<p class="small">Gợi ý: dùng cột “Hồ sơ QLTK liên kết” để nối từng đầu việc trong Project với hồ sơ được quản lý ở Danh mục hồ sơ. Mỗi lần nhập tiến độ mới được lưu thành một phiên bản nguồn riêng.</p>
+<?php endif?></section>
+</main></body></html>
