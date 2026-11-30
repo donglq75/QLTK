@@ -86,6 +86,18 @@ JOIN (
 SET f.is_current = 1
 WHERE f.review_status = 'legacy_approved';
 
+
+ALTER TABLE documents
+  ADD COLUMN area_id INT UNSIGNED NULL,
+  ADD COLUMN building_id INT UNSIGNED NULL,
+  ADD COLUMN stage_id INT UNSIGNED NULL,
+  ADD KEY idx_documents_area (area_id),
+  ADD KEY idx_documents_building (building_id),
+  ADD KEY idx_documents_stage (stage_id),
+  ADD CONSTRAINT fk_documents_area FOREIGN KEY (area_id) REFERENCES project_areas(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_documents_building FOREIGN KEY (building_id) REFERENCES project_buildings(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_documents_stage FOREIGN KEY (stage_id) REFERENCES project_stages(id) ON DELETE SET NULL;
+
 CREATE TABLE document_file_reviews (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   document_file_id INT UNSIGNED NOT NULL,
