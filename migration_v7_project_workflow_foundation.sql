@@ -102,7 +102,7 @@ ALTER TABLE documents
 CREATE TABLE document_file_reviews (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   document_file_id INT UNSIGNED NOT NULL,
-  review_stage ENUM('discipline_lead','director') NOT NULL,
+  review_stage ENUM('project_lead','director') NOT NULL,
   decision ENUM('approved','rejected') NOT NULL,
   reviewer_id INT UNSIGNED NOT NULL,
   comments TEXT NULL,
