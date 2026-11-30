@@ -106,8 +106,11 @@ if ($isSystemAdmin || $isDirector) {
     $q = $db->prepare("SELECT d.id,d.doc_code,d.title,d.stage,d.discipline,d.current_revision,d.current_status,p.code project_code,p.name project_name FROM documents d JOIN projects p ON p.id=d.project_id WHERE EXISTS (SELECT 1 FROM project_user_roles r JOIN disciplines x ON x.id=r.discipline_id WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.active=1 AND x.name=d.discipline) ORDER BY p.name,d.stage,d.discipline,d.doc_code");
     $q->execute([(int)$_SESSION['uid']]); $docs = $q->fetchAll();
 }
-if ($isSystemAdmin) {
+if ($isSystemAdmin || $isDirector) {
     $files = $db->query('SELECT f.*,d.doc_code,d.title,d.stage,d.discipline,p.id project_id,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by ORDER BY f.uploaded_at DESC LIMIT 200')->fetchAll();
+} elseif (in_array('project_lead',$userRoleKeys,true)) {
+    $q = $db->prepare("SELECT f.*,d.doc_code,d.title,d.stage,d.discipline,p.id project_id,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE EXISTS (SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='project_lead' AND r.active=1) ORDER BY f.uploaded_at DESC LIMIT 200");
+    $q->execute([(int)$_SESSION['uid']]); $files = $q->fetchAll();
 } else {
     $q = $db->prepare("SELECT f.*,d.doc_code,d.title,d.stage,d.discipline,p.id project_id,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE EXISTS (SELECT 1 FROM project_user_roles r JOIN disciplines x ON x.id=r.discipline_id WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.active=1 AND x.name=d.discipline) ORDER BY f.uploaded_at DESC LIMIT 200");
     $q->execute([(int)$_SESSION['uid']]); $files = $q->fetchAll();
