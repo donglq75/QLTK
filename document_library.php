@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $documentId = (int)($_POST['document_id'] ?? 0);
         $revision = trim((string)($_POST['revision'] ?? ''));
         if ($documentId < 1 || $revision === '') throw new RuntimeException('Hãy chọn hồ sơ và nhập phiên bản.');
-        $q = $db->prepare('SELECT d.*, p.code project_code, p.name project_name, p.id project_id FROM documents d JOIN projects p ON p.id=d.project_id WHERE d.id=?');
+        $q = $db->prepare('SELECT d.*, p.code project_code, p.name project_name, p.id project_id, a.code area_code,a.name area_name,b.code building_code,b.name building_name FROM documents d JOIN projects p ON p.id=d.project_id LEFT JOIN project_areas a ON a.id=d.project_area_id LEFT JOIN project_buildings b ON b.id=d.project_building_id WHERE d.id=?');
         $q->execute([$documentId]);
         $doc = $q->fetch();
         if (!$doc) throw new RuntimeException('Không tìm thấy hồ sơ.');
