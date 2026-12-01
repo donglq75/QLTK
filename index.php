@@ -190,10 +190,9 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <h2>4. Cấu trúc thư mục OneDrive theo dự án</h2>
 <p class="muted">Tạo thư mục theo cùng logic QLTK: dự án → hồ sơ thiết kế → giai đoạn → bộ môn; tách riêng hồ sơ trình duyệt và bộ phát hành. Tên thư mục có số thứ tự và tên tiếng Việt không dấu để dễ nhận biết khi mở OneDrive trực tiếp.</p>
 <div class="notice"><b>QLTK_test / 01_DU_AN / MÃ DỰ ÁN - TÊN DỰ ÁN</b><br>
-&nbsp;&nbsp;01_HO_SO_THIET_KE / 01_CONCEPT, 02_TKCS_BCNCKT, 03_TKKT, 04_BVTC, 05_PHAP_LY / Mã bộ môn - Tên bộ môn<br>
-&nbsp;&nbsp;02_HO_SO_TRINH_DUYET / theo giai đoạn<br>
-&nbsp;&nbsp;03_BO_PHAT_HANH / theo giai đoạn<br>
-&nbsp;&nbsp;04_TAI_LIEU_THAM_CHIEU · 05_HO_SO_KHAC</div>
+&nbsp;&nbsp;1. HS thiết kế / Giai đoạn / Bộ môn / PENDING_REVIEW · CURRENT · ARCHIVE<br>
+&nbsp;&nbsp;2. PHÁT HÀNH / Giai đoạn / Đơn vị nhận / Đợt phát hành<br>
+&nbsp;&nbsp;0. BẢN NHÁP · 3. TÀI LIỆU THAM CHIẾU · 4. HỒ SƠ KHÁC</div>
 <?php if($odConnected):?>
 <?php foreach($projects as $p):?><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #e5ebf2;padding:10px 0">
 <div><b><?=h($p['code'].' · '.$p['name'])?></b><?php if(!empty($p['onedrive_folder_url'])):?> · <a href="<?=safe_url($p['onedrive_folder_url'])?>" target="_blank" rel="noopener">Mở thư mục dự án</a><?php endif?></div>
