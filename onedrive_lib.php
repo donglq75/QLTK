@@ -286,8 +286,8 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
     $size = @filesize($localPath);
     if ($size === false || $size < 1) throw new RuntimeException('Tệp tải lên rỗng hoặc không đọc được.');
     $baseName = basename($originalName);
-    $safeName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $baseName);
-    $safeName = trim((string)$safeName, '._');
+    $safeName = qltk_od_folder_name($baseName);
+    $safeName = str_replace(' ', '_', $safeName);
     if ($safeName === '') $safeName = 'ho_so.pdf';
     $urlBase = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($folderId) . ':/' . rawurlencode($safeName);
     $mime = function_exists('mime_content_type') ? (mime_content_type($localPath) ?: 'application/octet-stream') : 'application/octet-stream';
