@@ -67,7 +67,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
     $baseParts=[uc_segment((string)$project['code']),uc_segment((string)($area['code']??'')),uc_segment((string)($building['code']??'')),uc_segment((string)$discipline['code']),uc_segment((string)$stage['stage_code']),uc_segment((string)$consultant['consultant_code']),uc_segment($title)];
     $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
     $docCode=substr($baseName,0,100);
-    $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,0)");
+    $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,0)");
     $ins->execute([$projectId,$docCode,$title,(string)$stage['stage_name'],(string)$discipline['name'],(string)$consultant['consultant_name'],$areaId?:null,$buildingId?:null,$stageId,$disciplineId,$consultantId,$identity,$title,$description]);
     $documentId=(int)$db->lastInsertId();$lastSequence=0;
    }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
