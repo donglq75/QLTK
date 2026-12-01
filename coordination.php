@@ -24,6 +24,7 @@ function coord_csrf() {
 }
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
 $isAdmin = (($_SESSION['role'] ?? '') === 'admin');
+if (!$isAdmin) { http_response_code(403); exit('Chức năng phối hợp bản vẽ cũ đang được rà soát trong kiến trúc QLTK mới.'); }
 $error = '';
 $notice = $_SESSION['coord_notice'] ?? '';
 unset($_SESSION['coord_notice']);
@@ -107,7 +108,7 @@ $statusLabels = ['pending'=>'Chờ xác nhận','confirmed'=>'Đã xác nhận p
 <style>
 :root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}header{background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;display:flex;justify-content:space-between;align-items:center}main{max-width:1250px;margin:22px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:16px;box-shadow:0 3px 14px #17375e08}h1{font-size:21px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px}.muted{color:var(--muted);font-size:13px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}label{display:block;font-size:13px;font-weight:bold;margin:9px 0;color:var(--ink)}input,select,textarea{display:block;width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 15px;font-weight:bold;text-decoration:none;cursor:pointer}.btn.secondary{background:#e9f0f8;color:var(--blue)}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;min-width:850px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}th{background:#f7f9fc}.notice{padding:11px 13px;border-radius:8px;background:#edf5ff;color:#174b85;margin-bottom:12px}.error{padding:11px 13px;background:#fff0f0;color:#9b1c1c;border-radius:8px}.warning{color:#9a5a00;font-weight:bold}.good{color:#187247;font-weight:bold}.statusform{min-width:220px}.statusform button{margin-top:7px}.topnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.topnav a{color:var(--blue);text-decoration:none;padding:8px 10px;background:#fff;border:1px solid var(--line);border-radius:8px}@media(max-width:720px){.cols{grid-template-columns:1fr}header{padding:12px}main{margin:12px auto}.card{padding:13px}}
 </style></head><body>
-<header><div><h1>QLTK · Phối hợp bản vẽ</h1><small class="muted">Quản lý quan hệ căn cứ giữa các bản vẽ và theo dõi thay đổi revision</small></div><div><?=ch($_SESSION['name'] ?? '')?> · <a href="index.php">Về QLTK</a></div></header>
+<?php require_once __DIR__.'/app_nav.php'; qltk_render_app_nav($db, 'coordination', (string)($cfg['app_name'] ?? 'QLTK')); ?>
 <main>
 <div class="topnav"><a href="index.php?page=documents">Danh mục hồ sơ</a><a href="index.php?page=approvals">TTr & phát hành</a></div>
 <?php if ($notice): ?><div class="notice"><?=ch($notice)?></div><?php endif ?>

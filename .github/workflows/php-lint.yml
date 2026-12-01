@@ -1,0 +1,14 @@
+name: PHP syntax check
+on:
+  push:
+    branches: [feature/mpp-project-foundation, rebuild/project-centric-qltk]
+  pull_request:
+    branches: [main]
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP syntax
+        run: |
+          find . -maxdepth 2 -type f -name '*.php' -print0 | xargs -0 -n1 php -l

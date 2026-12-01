@@ -63,3 +63,18 @@ Sau khi cập nhật mã nguồn, chạy `migration_v5_project_schedule_onedrive
 - Mở mục **Kho hồ sơ** để chọn hồ sơ, nhập mã phiên bản và tải tệp lên OneDrive. Mỗi lần tải tạo một tệp mới trong thư mục riêng của hồ sơ; không ghi đè phiên bản đã tải trước.
 - Lịch sử lưu phiên bản, tên tệp, dung lượng, thời điểm, người tải và liên kết mở tệp trên OneDrive.
 - Bản MVP hiện giới hạn tệp tối đa 4 MB và chỉ cho phép một số định dạng hồ sơ phổ biến. Tải tệp lớn theo phiên (upload session/chunked upload) sẽ được bổ sung ở bước sau; không dùng giới hạn này cho triển khai hồ sơ dung lượng lớn.
+
+
+## QLTK foundation update (migration v7)
+
+Run `migration_v7_project_workflow_foundation.sql` once after v6, after taking a database backup.
+
+- MPP remains the source for WBS and dependencies. Each imported WBS row now gets an explicit mapping record. Open **Cấu trúc WBS** to confirm whether a branch represents an area, building, design stage or discipline. Unclassified rows remain untouched; QLTK does not infer their meaning automatically.
+- Confirmed stages are used when creating OneDrive folders. The folder hierarchy is project → area → building (when configured) → design stage → discipline → document folder.
+- The document catalog now stores optional normalized links to area, building, stage and discipline. New document records can select the structure derived from MPP.
+- One MPP task can link to multiple QLTK documents through the new junction table.
+- Admin can open **Tài khoản & phân quyền** to create specialist, project-lead (one assigned project) and global Director accounts. Existing Admin accounts remain system administrators and are not converted into Directors.
+- A specialist can upload only to projects/disciplines assigned to them. Uploads go to the document's `PENDING_REVIEW` folder and enter the project-lead review queue. Project-lead approval forwards to the global Director; rejection leaves the official version unchanged. Final Director approval moves the new file to the official document folder and the previous current file to `ARCHIVE`.
+- Email notifications use PHP's `mail()` transport and are recorded in `email_notifications`. A `sent` log means the hosting mail transport accepted the message; it does not prove delivery to the recipient inbox. The hosting mail service must be tested before relying on notifications.
+
+New pages: `user_management.php`, `project_structure.php`, and `document_review.php`. Keep all deployment files on the same release branch/commit and run the migration before deploying the updated PHP files.
