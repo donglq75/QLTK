@@ -108,8 +108,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  }catch(Throwable $e){$error=(strpos((string)$action,'onedrive_')===0)?$e->getMessage():'Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
 }
 $page=$_GET['page']??'home';
+require_once __DIR__.'/app_nav.php';
+$navRoles=qltk_nav_roles($db);
+if(empty($_SESSION['uid'])){ /* login form is rendered below */ }
+elseif(!$navRoles['admin']){
+ if($navRoles['director']){header('Location: document_review.php');exit;}
+ if($navRoles['project_lead']){header('Location: project_structure.php');exit;}
+ if($navRoles['specialist']){header('Location: document_library.php');exit;}
+ http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');
+}
 $docNotice=$_SESSION['doc_notice']??'';unset($_SESSION['doc_notice']);
-if($page==='onedrive' && ($_SESSION['role']??'')!=='admin'){header('Location: index.php');exit;}
+if($page==='onedrive' && !$navRoles['admin']){http_response_code(403);exit('Chỉ Admin hệ thống được cấu hình OneDrive.');}
 $odPageData=qltk_od_read();
 $odConnected=!empty($odPageData['access_token']);
 $odNotice=$_SESSION['od_notice']??'';unset($_SESSION['od_notice']);
