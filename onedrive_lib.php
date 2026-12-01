@@ -278,35 +278,73 @@ function qltk_od_ensure_child_folder(string $parentId, string $name, array $data
 }
 
 /**
- * Upload one document version into an existing OneDrive document folder.
- * The first MVP uses Graph's simple upload endpoint and is limited to 4 MB.
+ * Upload a file to OneDrive. Files up to 4 MiB use simple upload; larger
+ * files use Microsoft Graph upload sessions in 5 MiB (320 KiB aligned) chunks.
  */
 function qltk_od_upload_to_folder(string $localPath, string $originalName, string $folderId, array $data): array {
     $data = qltk_od_token($data);
     $size = @filesize($localPath);
-    if ($size === false || $size < 1 || $size > 4194304) {
-        throw new RuntimeException('Bản thử nghiệm hiện giới hạn mỗi tệp tối đa 4 MB.');
-    }
+    if ($size === false || $size < 1) throw new RuntimeException('Tệp tải lên rỗng hoặc không đọc được.');
     $baseName = basename($originalName);
     $safeName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $baseName);
     $safeName = trim((string)$safeName, '._');
-    if ($safeName === '') $safeName = 'ho_so';
-    $stamp = date('Ymd_His');
-    $dot = strrpos($safeName, '.');
-    if ($dot !== false && $dot > 0) {
-        $safeName = substr($safeName, 0, $dot) . '_' . $stamp . substr($safeName, $dot);
-    } else {
-        $safeName .= '_' . $stamp;
-    }
-    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($folderId) . ':/' . rawurlencode($safeName) . ':/content';
-    $content = @file_get_contents($localPath);
-    if (!is_string($content)) throw new RuntimeException('Không đọc được tệp tải lên.');
+    if ($safeName === '') $safeName = 'ho_so.pdf';
+    $urlBase = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($folderId) . ':/' . rawurlencode($safeName);
     $mime = function_exists('mime_content_type') ? (mime_content_type($localPath) ?: 'application/octet-stream') : 'application/octet-stream';
-    $result = qltk_od_http($url, [
-        'Authorization: Bearer ' . $data['access_token'],
-        'Content-Type: ' . $mime,
-    ], $content, 'PUT');
-    $item = $result['json'];
+
+    if ($size <= 4194304) {
+        $content = @file_get_contents($localPath);
+        if (!is_string($content)) throw new RuntimeException('Không đọc được nội dung tệp.');
+        $result = qltk_od_http($urlBase . ':/content', [
+            'Authorization: Bearer ' . $data['access_token'],
+            'Content-Type: ' . $mime,
+        ], $content, 'PUT');
+        $item = $result['json'];
+    } else {
+        $session = qltk_od_http($urlBase . ':/createUploadSession', [
+            'Authorization: Bearer ' . $data['access_token'],
+            'Content-Type: application/json',
+        ], json_encode(['item'=>['@microsoft.graph.conflictBehavior'=>'rename','name'=>$safeName]], JSON_UNESCAPED_SLASHES), 'POST');
+        $uploadUrl = (string)($session['json']['uploadUrl'] ?? '');
+        if ($uploadUrl === '') throw new RuntimeException('Microsoft không trả về đường dẫn upload session.');
+        $chunkSize = 5 * 1024 * 1024;
+        $handle = @fopen($localPath, 'rb');
+        if (!$handle) throw new RuntimeException('Không mở được tệp để tải theo từng phần.');
+        $item = [];
+        $offset = 0;
+        try {
+            while ($offset < $size) {
+                $length = min($chunkSize, $size - $offset);
+                $chunk = fread($handle, $length);
+                if (!is_string($chunk) || strlen($chunk) !== $length) throw new RuntimeException('Đọc tệp không đầy đủ khi tải lên OneDrive.');
+                $last = $offset + $length - 1;
+                $ch = curl_init($uploadUrl);
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CUSTOMREQUEST => 'PUT',
+                    CURLOPT_POSTFIELDS => $chunk,
+                    CURLOPT_HTTPHEADER => [
+                        'Content-Length: ' . $length,
+                        'Content-Range: bytes ' . $offset . '-' . $last . '/' . $size,
+                    ],
+                    CURLOPT_CONNECTTIMEOUT => 20,
+                    CURLOPT_TIMEOUT => 180,
+                ]);
+                $response = curl_exec($ch);
+                $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $error = curl_error($ch);
+                curl_close($ch);
+                if ($response === false || !in_array($status, [200,201,202], true)) {
+                    throw new RuntimeException('Upload session OneDrive lỗi HTTP ' . $status . ($error ? ': '.$error : '') . '.');
+                }
+                $decoded = json_decode((string)$response, true);
+                if ($status === 200 || $status === 201) $item = is_array($decoded) ? $decoded : [];
+                $offset += $length;
+            }
+        } finally {
+            fclose($handle);
+        }
+    }
     return [
         'name' => $item['name'] ?? $safeName,
         'webUrl' => $item['webUrl'] ?? '',
@@ -314,7 +352,6 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
         'id' => $item['id'] ?? '',
     ];
 }
-
 
 /** Move a Drive item to another folder without downloading its contents. */
 function qltk_od_move_item(string $itemId, string $destinationFolderId, array $data): array {
