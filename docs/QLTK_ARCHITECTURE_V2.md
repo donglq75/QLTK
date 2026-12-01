@@ -86,10 +86,11 @@ Menu visibility is not an authorization boundary. Every page and POST action mus
 - Render role-appropriate menu items.
 - Make Project the landing context for CN and show only assigned project scope.
 - Align OneDrive project folders to the agreed `1. HS thiết kế` and `2. PHÁT HÀNH` structure.
-- Retire manual document-catalog creation from the normal user workflow.
+- Provide a Project workspace for CN, with assigned-project scope and direct MPP/WBS actions.
 - Preserve tested role and approval behavior.
 
 ### Phase 2 – Upload composition and source relationships
+- Replace manual document-catalog creation with upload-driven document metadata.
 - Multi-file upload composition.
 - Naming-rule assembly and editable preview.
 - Description and many-to-many editable-source linking.
