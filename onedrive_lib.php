@@ -328,3 +328,22 @@ function qltk_od_move_item(string $itemId, string $destinationFolderId, array $d
     ], $payload, 'PATCH');
     return $result['json'];
 }
+
+
+/** Move a OneDrive item and assign its final QLTK-generated filename. */
+function qltk_od_move_rename_item(string $itemId, string $destinationFolderId, string $fileName, array $data): array {
+    if ($itemId === '' || $destinationFolderId === '' || $fileName === '') {
+        throw new RuntimeException('Thiếu mã tệp, tên tệp hoặc thư mục đích OneDrive.');
+    }
+    $data = qltk_od_token($data);
+    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($itemId);
+    $payload = json_encode([
+        'name' => $fileName,
+        'parentReference' => ['id' => $destinationFolderId],
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $result = qltk_od_http($url, [
+        'Authorization: Bearer ' . $data['access_token'],
+        'Content-Type: application/json',
+    ], $payload, 'PATCH');
+    return $result['json'];
+}
