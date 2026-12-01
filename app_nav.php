@@ -92,9 +92,12 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     .qltk-drawer-foot{border-top:1px solid #e7edf4;margin-top:18px;padding:14px 9px;color:#64758b;font-size:12px}
     @media(max-width:520px){.qltk-topbar{padding:0 12px}.qltk-user{font-size:12px}.qltk-brand{font-size:17px}}
     </style>';
+    if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    $logoutToken = htmlspecialchars((string)$_SESSION['csrf'], ENT_QUOTES, 'UTF-8');
     echo '<header class="qltk-topbar"><button class="qltk-menu-button" type="button" aria-label="Mở menu" aria-expanded="false" onclick="qltkToggleMenu()">☰</button>';
     echo '<a class="qltk-brand" href="index.php">' . $safeApp . '</a>';
-    echo '<div class="qltk-user">' . $userName . '<small>' . htmlspecialchars($roleText, ENT_QUOTES, 'UTF-8') . '</small></div></header>';
+    echo '<div class="qltk-user">' . $userName . '<small>' . htmlspecialchars($roleText, ENT_QUOTES, 'UTF-8') . '</small></div>';
+    echo '<form method="post" action="index.php" style="margin:0"><input type="hidden" name="csrf" value="' . $logoutToken . '"><button type="submit" name="logout" value="1" style="border:1px solid #dce4ee;background:#fff;color:#18304e;border-radius:8px;padding:9px 11px;cursor:pointer">Thoát</button></form></header>';
     echo '<div class="qltk-drawer-backdrop" id="qltkBackdrop" onclick="qltkToggleMenu(false)"></div>';
     echo '<aside class="qltk-drawer" id="qltkDrawer" aria-label="Điều hướng QLTK">';
     $lastGroup = null;
