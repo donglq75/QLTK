@@ -43,8 +43,9 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'library', 'Upload & theo dõi hồ sơ', 'document_library.php', 'Công việc của tôi');
     }
     if ($roles['project_lead']) {
-        $add($items, 'structure', 'Project & cấu trúc', 'project_structure.php', 'Điều hành Project');
+        $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
         $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Điều hành Project');
+        $add($items, 'structure', 'Cấu trúc WBS', 'project_structure.php', 'Điều hành Project');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
     }
