@@ -21,13 +21,18 @@ function schedule_csrf() {
     return $_SESSION['schedule_csrf'];
 }
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
+$isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
+$roleQ = $db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
+$roleQ->execute([(int)$_SESSION['uid']]);
+$leadProjectIds = array_values(array_unique(array_map('intval', $roleQ->fetchAll(PDO::FETCH_COLUMN))));
+$canManageProject = $isSystemAdmin || count($leadProjectIds) > 0;
 $error = '';
 $notice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals((string)($_SESSION['schedule_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) {
         $error = 'Phiên biểu mẫu hết hạn. Hãy tải lại trang.';
-    } elseif (($_SESSION['role'] ?? '') !== 'admin') {
-        $error = 'Chỉ quản trị viên mới được nhập tiến độ hoặc liên kết hồ sơ.';
+    } elseif (!$canManageProject) {
+        $error = 'Chỉ Chủ nhiệm được phân công dự án hoặc Admin hệ thống mới được nhập tiến độ và liên kết hồ sơ.';
     } else {
         $action = (string)($_POST['action'] ?? '');
         try {
@@ -67,6 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=?');
                 $projectCheck->execute([$projectId]);
                 if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
+                if (!$isSystemAdmin && !in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được phân công quản lý Project này.');
                 if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('Chưa chọn được file XML tiến độ.');
                 if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
                 $filename = (string)$_FILES['schedule_xml']['name'];
@@ -201,6 +207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $q->execute([$taskId]);
                 $projectId = (int)$q->fetchColumn();
                 if (!$projectId) throw new RuntimeException('Không tìm thấy đầu việc Project.');
+                if (!$isSystemAdmin && !in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được phân công quản lý Project này.');
                 if ($documentIds) {
                     $marks = implode(',', array_fill(0, count($documentIds), '?'));
                     $check = $db->prepare('SELECT COUNT(*) FROM documents WHERE project_id=? AND id IN ('.$marks.')');
@@ -231,7 +238,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+if ($isSystemAdmin) {
+    $projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+} elseif ($leadProjectIds) {
+    $marks = implode(',', array_fill(0, count($leadProjectIds), '?'));
+    $q = $db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') ORDER BY name');
+    $q->execute($leadProjectIds); $projects = $q->fetchAll();
+} else {
+    $projects = [];
+}
 $projectId = (int)($_GET['project_id'] ?? ($projects[0]['id'] ?? 0));
 $project = null;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $project = $p;
