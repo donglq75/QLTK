@@ -90,7 +90,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    $db->commit();
    $notify=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
    $notify->execute([$projectId,$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
-   if($leadIds)qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");
+   if($leadIds){try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}catch(Throwable $notifyError){error_log('QLTK upload notification: '.$notifyError->getMessage());}}
    $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
    uc_json(['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'message'=>'Đã gửi '.$revision.' vào hàng chờ Chủ nhiệm duyệt.']);
   }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);throw $e;}
@@ -178,7 +178,7 @@ if($projectId){
  function addRow(file,label){
   const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi'})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
-  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="180" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
+  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   rows.appendChild(row);return row;
  }
  async function previewThumb(file,pageNumber,row){
@@ -216,6 +216,7 @@ if($projectId){
   let ok=0,failed=0;
   for(let i=0;i<pages.length;i++){
    const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state');
+   if(p.uploaded){ok++;continue;}
    state.textContent='Đang tải lên…';state.className='page-state';
    const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
    try{
