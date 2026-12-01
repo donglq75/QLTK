@@ -24,6 +24,7 @@ function coord_csrf() {
 }
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
 $isAdmin = (($_SESSION['role'] ?? '') === 'admin');
+if (!$isAdmin) { http_response_code(403); exit('Chức năng phối hợp bản vẽ cũ đang được rà soát trong kiến trúc QLTK mới.'); }
 $error = '';
 $notice = $_SESSION['coord_notice'] ?? '';
 unset($_SESSION['coord_notice']);
