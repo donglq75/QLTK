@@ -37,6 +37,13 @@ ALTER TABLE document_files
   ADD KEY idx_document_files_sequence (document_id, sequence_no),
   ADD KEY idx_document_files_sha256 (file_sha256);
 
+-- Give legacy catalog records a stable, non-colliding identity before enforcing uniqueness.
+UPDATE documents SET document_identity_key = SHA2(CONCAT('legacy-document-', id), 256)
+WHERE document_identity_key = '';
+
+ALTER TABLE documents
+  ADD UNIQUE KEY uq_documents_identity (project_id, document_identity_key);
+
 -- Continue new automatic versions after all existing file records for each drawing.
 UPDATE documents d
 SET d.last_sequence_no = (
