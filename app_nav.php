@@ -33,6 +33,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Quản lý');
         $add($items, 'structure', 'Cấu trúc Project', 'project_structure.php', 'Quản lý');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
+        $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
         $add($items, 'users', 'Tài khoản & phân quyền', 'user_management.php', 'Hệ thống');
         $add($items, 'onedrive', 'Kết nối OneDrive', 'index.php?page=onedrive', 'Hệ thống');
@@ -40,12 +41,14 @@ function qltk_nav_items(array $roles, string $active): array {
     }
 
     if ($roles['specialist']) {
-        $add($items, 'library', 'Upload & theo dõi hồ sơ', 'document_library.php', 'Công việc của tôi');
+        $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Công việc của tôi');
+        $add($items, 'library', 'Lịch sử tệp', 'document_library.php', 'Công việc của tôi');
     }
     if ($roles['project_lead']) {
         $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
         $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Điều hành Project');
         $add($items, 'structure', 'Cấu trúc WBS', 'project_structure.php', 'Điều hành Project');
+        $add($items, 'upload', 'Danh mục TVTK', 'upload_compose.php', 'Điều hành Project');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
     }
