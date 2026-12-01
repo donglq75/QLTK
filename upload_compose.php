@@ -1,0 +1,232 @@
+<?php
+declare(strict_types=1);
+$isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
+ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
+if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/app_nav.php';
+$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+function uch($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function uc_csrf():string{if(empty($_SESSION['upload_compose_csrf']))$_SESSION['upload_compose_csrf']=bin2hex(random_bytes(32));return $_SESSION['upload_compose_csrf'];}
+function uc_json(array $data,int $status=200):void{http_response_code($status);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
+function uc_segment(string $value):string{
+ $value=trim($value);
+ $value=preg_replace('/[\\\\\/:*?"<>|]+/u','_',$value);
+ $value=preg_replace('/\s+/u','_',$value);
+ $value=preg_replace('/_+/','_',$value);
+ return trim((string)$value,'_.- ');
+}
+function uc_normalize_title(string $value):string{
+ $value=trim(preg_replace('/\s+/u',' ',$value));
+ return function_exists('mb_strtolower')?mb_strtolower($value,'UTF-8'):strtolower($value);
+}
+function uc_can_project(PDO $db,int $userId,bool $isAdmin,int $projectId,int $disciplineId):bool{
+ if($isAdmin)return true;
+ $q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND discipline_id=? AND active=1 LIMIT 1");
+ $q->execute([$userId,$projectId,$disciplineId]);return (bool)$q->fetchColumn();
+}
+$userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
+$roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1');$roleQ->execute([$userId]);$roleKeys=$roleQ->fetchAll(PDO::FETCH_COLUMN);
+$isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
+$error='';$notice='';
+
+if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='upload_page'){
+ try{
+  if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền nộp phiên bản hồ sơ.');
+  $projectId=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$buildingId=(int)($_POST['building_id']??0);
+  $stageId=(int)($_POST['stage_id']??0);$disciplineId=(int)($_POST['discipline_id']??0);$consultantId=(int)($_POST['consultant_id']??0);
+  $title=trim((string)($_POST['short_title']??''));$description=trim((string)($_POST['description']??''));$changeNote=trim((string)($_POST['change_note']??''));
+  if($projectId<1||$stageId<1||$disciplineId<1||$consultantId<1)throw new RuntimeException('Hãy chọn Project, giai đoạn, bộ môn và đơn vị TVTK.');
+  if($title===''||function_exists('mb_strlen')?mb_strlen($title,'UTF-8')>180:strlen($title)>180)throw new RuntimeException('Tên bản vẽ ngắn gọn không được để trống và tối đa 180 ký tự.');
+  if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn đã chọn.');
+  $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)throw new RuntimeException('Project không tồn tại.');
+  $q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$q->execute([$stageId,$projectId]);$stage=$q->fetch();if(!$stage)throw new RuntimeException('Giai đoạn không thuộc Project hoặc đã ngừng sử dụng.');
+  $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();if(!$discipline)throw new RuntimeException('Bộ môn chưa được xác nhận trong cấu trúc Project.');
+  $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE id=? AND project_id=? AND active=1');$q->execute([$consultantId,$projectId]);$consultant=$q->fetch();if(!$consultant)throw new RuntimeException('Đơn vị TVTK không thuộc Project hoặc đã ngừng sử dụng.');
+  $area=[];$building=[];
+  if($areaId){$q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];if(!$area)throw new RuntimeException('Khu vực không thuộc Project đã chọn.');}
+  if($buildingId){$q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];if(!$building)throw new RuntimeException('Công trình không thuộc Project đã chọn.');if($areaId && (int)$building['area_id']!==$areaId)throw new RuntimeException('Công trình không nằm trong khu vực đã chọn.');if(!$areaId && !empty($building['area_id']))throw new RuntimeException('Hãy chọn khu vực cha của công trình.');}
+  if(empty($_FILES['page_file'])||(int)($_FILES['page_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Không nhận được tệp PDF trang bản vẽ. Có thể giới hạn upload của hosting đã bị vượt.');
+  $tmp=(string)$_FILES['page_file']['tmp_name'];$size=(int)$_FILES['page_file']['size'];$originalName=basename((string)$_FILES['page_file']['name']);
+  if($size<1)throw new RuntimeException('Tệp PDF rỗng.');
+  if($size>50*1024*1024)throw new RuntimeException('Mỗi trang PDF hiện giới hạn 50 MB.');
+  $fh=@fopen($tmp,'rb');$signature=$fh?fread($fh,5):'';if($fh)fclose($fh);if($signature!=='%PDF-')throw new RuntimeException('Tệp gửi lên không phải PDF hợp lệ.');
+  $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
+  $titleKey=uc_normalize_title($title);
+  $identity=hash('sha256',implode('|',[$projectId,$areaId,$buildingId,$stageId,$disciplineId,$consultantId,$titleKey]));
+  $lockName='qltk_doc_'.substr($identity,0,48);
+  $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);if((int)$lockQ->fetchColumn()!==1)throw new RuntimeException('Đang có người khác nộp cùng bản vẽ. Vui lòng thử lại sau ít phút.');
+  $db->beginTransaction();
+  try{
+   $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');$q->execute([$projectId,$identity]);$doc=$q->fetch();
+   if(!$doc){
+    $baseParts=[uc_segment((string)$project['code']),uc_segment((string)($area['code']??'')),uc_segment((string)($building['code']??'')),uc_segment((string)$discipline['code']),uc_segment((string)$stage['stage_code']),uc_segment((string)$consultant['consultant_code']),uc_segment($title)];
+    $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
+    $docCode=substr($baseName,0,100);
+    $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,0)");
+    $ins->execute([$projectId,$docCode,$title,(string)$stage['stage_name'],(string)$discipline['name'],(string)$consultant['consultant_name'],$areaId?:null,$buildingId?:null,$stageId,$disciplineId,$consultantId,$identity,$title,$description]);
+    $documentId=(int)$db->lastInsertId();$lastSequence=0;
+   }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
+   $sequence=$lastSequence+1;$revision='v'.$sequence;
+   $baseParts=[uc_segment((string)$project['code']),uc_segment((string)($area['code']??'')),uc_segment((string)($building['code']??'')),uc_segment((string)$discipline['code']),uc_segment((string)$stage['stage_code']),uc_segment((string)$consultant['consultant_code']),uc_segment($title)];
+   $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
+   $fileName=$baseName.'_'.$revision.'.pdf';
+   $projectStagesQ=$db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$projectStagesQ->execute([$projectId]);$projectStages=$projectStagesQ->fetchAll();
+   $folder=qltk_od_create_document_folder(['code'=>$project['code'],'name'=>$project['name']],(string)$stage['stage_name'],['code'=>$discipline['code'],'name'=>$discipline['name']],$docCode,$title,$od,$projectStages,$area,$building);
+   $pendingFolder=(string)($folder['pending_folder_id']??'');$officialFolder=(string)($folder['official_folder_id']??'');$archiveFolder=(string)($folder['archive_folder_id']??'');
+   if($pendingFolder===''||$officialFolder===''||$archiveFolder==='')throw new RuntimeException('Không tạo đủ thư mục PENDING_REVIEW, CURRENT và ARCHIVE trên OneDrive.');
+   $uploaded=qltk_od_upload_to_folder($tmp,$fileName,$pendingFolder,$od);
+   $sha=hash_file('sha256',$tmp)?:'';
+   $mime='application/pdf';
+   $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
+   $ins->execute([$documentId,$revision,$sequence,$uploaded['name']??$fileName,$originalName,$title,$description,$changeNote,(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
+   $fileId=(int)$db->lastInsertId();
+   $db->prepare('UPDATE documents SET last_sequence_no=?,short_title=?,description=? WHERE id=?')->execute([$sequence,$title,$description,$documentId]);
+   $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")->execute([$fileId,$userId,'Tệp PDF một trang được tiếp nhận; tên file và phiên bản do QLTK tự sinh: '.$fileName]);
+   $db->commit();
+   $notify=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
+   $notify->execute([$projectId,$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
+   if($leadIds)qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");
+   $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
+   uc_json(['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'message'=>'Đã gửi '.$revision.' vào hàng chờ Chủ nhiệm duyệt.']);
+  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);throw $e;}
+ }catch(Throwable $e){uc_json(['ok'=>false,'message'=>$e->getMessage()],400);}
+}
+if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='add_consultant'){
+ try{
+  if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
+  if(!$isAdmin&&!$isLead)throw new RuntimeException('Chỉ Chủ nhiệm hoặc Admin được khai báo đơn vị TVTK.');
+  $pid=(int)($_POST['project_id']??0);$code=strtoupper(trim((string)($_POST['consultant_code']??'')));$name=trim((string)($_POST['consultant_name']??''));
+  if($pid<1||$code===''||$name==='')throw new RuntimeException('Nhập mã và tên đơn vị TVTK.');
+  if(!preg_match('/^[A-Z0-9_-]{2,60}$/',$code))throw new RuntimeException('Mã TVTK chỉ gồm chữ không dấu, số, gạch ngang hoặc gạch dưới (2–60 ký tự).');
+  if(!$isAdmin){$q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$q->execute([$userId,$pid]);if(!$q->fetchColumn())throw new RuntimeException('Project không thuộc phạm vi Chủ nhiệm được phân công.');}
+  $q=$db->prepare('INSERT INTO project_consultants(project_id,consultant_code,consultant_name,created_by) VALUES(?,?,?,?)');$q->execute([$pid,$code,$name,$userId]);
+  header('Location: upload_compose.php?project_id='.$pid.'&consultant_added=1');exit;
+ }catch(Throwable $e){$error=$e->getMessage();}
+}
+if(isset($_GET['consultant_added']))$notice='Đã thêm đơn vị TVTK vào danh mục của Project.';
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
+else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
+$projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
+if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;}
+$areas=$buildings=$stages=$disciplines=$consultants=[];
+if($projectId){
+ $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
+ $q=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$buildings=$q->fetchAll();
+ $q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$q->execute([$projectId]);$stages=$q->fetchAll();
+ if($isAdmin){$q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');$q->execute([$projectId]);}
+ else{$q=$db->prepare("SELECT DISTINCT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id JOIN project_user_roles r ON r.discipline_id=d.id AND r.project_id=pd.project_id WHERE pd.project_id=? AND r.user_id=? AND r.role_key='specialist' AND r.active=1 AND d.active=1 ORDER BY d.sort_order,d.name");$q->execute([$projectId,$userId]);}
+ $disciplines=$q->fetchAll();
+ $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE project_id=? AND active=1 ORDER BY consultant_name');$q->execute([$projectId]);$consultants=$q->fetchAll();
+}
+?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiếp nhận bản vẽ · QLTK</title>
+<style>
+:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<?php qltk_render_app_nav($db,'upload',(string)($cfg['app_name']??'QLTK')); ?>
+<main>
+<h1>Tiếp nhận bản vẽ thiết kế</h1>
+<p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên chọn đúng Project/khu vực/công trình/bộ môn/giai đoạn/TVTK, rà soát từng trang, ghi tên bản vẽ ngắn gọn và mô tả. QLTK tự sinh tên file và số phiên bản v1, v2, v3…; phiên bản bị trả lại vẫn được giữ số, không dùng lại.</p>
+<?php if($notice):?><p class="notice"><?=uch($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=uch($error)?></p><?php endif?>
+<section class="card">
+<h2>1. Xác định phạm vi hồ sơ</h2>
+<?php if(!$canUpload):?><p class="muted">Chức năng tiếp nhận dành cho Chuyên viên được phân công bộ môn. Chủ nhiệm có thể cấu hình danh mục TVTK tại đây.</p><?php endif?>
+<form method="get" id="projectForm"><label>Project<select name="project_id" onchange="this.form.submit()" required><option value="">-- Chọn Project --</option><?php foreach($projects as $p):?><option value="<?=uch($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=uch($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label></form>
+<?php if($projectId):?>
+<div class="grid" id="metadataFields">
+<label>Khu vực<select id="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=uch($a['id'])?>"><?=uch($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></label>
+<label>Công trình<select id="building_id"><option value="0">-- Không chọn --</option><?php foreach($buildings as $b):?><option value="<?=uch($b['id'])?>" data-area="<?=uch($b['area_id'])?>"><?=uch($b['code'].' · '.$b['name'])?></option><?php endforeach?></select></label>
+<label>Bộ môn<select id="discipline_id" required><option value="">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uch($d['id'])?>"><?=uch($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label>
+<label>Giai đoạn thiết kế<select id="stage_id" required><option value="">-- Chọn giai đoạn --</option><?php foreach($stages as $s):?><option value="<?=uch($s['id'])?>"><?=uch($s['stage_code'].' · '.$s['stage_name'])?></option><?php endforeach?></select></label>
+<label>Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>"><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
+</div>
+<?php if(!$consultants):?><p class="error">Project chưa có danh mục TVTK. Chủ nhiệm cần khai báo mã và tên TVTK trước khi Chuyên viên tiếp nhận.</p><?php endif?>
+<?php if(($isAdmin||$isLead)):?><details style="margin-top:12px"><summary><b>Quản lý danh mục TVTK của Project</b></summary><form method="post" style="margin-top:10px"><input type="hidden" name="csrf" value="<?=uch(uc_csrf())?>"><input type="hidden" name="action" value="add_consultant"><input type="hidden" name="project_id" value="<?=uch($projectId)?>"><div class="grid"><label>Mã TVTK<input name="consultant_code" placeholder="VD: ABC" maxlength="60" required></label><label>Tên đơn vị TVTK<input name="consultant_name" placeholder="Tên công ty tư vấn" maxlength="190" required></label><div style="align-self:end"><button type="submit">Thêm đơn vị TVTK</button></div></div></form></details><?php endif?>
+<?php else:?><p class="muted">Chọn Project được phân công để hiển thị cấu trúc đã xác nhận từ MPP.</p><?php endif?>
+</section>
+<?php if($canUpload&&$projectId):?>
+<section class="card">
+<h2>2. Chọn PDF TVTK đã nộp</h2>
+<p class="muted">Có thể chọn nhiều PDF, kể cả PDF nhiều trang. QLTK sẽ tách từng trang thành một PDF độc lập ngay trên thiết bị trước khi upload. Mỗi trang sẽ có tên bản vẽ và mô tả riêng.</p>
+<label>Chọn một hoặc nhiều file PDF<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple></label>
+<p class="scrollnote">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
+<div id="processing" class="muted"></div><div id="pageRows"></div>
+<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="uploadAll" disabled>Gửi các trang vào hàng chờ duyệt</button><span id="overallState" class="muted"></span></div>
+</section>
+<?php endif?>
+<section class="card"><h2>Quy tắc tên file và phiên bản</h2>
+<p><b>Tên file:</b> MãDA_Khuvuc_Congtrinh_Bomon_GiaiDoan_TVTK_TenBV_vN.pdf</p>
+<p><b>Ví dụ:</b> DA01_KV01_KS01_ARCH_TKKT_ABC_MB_tang_1_v2.pdf</p>
+<ul><li>Các thành phần mã được lấy từ Project và danh mục đã xác nhận; Chuyên viên không phải gõ lại.</li><li>Tên bản vẽ chỉ cần ngắn gọn, đúng nội dung, ví dụ “MB tầng 1”; không bắt buộc một cách viết cứng nhắc.</li><li>Mô tả và ghi chú thay đổi là thông tin bổ trợ để Chủ nhiệm/GĐB hiểu nội dung.</li><li>Mỗi lần gửi duyệt thành công sẽ tăng số phiên bản. Bản bị trả lại vẫn giữ số; lần nộp tiếp theo tăng tiếp.</li><li>Chỉ phiên bản được GĐB duyệt mới trở thành CURRENT. Các bản chờ duyệt hoặc bị trả lại không thay đổi bản chính thức.</li></ul>
+<p class="muted">Bước tiếp theo của Đợt 2 sẽ bổ sung liên kết phiên bản file nguồn editable và lưu nháp/tiếp tục soạn. Hiện tại trang này đang triển khai phần tiếp nhận PDF từng trang.</p>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+ const input=document.getElementById('pdfInput');if(!input)return;
+ const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
+ const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>;
+ const pages=[];
+ if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function addRow(file,label){
+  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi'})-1;
+  const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
+  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="180" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
+  rows.appendChild(row);return row;
+ }
+ async function previewThumb(file,pageNumber,row){
+  if(!window.pdfjsLib)return;
+  try{const data=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data}).promise;const page=await pdf.getPage(pageNumber);const viewport=page.getViewport({scale:.22});const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;const thumb=row.querySelector('.thumb');thumb.innerHTML='';thumb.appendChild(canvas);}catch(e){}
+ }
+ input.addEventListener('change',async function(){
+  rows.innerHTML='';pages.length=0;send.disabled=true;overall.textContent='';
+  const files=Array.from(input.files||[]);if(!files.length)return;
+  if(!window.PDFLib){processing.textContent='Không tải được thư viện tách PDF. Kiểm tra kết nối Internet rồi tải lại trang.';return;}
+  try{
+   for(let fi=0;fi<files.length;fi++){
+    const source=files[fi];processing.textContent='Đang đọc '+source.name+' ('+(fi+1)+'/'+files.length+')…';
+    const bytes=await source.arrayBuffer();const pdf=await PDFLib.PDFDocument.load(bytes);const count=pdf.getPageCount();
+    if(count>200)throw new Error(source.name+' có hơn 200 trang; hãy chia thành các phần nhỏ hơn.');
+    let thumbPdf=null;if(window.pdfjsLib){try{thumbPdf=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;}catch(e){}}
+    for(let p=0;p<count;p++){
+     const one=await PDFLib.PDFDocument.create();const copied=await one.copyPages(pdf,[p]);one.addPage(copied[0]);const out=await one.save();
+     const base=source.name.replace(/\.pdf$/i,'');const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
+     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count);
+     if(thumbPdf){try{const page=await thumbPdf.getPage(p+1);const viewport=page.getViewport({scale:.22});const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;row.querySelector('.thumb').innerHTML='';row.querySelector('.thumb').appendChild(canvas);}catch(e){}}
+    }
+   }
+   processing.textContent='Đã tách '+pages.length+' trang PDF. Kiểm tra tên và mô tả từng trang trước khi gửi.';
+   send.disabled=pages.length===0;
+  }catch(e){processing.textContent='Không xử lý được PDF: '+e.message;send.disabled=true;}
+ });
+ rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;});
+ send.addEventListener('click',async function(){
+  const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
+  if(!discipline||!stage||!consultant){overall.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  const missing=Array.from(rows.querySelectorAll('.page-row')).find(row=>!row.querySelector('.ptitle').value.trim());
+  if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn trang chưa nhập tên bản vẽ ngắn gọn.';return;}
+  send.disabled=true;input.disabled=true;
+  let ok=0,failed=0;
+  for(let i=0;i<pages.length;i++){
+   const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state');
+   state.textContent='Đang tải lên…';state.className='page-state';
+   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
+   try{
+    const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
+    if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
+    state.textContent='Đã gửi '+result.revision+' · '+result.file_name;state.className='page-state success';ok++;
+   }catch(e){state.textContent='Chưa gửi: '+e.message;state.className='page-state fail';failed++;}
+   overall.textContent='Đã xử lý '+(i+1)+'/'+pages.length+' trang · thành công '+ok+' · lỗi '+failed;
+  }
+  input.disabled=false;send.disabled=false;
+  if(ok)overall.textContent+=' · Các trang thành công đã vào hàng chờ Chủ nhiệm duyệt.';
+ });
+ const area=document.getElementById('area_id'),building=document.getElementById('building_id');
+ if(area&&building)area.addEventListener('change',function(){Array.from(building.options).forEach((o,i)=>{if(i===0)return;o.hidden=!!o.dataset.area&&o.dataset.area!==area.value;});if(building.selectedOptions[0]&&building.selectedOptions[0].hidden)building.value='0';});
+})();
+</script></body></html>
