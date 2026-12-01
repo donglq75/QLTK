@@ -8,7 +8,7 @@ $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);ex
 $cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/app_nav.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function rrh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
-function rrsegment(string $v):string{$v=trim($v);$v=str_replace(['\\\\','/',':','*','?','"','<','>','|'],'_',$v);$v=preg_replace('/\\s+/u','_',$v);$v=preg_replace('/_+/','_',$v);return trim((string)$v,'_.- ');}
+function rrsegment(string $v):string{$v=trim($v);$v=str_replace([chr(92),'/',':','*','?','"','<','>','|'],'_',$v);$v=preg_replace('/\\s+/u','_',$v);$v=preg_replace('/_+/','_',$v);return trim((string)$v,'_.- ');}
 function rrcsrf():string{if(empty($_SESSION['resubmit_rejected_csrf']))$_SESSION['resubmit_rejected_csrf']=bin2hex(random_bytes(32));return $_SESSION['resubmit_rejected_csrf'];}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice=$_SESSION['resubmit_rejected_notice']??'';unset($_SESSION['resubmit_rejected_notice']);
 $roleQ=$db->prepare("SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1");$roleQ->execute([$userId]);$roles=$roleQ->fetchAll(PDO::FETCH_COLUMN);$canSpecialist=in_array('specialist',$roles,true)||$isAdmin;
