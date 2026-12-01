@@ -8,15 +8,20 @@ $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=u
 function ph($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function pcs():string{if(empty($_SESSION['wbs_csrf']))$_SESSION['wbs_csrf']=bin2hex(random_bytes(32));return $_SESSION['wbs_csrf'];}
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice='';
+$isAdmin=(($_SESSION['role']??'')==='admin');
+$leadQ=$db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
+$leadQ->execute([(int)$_SESSION['uid']]);$leadProjectIds=array_values(array_unique(array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN))));
+$canManageProject=$isAdmin||count($leadProjectIds)>0;$error='';$notice='';
+if(!$canManageProject){http_response_code(403);exit('Chỉ Chủ nhiệm được phân công Project hoặc Admin hệ thống được truy cập cấu trúc WBS.');}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!$isAdmin)throw new RuntimeException('Chỉ Admin hệ thống được xác nhận cấu trúc WBS trong giai đoạn thử nghiệm.');
+  if(!$canManageProject)throw new RuntimeException('Bạn không có quyền xác nhận cấu trúc WBS.');
   if(!hash_equals((string)($_SESSION['wbs_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
   $taskId=(int)($_POST['task_id']??0);$type=(string)($_POST['target_type']??'unclassified');$code=trim((string)($_POST['target_code']??''));$name=trim((string)($_POST['target_name']??''));$targetId=0;$targetCode=$code;$targetName=$name;$parentCode='';
   $taskQ=$db->prepare('SELECT t.id,t.schedule_id,t.task_name,s.project_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=?');$taskQ->execute([$taskId]);$task=$taskQ->fetch();
   if(!$task)throw new RuntimeException('Không tìm thấy đầu việc WBS.');
   $pid=(int)$task['project_id'];
+  if(!$isAdmin&&!in_array($pid,$leadProjectIds,true))throw new RuntimeException('Bạn không được phân công quản lý Project này.');
   if($type==='area'){
    if($code===''||$name==='')throw new RuntimeException('Khu vực cần có mã và tên.');
    $q=$db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=? LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
@@ -44,7 +49,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   header('Location: project_structure.php?project_id='.$pid.'&schedule_id='.(int)$task['schedule_id'].'&saved=1#task-'.$taskId);exit;
  }catch(Throwable $e){$error=$e->getMessage();}
 }
-$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();$projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}else{$marks=implode(',',array_fill(0,count($leadProjectIds),'?'));$q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') ORDER BY name');$q->execute($leadProjectIds);$projects=$q->fetchAll();}$projectId=(int)($_GET['project_id']??($projects[0]['id']??0));if($projectId&&!array_filter($projects,function($x)use($projectId){return (int)$x['id']===$projectId;})){http_response_code(403);exit('Project không thuộc phạm vi phân công của bạn.');}
 $q=$db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');$q->execute([$projectId]);$schedules=$q->fetchAll();$scheduleId=(int)($_GET['schedule_id']??($schedules[0]['id']??0));
 if($scheduleId){$q=$db->prepare('INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) SELECT t.id,s.project_id,\'unclassified\',\'suggested\' FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.schedule_id=?');$q->execute([$scheduleId]);}
 $q=$db->prepare('SELECT t.*,m.target_type,m.target_id,m.target_code,m.target_name,m.mapping_status,m.mapping_note FROM project_schedule_tasks t LEFT JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=? ORDER BY t.sort_order');$q->execute([$scheduleId]);$tasks=$q->fetchAll();
