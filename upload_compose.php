@@ -130,6 +130,7 @@ if($projectId){
 <?php qltk_render_app_nav($db,'upload',(string)($cfg['app_name']??'QLTK')); ?>
 <main>
 <h1>Tiếp nhận bản vẽ thiết kế</h1>
+<p><a class="btn secondary" href="resubmit_rejected.php">Xem danh sách bản vẽ · nộp lại bản bị trả</a></p>
 <p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên chọn đúng Project/khu vực/công trình/bộ môn/giai đoạn/TVTK, rà soát từng trang, ghi tên bản vẽ ngắn gọn và mô tả. QLTK tự sinh tên file và số phiên bản v1, v2, v3…; phiên bản bị trả lại vẫn được giữ số, không dùng lại.</p>
 <?php if($notice):?><p class="notice"><?=uch($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=uch($error)?></p><?php endif?>
 <section class="card">
