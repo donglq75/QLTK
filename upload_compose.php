@@ -119,7 +119,7 @@ if($projectId){
  $q=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$buildings=$q->fetchAll();
  $q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$q->execute([$projectId]);$stages=$q->fetchAll();
  if($isAdmin){$q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');$q->execute([$projectId]);}
- else{$q=$db->prepare("SELECT DISTINCT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id JOIN project_user_roles r ON r.discipline_id=d.id AND r.project_id=pd.project_id WHERE pd.project_id=? AND r.user_id=? AND r.role_key='specialist' AND r.active=1 AND d.active=1 ORDER BY d.sort_order,d.name");$q->execute([$projectId,$userId]);}
+ else{$q=$db->prepare("SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 AND EXISTS (SELECT 1 FROM project_user_roles r WHERE r.discipline_id=d.id AND r.project_id=pd.project_id AND r.user_id=? AND r.role_key='specialist' AND r.active=1) ORDER BY d.sort_order,d.name");$q->execute([$projectId,$userId]);}
  $disciplines=$q->fetchAll();
  $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE project_id=? AND active=1 ORDER BY consultant_name');$q->execute([$projectId]);$consultants=$q->fetchAll();
 }
