@@ -39,7 +39,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   $stageId=(int)($_POST['stage_id']??0);$disciplineId=(int)($_POST['discipline_id']??0);$consultantId=(int)($_POST['consultant_id']??0);
   $title=trim((string)($_POST['short_title']??''));$description=trim((string)($_POST['description']??''));$changeNote=trim((string)($_POST['change_note']??''));
   if($projectId<1||$stageId<1||$disciplineId<1||$consultantId<1)throw new RuntimeException('Hãy chọn Project, giai đoạn, bộ môn và đơn vị TVTK.');
-  if($title==='')throw new RuntimeException('Tên bản vẽ ngắn gọn không được để trống.');\n  $titleLength=function_exists('mb_strlen')?mb_strlen($title,'UTF-8'):strlen($title);\n  if($titleLength>180)throw new RuntimeException('Tên bản vẽ ngắn gọn tối đa 180 ký tự.');
+  if($title==='')throw new RuntimeException('Tên bản vẽ ngắn gọn không được để trống.');\n  $titleLength=function_exists('mb_strlen')?mb_strlen($title,'UTF-8'):strlen($title);\n  if($titleLength>80)throw new RuntimeException('Tên bản vẽ nên ngắn gọn, tối đa 80 ký tự.');
   if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn đã chọn.');
   $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)throw new RuntimeException('Project không tồn tại.');
   $q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$q->execute([$stageId,$projectId]);$stage=$q->fetch();if(!$stage)throw new RuntimeException('Giai đoạn không thuộc Project hoặc đã ngừng sử dụng.');
@@ -219,7 +219,7 @@ if($projectId){
    try{
     const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
-    state.textContent='Đã gửi '+result.revision+' · '+result.file_name;state.className='page-state success';ok++;
+    state.textContent='Đã gửi '+result.revision+' · '+result.file_name;state.className='page-state success';p.uploaded=true;row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);ok++;
    }catch(e){state.textContent='Chưa gửi: '+e.message;state.className='page-state fail';failed++;}
    overall.textContent='Đã xử lý '+(i+1)+'/'+pages.length+' trang · thành công '+ok+' · lỗi '+failed;
   }
