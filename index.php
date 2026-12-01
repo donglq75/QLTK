@@ -62,8 +62,40 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi tạo thư mục.');
    $pq=$db->prepare('SELECT * FROM projects WHERE id=?');$pq->execute([$pid]);$project=$pq->fetch();
    if(!$project)throw new RuntimeException('Không tìm thấy dự án.');
-   $dq=$db->prepare('SELECT d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');
+   $dq=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');
    $dq->execute([$pid]);$projectDisciplines=$dq->fetchAll();
+
+   // Reconcile discipline folders against the latest imported MPP. Only exact
+   // matches to active master disciplines on summary WBS rows are considered;
+   // ordinary task names are never turned into folders.
+   $latestScheduleQ=$db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
+   $latestScheduleQ->execute([$pid]);$latestScheduleId=(int)$latestScheduleQ->fetchColumn();
+   if($latestScheduleId>0){
+    $taskNamesQ=$db->prepare('SELECT task_name FROM project_schedule_tasks WHERE schedule_id=? AND is_summary=1');
+    $taskNamesQ->execute([$latestScheduleId]);$wbsNames=$taskNamesQ->fetchAll(PDO::FETCH_COLUMN);
+    $masterQ=$db->query('SELECT id,code,name FROM disciplines WHERE active=1 ORDER BY sort_order,name');
+    $masterDisciplines=$masterQ->fetchAll();
+    $normalizeDisciplineName=function($value){
+     $value=trim((string)$value);
+     return function_exists('mb_strtolower')?mb_strtolower($value,'UTF-8'):strtolower($value);
+    };
+    $present=[];
+    foreach($projectDisciplines as $discipline){$present[(int)$discipline['id']]=true;}
+    foreach($masterDisciplines as $discipline){
+     $code=$normalizeDisciplineName($discipline['code']??'');
+     $name=$normalizeDisciplineName($discipline['name']??'');
+     foreach($wbsNames as $wbsName){
+      $candidate=$normalizeDisciplineName($wbsName);
+      if($candidate!=='' && ($candidate===$name || ($code!=='' && $candidate===$code))){
+       if(!isset($present[(int)$discipline['id']])){
+        $projectDisciplines[]=$discipline;
+        $present[(int)$discipline['id']]=true;
+       }
+       break;
+      }
+     }
+    }
+   }
    if(!$projectDisciplines)throw new RuntimeException('Dự án chưa được cấu hình bộ môn. Hãy vào Bộ môn dự án trước.');
    $sq=$db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$sq->execute([$pid]);$projectStages=$sq->fetchAll();
    $aq=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$aq->execute([$pid]);$projectAreasForDrive=$aq->fetchAll();
