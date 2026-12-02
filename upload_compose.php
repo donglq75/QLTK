@@ -97,14 +97,40 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
    $ins->execute([$documentId,$revision,$sequence,$uploaded['name']??$fileName,$originalName,$title,$description,$changeNote,(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
    $fileId=(int)$db->lastInsertId();
+   $editableCount=0;
+   if(isset($_FILES['editable_files']) && is_array($_FILES['editable_files']['name']??null)){
+    $allowedEditable=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
+    $editableNames=$_FILES['editable_files']['name'];
+    if(count($editableNames)>10)throw new RuntimeException('Mỗi bản vẽ chỉ được đính kèm tối đa 10 file editable.');
+    foreach($editableNames as $ei=>$editableOriginal){
+     $editableError=(int)($_FILES['editable_files']['error'][$ei]??UPLOAD_ERR_NO_FILE);
+     if($editableError===UPLOAD_ERR_NO_FILE)continue;
+     if($editableError!==UPLOAD_ERR_OK)throw new RuntimeException('Không nhận được file editable thứ '.($ei+1).'. Kiểm tra giới hạn upload của hosting.');
+     $editableTmp=(string)($_FILES['editable_files']['tmp_name'][$ei]??'');
+     $editableSize=(int)($_FILES['editable_files']['size'][$ei]??0);
+     $editableOriginal=basename((string)$editableOriginal);
+     $editableExt=strtolower(pathinfo($editableOriginal,PATHINFO_EXTENSION));
+     if(!in_array($editableExt,$allowedEditable,true))throw new RuntimeException('Định dạng file editable không được hỗ trợ: '.$editableOriginal);
+     if($editableSize<1||$editableSize>500*1024*1024)throw new RuntimeException('File editable rỗng hoặc vượt giới hạn 500 MB: '.$editableOriginal);
+     if(!is_uploaded_file($editableTmp))throw new RuntimeException('File editable không hợp lệ: '.$editableOriginal);
+     $editableSafe=preg_replace('/[^A-Za-z0-9._-]+/','_', $editableOriginal);
+     $editableStored='SRC_'.$docCode.'_'.$revision.'_'.substr(hash('sha256',$editableOriginal.'|'.$editableSize.'|'.$editableCount),0,8).'_'.$editableSafe;
+     $editableUploaded=qltk_od_upload_to_folder($editableTmp,$editableStored,$byTvtkFolder,$od);
+     $editableMime=function_exists('mime_content_type')?(mime_content_type($editableTmp)?:'application/octet-stream'):'application/octet-stream';
+     $editableInsert=$db->prepare('INSERT INTO document_file_editables(document_file_id,file_name,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,by_tvtk_folder_id,official_folder_id,archive_folder_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+     $editableInsert->execute([$fileId,(string)($editableUploaded['name']??$editableStored),$editableOriginal,$editableExt,(int)($editableUploaded['size']??$editableSize),$editableMime,hash_file('sha256',$editableTmp)?:'',(string)($editableUploaded['id']??''),(string)($editableUploaded['webUrl']??''),$byTvtkFolder,$officialFolder,$archiveFolder,$userId]);
+     $editableCount++;
+    }
+   }
    $db->prepare('UPDATE documents SET last_sequence_no=?,short_title=?,description=? WHERE id=?')->execute([$sequence,$title,$description,$documentId]);
-   $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")->execute([$fileId,$userId,'Tệp PDF một trang được tiếp nhận; tên file và phiên bản do QLTK tự sinh: '.$fileName]);
+   $eventDetails='Tệp PDF một trang được tiếp nhận; tên file và phiên bản do QLTK tự sinh: '.$fileName.'. File editable đính kèm: '.$editableCount;
+   $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")->execute([$fileId,$userId,$eventDetails]);
    $db->commit();
    $notify=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
    $notify->execute([$projectId,$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
    if($leadIds){try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}catch(Throwable $notifyError){error_log('QLTK upload notification: '.$notifyError->getMessage());}}
    $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
-   uc_json(['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'message'=>'Đã gửi '.$revision.' vào hàng chờ Chủ nhiệm duyệt.']);
+   uc_json(['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>$editableCount,'message'=>'Đã gửi '.$revision.' vào hàng chờ Chủ nhiệm duyệt'.($editableCount?' kèm '.$editableCount.' file editable':'').'.']);
   }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);throw $e;}
  }catch(Throwable $e){uc_json(['ok'=>false,'message'=>$e->getMessage()],400);}
 }
@@ -143,7 +169,7 @@ if($projectId){
 <main>
 <h1>Tiếp nhận bản vẽ thiết kế</h1>
 <p><a class="btn secondary" href="resubmit_rejected.php">Xem danh sách bản vẽ · nộp lại bản bị trả</a></p>
-<p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên chọn đúng Project/khu vực/công trình/bộ môn/giai đoạn/TVTK, rà soát từng trang, ghi tên bản vẽ ngắn gọn và mô tả. QLTK tự sinh tên file và số phiên bản v1, v2, v3…; phiên bản bị trả lại vẫn được giữ số, không dùng lại.</p>
+<p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên rà soát từng trang, ghi tên bản vẽ, mô tả và đính kèm file nguồn editable tương ứng nếu có. File editable được liên kết với đúng phiên bản PDF, lưu trên OneDrive; khi GĐB duyệt, cả PDF và file editable được đưa vào CURRENT. Phiên bản cũ được lưu trong ARCHIVE.</p>
 <?php if($notice):?><p class="notice"><?=uch($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=uch($error)?></p><?php endif?>
 <section class="card">
 <h2>1. Xác định phạm vi hồ sơ</h2>
@@ -175,7 +201,7 @@ if($projectId){
 <p><b>Tên file:</b> MãDA_Khuvuc_Congtrinh_Bomon_GiaiDoan_TVTK_TenBV_vN.pdf</p>
 <p><b>Ví dụ:</b> DA01_KV01_KS01_ARCH_TKKT_ABC_MB_tang_1_v2.pdf</p>
 <ul><li>Các thành phần mã được lấy từ Project và danh mục đã xác nhận; Chuyên viên không phải gõ lại.</li><li>Tên bản vẽ chỉ cần ngắn gọn, đúng nội dung, ví dụ “MB tầng 1”; không bắt buộc một cách viết cứng nhắc.</li><li>Mô tả và ghi chú thay đổi là thông tin bổ trợ để Chủ nhiệm/GĐB hiểu nội dung.</li><li>Mỗi lần gửi duyệt thành công sẽ tăng số phiên bản. Bản bị trả lại vẫn giữ số; lần nộp tiếp theo tăng tiếp.</li><li>Chỉ phiên bản được GĐB duyệt mới trở thành CURRENT. Các bản chờ duyệt hoặc bị trả lại không thay đổi bản chính thức.</li></ul>
-<p class="muted">Bước tiếp theo của Đợt 2 sẽ bổ sung liên kết phiên bản file nguồn editable và lưu nháp/tiếp tục soạn. Hiện tại trang này đang triển khai phần tiếp nhận PDF từng trang.</p>
+<p class="muted">File editable là tệp nguồn tham chiếu cho phối hợp bộ môn, không thay thế PDF đã được duyệt. Mỗi phiên bản PDF có thể liên kết nhiều file editable; file của phiên bản cũ vẫn được giữ nguyên trong lịch sử.</p>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
@@ -192,7 +218,7 @@ if($projectId){
  function addRow(file,label,bundle){
   const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount,sourceIndex:bundle.sourceIndex,sourceMeta:bundle})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
-  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
+  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   rows.appendChild(row);return row;
  }
  function yieldToBrowser(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}
@@ -283,7 +309,7 @@ if($projectId){
    const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state');
    if(p.uploaded){ok++;continue;}
    state.textContent='Đang tải lên…';state.className='page-state';
-   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);if(p.sourceMeta&&!p.sourceMeta.sourceUploaded)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
+   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);if(p.sourceMeta&&!p.sourceMeta.sourceUploaded)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);row.querySelector('.editable-input').files&&Array.from(row.querySelector('.editable-input').files).forEach(function(file){fd.append('editable_files[]',file,file.name);});
    try{
     const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
