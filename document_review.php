@@ -43,13 +43,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(empty($file['onedrive_item_id']))throw new RuntimeException('Không có OneDrive item ID để phát hành phiên bản.');
    // Move the approved file first. Only then archive the previous official version.
    $movedNew=qltk_od_move_item((string)$file['onedrive_item_id'],$officialFolder,$od);
-   $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND is_current=1 AND id<>? FOR UPDATE');$oldQ->execute([(int)$file['document_id'],$fileId]);$oldFiles=$oldQ->fetchAll();
+   $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND id<>? ORDER BY sequence_no,id FOR UPDATE');$oldQ->execute([(int)$file['document_id'],$fileId]);$oldFiles=$oldQ->fetchAll();
    if($oldFiles){
     $archiveFolder=(string)($file['archive_folder_id']??'');if($archiveFolder==='')throw new RuntimeException('Thiếu thư mục ARCHIVE trên OneDrive.');
     foreach($oldFiles as $old){
      if(!empty($old['onedrive_item_id'])){
-      $oldMove=qltk_od_move_item((string)$old['onedrive_item_id'],$archiveFolder,$od);
-      $movedOld[]=['id'=>(string)$old['onedrive_item_id'],'folder'=>(string)($old['official_folder_id']??''),'url'=>$old['onedrive_url']??''];
+      $oldArchive=(string)($old['archive_folder_id']??$archiveFolder);if($oldArchive==='')$oldArchive=$archiveFolder;
+      $oldSource=qltk_od_item_parent((string)$old['onedrive_item_id'],$od);
+      if($oldSource!==$oldArchive){qltk_od_move_item((string)$old['onedrive_item_id'],$oldArchive,$od);$movedOld[]=['id'=>(string)$old['onedrive_item_id'],'folder'=>$oldSource,'url'=>$old['onedrive_url']??''];}
      }
     }
    }
@@ -57,7 +58,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->prepare('INSERT INTO document_file_reviews(document_file_id,review_stage,decision,reviewer_id,comments) VALUES(?,?,?,?,?)')->execute([$fileId,$roleStage,$decision,$userId,$comments]);
   $db->prepare('INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,?,?,?,?,?)')->execute([$fileId,$decision,$file['review_status'],$next,$userId,$comments]);
   if($roleStage==='director'&&$decision==='approved'){
-   $db->prepare('UPDATE document_files SET is_current=0 WHERE document_id=?')->execute([(int)$file['document_id']]);
+   $db->prepare('UPDATE document_files SET is_current=0 WHERE document_id=? AND id<>?')->execute([(int)$file['document_id'],$fileId]);
    $db->prepare("UPDATE document_files SET review_status='approved',is_current=1,reviewed_by=?,reviewed_at=NOW(),review_note=?,onedrive_url=? WHERE id=?")->execute([$userId,$comments,(string)($movedNew['webUrl']??$file['onedrive_url']),$fileId]);
    $db->prepare("UPDATE documents SET current_revision=?,current_status='Đã duyệt phát hành',onedrive_url=? WHERE id=?")->execute([$file['revision'],(string)($movedNew['webUrl']??$file['onedrive_url']),(int)$file['document_id']]);
   } else {
