@@ -19,6 +19,7 @@ jobs:
           php -l user_management.php
           php -l upload_compose.php
           php -l document_review.php
+          php -l onedrive_lib.php
           php -l resubmit_rejected.php
 
       - name: Check embedded JavaScript syntax
