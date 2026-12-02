@@ -76,6 +76,29 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $_SESSION['od_notice']='Đã tạo/cập nhật cấu trúc thư mục OneDrive cho '.$project['code'].' · '.$project['name'].'.';
    header('Location: index.php?page=onedrive');exit;
   }
+  elseif($action==='onedrive_archive_old_versions'){
+   $pid=(int)($_POST['project_id']??0);$od=qltk_od_read();
+   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi rà soát ARCHIVE.');
+   $pq=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$pq->execute([$pid]);$project=$pq->fetch();
+   if(!$project)throw new RuntimeException('Không tìm thấy dự án.');
+   $docsQ=$db->prepare('SELECT id FROM documents WHERE project_id=?');$docsQ->execute([$pid]);
+   $currentQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND is_current=1 ORDER BY sequence_no DESC,id DESC LIMIT 1');
+   $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND sequence_no<? ORDER BY sequence_no,id');
+   $moved=0;$skipped=0;$errors=[];
+   foreach($docsQ->fetchAll(PDO::FETCH_COLUMN) as $did){
+    $currentQ->execute([(int)$did]);$current=$currentQ->fetch();if(!$current)continue;
+    $archive=(string)($current['archive_folder_id']??'');if($archive===''){$skipped++;continue;}
+    $oldQ->execute([(int)$did,(int)$current['sequence_no']]);
+    foreach($oldQ->fetchAll() as $old){
+     if(empty($old['onedrive_item_id'])){$skipped++;continue;}
+     try{$parent=qltk_od_item_parent((string)$old['onedrive_item_id'],$od);if($parent!==$archive){qltk_od_move_item((string)$old['onedrive_item_id'],$archive,$od);$moved++;}}
+     catch(Throwable $moveError){$errors[]=(string)$old['file_name'].': '.$moveError->getMessage();}
+    }
+   }
+   $_SESSION['od_notice']='Rà soát '.$project['code'].' hoàn tất: đã chuyển '.$moved.' phiên bản cũ vào ARCHIVE; bỏ qua '.$skipped.' mục. '.(count($errors)?'Có '.count($errors).' lỗi cần kiểm tra.':'Không có lỗi.');
+   if($errors)error_log('[QLTK_ARCHIVE_SWEEP] '.implode(' | ',$errors));
+   header('Location: index.php?page=onedrive');exit;
+  }
   elseif($action==='project'){$q=$db->prepare('INSERT INTO projects(code,name,project_type,owner_company,description,created_by) VALUES(?,?,?,?,?,?)');$q->execute([trim($_POST['code']),trim($_POST['name']),trim($_POST['project_type']),trim($_POST['owner_company']),trim($_POST['description']),$_SESSION['uid']]);$newProjectId=(int)$db->lastInsertId();$core=$db->query('SELECT id FROM disciplines WHERE is_core=1 AND active=1')->fetchAll();$link=$db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)');foreach($core as $item){$link->execute([$newProjectId,(int)$item['id']]);}$defaults=[['project','Mã dự án','project_code',10,1,1],['area','Khu vực','area_code',20,0,0],['building','Công trình','building_code',30,0,0],['discipline','Bộ môn','discipline_code',40,1,1],['stage','Giai đoạn','stage_text',50,1,1],['title','Tên bản vẽ','title_text',60,1,1],['revision','Phiên bản','revision_text',70,1,0]];$cq=$db->prepare('INSERT INTO project_code_components(project_id,component_key,label,source_type,sort_order,separator_after,enabled,required) VALUES(?,?,?,?,?,\'_\',1,?)');foreach($defaults as $c){$cq->execute([$newProjectId,$c[0],$c[1],$c[2],$c[3],$c[5]]);}}
   elseif($action==='project_area'){$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên khu vực.');$q=$db->prepare('INSERT INTO project_areas(project_id,code,name,sort_order) VALUES(?,?,?,?)');$q->execute([$pid,$code,$name,(int)($_POST['sort_order']??0)]);}
   elseif($action==='project_area_update'){$id=(int)($_POST['area_id']??0);$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên khu vực.');$q=$db->prepare('UPDATE project_areas SET code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);if(!$q->rowCount()&&$q->errorCode()!=='00000')throw new RuntimeException('Không cập nhật được khu vực.');}
@@ -199,7 +222,7 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <?php if($odConnected):?>
 <?php foreach($projects as $p):?><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #e5ebf2;padding:10px 0">
 <div><b><?=h($p['code'].' · '.$p['name'])?></b><?php if(!empty($p['onedrive_folder_url'])):?> · <a href="<?=safe_url($p['onedrive_folder_url'])?>" target="_blank" rel="noopener">Mở thư mục dự án</a><?php endif?></div>
-<form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_create_tree"><input type="hidden" name="return_page" value="onedrive"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><button type="submit">Tạo / cập nhật thư mục</button></form>
+<div style="display:flex;gap:7px;flex-wrap:wrap"><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_create_tree"><input type="hidden" name="return_page" value="onedrive"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><button type="submit">Tạo / cập nhật thư mục</button></form><form method="post" onsubmit="return confirm('Chuyển các phiên bản cũ hơn CURRENT của dự án này từ PENDING_REVIEW/CURRENT sang ARCHIVE? Phiên bản mới hơn đang chờ duyệt sẽ được giữ nguyên.');"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_archive_old_versions"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><button class="secondary" type="submit">Rà soát phiên bản cũ → ARCHIVE</button></form></div>
 </div><?php endforeach?>
 <?php else:?><p class="muted">Kết nối OneDrive thành công để tạo cấu trúc thư mục.</p><?php endif?>
 </section>
