@@ -210,9 +210,9 @@ function qltk_od_create_project_tree(array $project, array $disciplines, array $
             $code = trim((string)($discipline['code'] ?? ''));
             $name = trim((string)($discipline['name'] ?? ''));
             if ($code === '' && $name === '') continue;
-            $disciplinePath = array_merge($designStagePath, [qltk_od_folder_name($code . ' - ' . $name)]);
+            $disciplinePath = qltk_od_project_discipline_path($project, (string)($stage['stage_name'] ?? ''), $discipline, $stages);
             qltk_od_ensure_folder($disciplinePath, $data);
-            foreach (['PENDING_REVIEW','CURRENT','ARCHIVE'] as $bucket) {
+            foreach (['BY TVTK','PENDING_REVIEW','CURRENT','ARCHIVE'] as $bucket) {
                 qltk_od_ensure_folder(array_merge($disciplinePath, [$bucket]), $data);
             }
         }
@@ -237,12 +237,19 @@ function qltk_od_stage_folder(string $stage, array $projectStages = []): string 
     return qltk_od_folder_name($stage);
 }
 
-/** Return a document-specific folder URL beneath its project/stage/discipline. */
-function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data, array $projectStages = [], array $area = [], array $building = []): array {
+/** Build the canonical path shared by Admin tree creation and document intake. */
+function qltk_od_project_discipline_path(array $project, string $stage, array $discipline, array $projectStages = []): array {
     $projectFolder = qltk_od_folder_name((string)$project['code'] . ' - ' . (string)$project['name']);
     $disciplineFolder = qltk_od_folder_name((string)($discipline['code'] ?? '') . ' - ' . (string)($discipline['name'] ?? ''));
-    $path = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder, '1. HS thiết kế', qltk_od_stage_folder($stage, $projectStages), $disciplineFolder];
+    return [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder, '1. HS thiết kế', qltk_od_stage_folder($stage, $projectStages), $disciplineFolder];
+}
+
+/** Return a document-specific folder URL beneath its project/stage/discipline. */
+function qltk_od_create_document_folder(array $project, string $stage, array $discipline, string $docCode, string $title, array $data, array $projectStages = [], array $area = [], array $building = []): array {
+    $path = qltk_od_project_discipline_path($project, $stage, $discipline, $projectStages);
+    $disciplineFolder = end($path);
     $item = qltk_od_ensure_folder($path, $data);
+    $byTvtk = qltk_od_ensure_folder(array_merge($path, ['BY TVTK']), $data);
     $pending = qltk_od_ensure_folder(array_merge($path, ['PENDING_REVIEW']), $data);
     $current = qltk_od_ensure_folder(array_merge($path, ['CURRENT']), $data);
     $archive = qltk_od_ensure_folder(array_merge($path, ['ARCHIVE']), $data);
@@ -250,6 +257,7 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
         'name' => $item['name'] ?? $disciplineFolder,
         'webUrl' => $item['webUrl'] ?? '',
         'id' => $item['id'] ?? '',
+        'by_tvtk_folder_id' => $byTvtk['id'] ?? '',
         'pending_folder_id' => $pending['id'] ?? '',
         'official_folder_id' => $current['id'] ?? '',
         'archive_folder_id' => $archive['id'] ?? '',
@@ -351,6 +359,15 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
         'size' => $item['size'] ?? $size,
         'id' => $item['id'] ?? '',
     ];
+}
+
+/** Read the current parent folder ID for safe OneDrive move/rollback handling. */
+function qltk_od_item_parent(string $itemId, array $data): string {
+    if ($itemId === '') return '';
+    $data = qltk_od_token($data);
+    $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($itemId) . '?$select=id,parentReference';
+    $result = qltk_od_http($url, ['Authorization: Bearer ' . $data['access_token']], null, 'GET');
+    return (string)($result['json']['parentReference']['id'] ?? '');
 }
 
 /** Move a Drive item to another folder without downloading its contents. */
