@@ -57,6 +57,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      else{$db->prepare('INSERT INTO project_stages(project_id,stage_code,stage_name,sort_order,source_schedule_id,source_task_uid) VALUES(?,?,?,?,?,?)')->execute([$pid,$stageCode,$stageName,(int)$task['id'],$sid,$task['external_uid']]);$stageId=(int)$db->lastInsertId();$stagesAdded++;}
      $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([(int)$task['id'],$pid]);
      $mapStage->execute([$stageId,$stageCode,$stageName,(int)$_SESSION['uid'],(int)$task['id']]);$stagesMapped+=$mapStage->rowCount();
+     $previousStageId=(int)($task['target_id']??0);
+     if($previousStageId>0&&$previousStageId!==$stageId){
+      $stillMappedQ=$db->prepare("SELECT COUNT(*) FROM project_wbs_mappings WHERE project_id=? AND target_type='stage' AND target_id=?");$stillMappedQ->execute([$pid,$previousStageId]);
+      if((int)$stillMappedQ->fetchColumn()===0)$db->prepare('UPDATE project_stages SET active=0 WHERE id=? AND project_id=?')->execute([$previousStageId,$pid]);
+     }
     }
    }
    $db->commit();
@@ -96,6 +101,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([$taskId,$pid]);
   $status=$type==='unclassified'?'ignored':'confirmed';
   $db->prepare('UPDATE project_wbs_mappings SET target_type=?,target_id=?,target_code=?,target_name=?,parent_code=?,mapping_status=?,mapping_note=?,confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=?')->execute([$type,$targetId?:null,$targetCode,$targetName,$parentCode,$status,trim((string)($_POST['mapping_note']??'')),(int)$_SESSION['uid'],$taskId]);
+  if($type==='stage'&&isset($mappedStageId)&&$mappedStageId>0&&$mappedStageId!==$targetId){
+   $stillMappedQ=$db->prepare("SELECT COUNT(*) FROM project_wbs_mappings WHERE project_id=? AND target_type='stage' AND target_id=?");$stillMappedQ->execute([$pid,$mappedStageId]);
+   if((int)$stillMappedQ->fetchColumn()===0)$db->prepare('UPDATE project_stages SET active=0 WHERE id=? AND project_id=?')->execute([$mappedStageId,$pid]);
+  }
   header('Location: project_structure.php?project_id='.$pid.'&schedule_id='.(int)$task['schedule_id'].'&saved=1#task-'.$taskId);exit;
  }catch(Throwable $e){$error=$e->getMessage();}
 }
