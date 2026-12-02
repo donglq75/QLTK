@@ -68,7 +68,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    // OneDrive mirrors only the Project structure explicitly confirmed in project_structure.php.
    // MPP suggestions are previewed and confirmed before becoming canonical Project disciplines.
    if(!$projectDisciplines)throw new RuntimeException('Dự án chưa được cấu hình bộ môn. Hãy vào Bộ môn dự án trước.');
-   $sq=$db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$sq->execute([$pid]);$projectStages=$sq->fetchAll();
+   $sq=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$sq->execute([$pid]);$projectStages=$sq->fetchAll();
    $aq=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$aq->execute([$pid]);$projectAreasForDrive=$aq->fetchAll();
    $bq=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$bq->execute([$pid]);$projectBuildingsForDrive=$bq->fetchAll();
    $folder=qltk_od_create_project_tree($project,$projectDisciplines,$od,$projectStages,$projectAreasForDrive,$projectBuildingsForDrive);
