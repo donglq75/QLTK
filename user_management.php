@@ -87,7 +87,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    // disable sign-in and all assignments instead of deleting the identity.
    $referenceChecks=[
     ['projects','created_by'],['submissions','created_by'],['approvals','created_by'],
-    ['project_schedules','imported_by'],['document_files','uploaded_by'],
+    ['document_coordination_links','created_by'],['project_schedules','imported_by'],['document_files','uploaded_by'],
     ['project_schedule_task_documents','linked_by'],['document_file_reviews','reviewer_id']
    ];
    $references=0;
