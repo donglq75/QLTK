@@ -180,14 +180,13 @@ function qltk_od_create_project_tree(array $project, array $disciplines, array $
     $base = [QLTK_ONEDRIVE_FOLDER, '01_DU_AN', $projectFolder];
     $root = qltk_od_ensure_folder($base, $data);
 
-    $stages = $stagesInput;
+    $stages = array_values(array_filter($stagesInput, static function ($stage): bool {
+        return is_array($stage)
+            && trim((string)($stage['stage_code'] ?? '')) !== ''
+            && trim((string)($stage['stage_name'] ?? '')) !== '';
+    }));
     if (!$stages) {
-        $stages = [
-            ['stage_code'=>'01_CONCEPT','stage_name'=>'Thiet ke y tuong'],
-            ['stage_code'=>'02_TKCS_BCNCKT','stage_name'=>'Thiet ke co so'],
-            ['stage_code'=>'03_TKKT','stage_name'=>'Thiet ke ky thuat'],
-            ['stage_code'=>'04_BVTC','stage_name'=>'Ban ve thi cong'],
-        ];
+        throw new RuntimeException('Dự án chưa có giai đoạn hợp lệ được xác nhận. Hãy kiểm tra ánh xạ WBS trong Cấu trúc dự án trước khi tạo thư mục OneDrive.');
     }
 
     // Areas/buildings remain Project metadata and are encoded in file names,
@@ -228,13 +227,7 @@ function qltk_od_stage_folder(string $stage, array $projectStages = []): string 
         if ($code !== '' && stripos($stage, $code) !== false) return qltk_od_folder_name($code . ' - ' . $name);
         if ($name !== '' && stripos($stage, $name) !== false) return qltk_od_folder_name($code . ' - ' . $name);
     }
-    $value = strtoupper($stage);
-    if (strpos($value, 'CONCEPT') !== false || strpos($value, 'Ý TƯỞNG') !== false) return '01_CONCEPT - Thiet ke y tuong';
-    if (strpos($value, 'TKCS') !== false || strpos($value, 'BCNCKT') !== false) return '02_TKCS_BCNCKT - Thiet ke co so';
-    if (strpos($value, 'TKKT') !== false) return '03_TKKT - Thiet ke ky thuat';
-    if (strpos($value, 'BVTC') !== false) return '04_BVTC - Ban ve thi cong';
-    if (strpos($value, 'PHAP') !== false || strpos($value, 'LEGAL') !== false || strpos($value, 'THAM DINH') !== false) return '05_PHAP_LY - Ho so phap ly va tham dinh';
-    return qltk_od_folder_name($stage);
+    throw new RuntimeException('Không tìm thấy giai đoạn "' . $stage . '" trong cấu trúc Project đã xác nhận. Hãy cập nhật ánh xạ WBS trước khi nộp hồ sơ hoặc tạo thư mục.');
 }
 
 /** Build the canonical path shared by Admin tree creation and document intake. */
