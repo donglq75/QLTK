@@ -193,7 +193,7 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <h2>4. Cấu trúc thư mục OneDrive theo dự án</h2>
 <p class="muted">Tạo thư mục theo cùng logic QLTK: dự án → hồ sơ thiết kế → giai đoạn → bộ môn; tách riêng hồ sơ trình duyệt và bộ phát hành. Tên thư mục có số thứ tự và tên tiếng Việt không dấu để dễ nhận biết khi mở OneDrive trực tiếp.</p>
 <div class="notice"><b>QLTK_test / 01_DU_AN / MÃ DỰ ÁN - TÊN DỰ ÁN</b><br>
-&nbsp;&nbsp;1. HS thiết kế / Giai đoạn / Bộ môn / PENDING_REVIEW · CURRENT · ARCHIVE<br>
+&nbsp;&nbsp;1. HS thiết kế / Giai đoạn / Bộ môn / BY TVTK · PENDING_REVIEW · CURRENT · ARCHIVE<br>
 &nbsp;&nbsp;2. PHÁT HÀNH / Giai đoạn / Đơn vị nhận / Đợt phát hành<br>
 &nbsp;&nbsp;0. BẢN NHÁP · 3. TÀI LIỆU THAM CHIẾU · 4. HỒ SƠ KHÁC</div>
 <?php if($odConnected):?>
