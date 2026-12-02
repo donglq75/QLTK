@@ -224,8 +224,8 @@ function qltk_od_stage_folder(string $stage, array $projectStages = []): string 
     foreach ($projectStages as $stageRow) {
         $code = trim((string)($stageRow['stage_code'] ?? ''));
         $name = trim((string)($stageRow['stage_name'] ?? ''));
-        if ($code !== '' && stripos($stage, $code) !== false) return qltk_od_folder_name($code . ' - ' . $name);
-        if ($name !== '' && stripos($stage, $name) !== false) return qltk_od_folder_name($code . ' - ' . $name);
+        if ($code !== '' && strcasecmp(trim($stage), $code) === 0) return qltk_od_folder_name($code . ' - ' . $name);
+        if ($name !== '' && strcasecmp(trim($stage), $name) === 0) return qltk_od_folder_name($code . ' - ' . $name);
     }
     throw new RuntimeException('Không tìm thấy giai đoạn "' . $stage . '" trong cấu trúc Project đã xác nhận. Hãy cập nhật ánh xạ WBS trước khi nộp hồ sơ hoặc tạo thư mục.');
 }
