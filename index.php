@@ -143,7 +143,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif($action==='payment'){$q=$db->prepare('INSERT INTO payments(package_id,stage,milestone,contract_percent,amount,product_status,request_date,status,notes) VALUES(?,?,?,?,?,?,?,?,?)');$q->execute([(int)$_POST['package_id'],trim($_POST['stage']),trim($_POST['milestone']),$_POST['contract_percent']!==''?$_POST['contract_percent']:null,$_POST['amount']!==''?$_POST['amount']:null,trim($_POST['product_status']),$_POST['request_date']?:null,trim($_POST['status']),trim($_POST['notes'])]);}
   elseif($action==='tender_score'){$q=$db->prepare('INSERT INTO tender_scores(project_id,bidder,criterion,max_score,score,comment,evaluated_by) VALUES(?,?,?,?,?,?,?)');$q->execute([(int)$_POST['project_id'],trim($_POST['bidder']),trim($_POST['criterion']),$_POST['max_score'],$_POST['score'],trim($_POST['comment']),$_SESSION['name']]);}
   header('Location: index.php?page='.rawurlencode($_POST['return_page']??'home'));exit;
- }catch(Throwable $e){$error=(strpos((string)$action,'onedrive_')===0)?$e->getMessage():'Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
+ }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=(strpos((string)$action,'onedrive_')===0||$action==='delete_project')?$e->getMessage():'Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
 }
 $page=$_GET['page']??'home';
 require_once __DIR__.'/app_nav.php';
