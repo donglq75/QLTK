@@ -78,3 +78,11 @@ Run `migration_v7_project_workflow_foundation.sql` once after v6, after taking a
 - Email notifications use PHP's `mail()` transport and are recorded in `email_notifications`. A `sent` log means the hosting mail transport accepted the message; it does not prove delivery to the recipient inbox. The hosting mail service must be tested before relying on notifications.
 
 New pages: `user_management.php`, `project_structure.php`, and `document_review.php`. Keep all deployment files on the same release branch/commit and run the migration before deploying the updated PHP files.
+
+
+## Liên kết file nguồn editable theo phiên bản (migration v11)
+
+- Sau migration v10, sao lưu database rồi chạy `migration_v11_editable_files.sql` đúng một lần. Migration tạo bảng liên kết nhiều file nguồn editable với từng phiên bản PDF; không chạy lại nếu bảng đã tồn tại.
+- Trong **Tiếp nhận bản vẽ**, mỗi trang PDF có ô tùy chọn để đính kèm một hoặc nhiều file nguồn (DWG, DXF, RVT, RFA, IFC, SKP, XLSX, DOCX, ZIP...). File được tải lên OneDrive ở nhánh **BY TVTK** và gắn với đúng phiên bản PDF; QLTK lưu tên, dung lượng, loại file, mã OneDrive và liên kết.
+- Chủ nhiệm/GĐB có thể mở file editable ngay trong màn hình duyệt và xem liên kết trong lịch sử phiên bản. Khi GĐB duyệt cấp cuối, PDF và các file editable của phiên bản mới được chuyển vào **CURRENT**; file nguồn của các phiên bản cũ được chuyển vào **ARCHIVE** cùng phiên bản PDF tương ứng.
+- File editable không thay thế PDF đã duyệt và không tự động cấp quyền chia sẻ OneDrive cho đơn vị bên ngoài. Đợt phát hành phối hợp sẽ sử dụng các liên kết phiên bản đã lưu làm thành phần hồ sơ.
