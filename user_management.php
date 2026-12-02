@@ -75,6 +75,33 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $insert=$db->prepare('INSERT INTO project_user_roles(user_id,project_id,role_key,discipline_id) VALUES(?,?,?,?)');
    foreach($assignments as $assignment){$exists->execute([$userId,$role,(int)($assignment[0]??0),(int)($assignment[1]??0)]);if(!$exists->fetchColumn())$insert->execute([$userId,$assignment[0],$role,$assignment[1]]);}
    $notice='Đã cập nhật phân công vai trò.';
+  } elseif($action==='delete_user'){
+   $userId=(int)($_POST['user_id']??0);$typedEmail=strtolower(trim((string)($_POST['confirm_email']??'')));
+   if($userId<1||$typedEmail==='')throw new RuntimeException('Bạn cần nhập lại email tài khoản để xác nhận.');
+   $userQ=$db->prepare('SELECT id,name,email,role FROM users WHERE id=? FOR UPDATE');$userQ->execute([$userId]);$target=$userQ->fetch();
+   if(!$target)throw new RuntimeException('Không tìm thấy tài khoản.');
+   if($target['role']==='admin')throw new RuntimeException('Không thể xóa tài khoản Admin hệ thống.');
+   if($userId===(int)$_SESSION['uid'])throw new RuntimeException('Không thể tự xóa tài khoản đang đăng nhập.');
+   if(!hash_equals(strtolower((string)$target['email']),$typedEmail))throw new RuntimeException('Email xác nhận không khớp. Chưa có dữ liệu nào bị xóa.');
+   // Preserve audit history: if this account is referenced by business records,
+   // disable sign-in and all assignments instead of deleting the identity.
+   $referenceChecks=[
+    ['projects','created_by'],['submissions','created_by'],['approvals','created_by'],
+    ['project_schedules','imported_by'],['document_files','uploaded_by'],
+    ['project_schedule_task_documents','linked_by'],['document_file_reviews','reviewer_id']
+   ];
+   $references=0;
+   foreach($referenceChecks as $checkRef){
+    $q=$db->prepare('SELECT COUNT(*) FROM '.$checkRef[0].' WHERE '.$checkRef[1].'=?');$q->execute([$userId]);$references+=(int)$q->fetchColumn();
+   }
+   if($references>0){
+    $db->prepare('UPDATE users SET active=0 WHERE id=?')->execute([$userId]);
+    $db->prepare('UPDATE project_user_roles SET active=0 WHERE user_id=?')->execute([$userId]);
+    $notice='Tài khoản '.$target['name'].' đã được vô hiệu hóa và gỡ toàn bộ phân công. Vì có '.$references.' bản ghi lịch sử liên quan, QLTK giữ danh tính để bảo toàn dấu vết hồ sơ/duyệt; không xóa cứng.';
+   }else{
+    $db->prepare('DELETE FROM users WHERE id=?')->execute([$userId]);
+    $notice='Đã xóa vĩnh viễn tài khoản '.$target['name'].' ('.$target['email'].').';
+   }
   } elseif($action==='deactivate_role'){
    $id=(int)($_POST['assignment_id']??0);
    $db->prepare('UPDATE project_user_roles SET active=0 WHERE id=?')->execute([$id]);
@@ -96,8 +123,8 @@ $roles=$db->query("SELECT r.*,u.name user_name,u.email,p.code project_code,p.nam
 <label>Vai trò<select name="role_key" id="newRole" onchange="toggleRoleFields()"><option value="specialist">Chuyên viên</option><option value="project_lead">Chủ nhiệm dự án</option><option value="director">Giám đốc Ban (toàn bộ dự án)</option></select></label>
 <div id="projectFields"><label>Dự án<select name="project_ids[]" multiple size="4"><?php foreach($projects as $p):?><option value="<?=uh($p['id'])?>"><?=uh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select><span class="muted">Có thể chọn nhiều dự án.</span></label><label>Bộ môn<select name="discipline_ids[]" multiple size="5"><?php foreach($disciplines as $d):?><option value="<?=uh($d['id'])?>"><?=uh($d['code'].' · '.$d['name'])?></option><?php endforeach?></select><span class="muted">Chọn một hoặc nhiều bộ môn.</span></label></div><button type="submit">Tạo tài khoản</button></form></section>
 <section class="card"><h2>Gán thêm vai trò</h2><form method="post"><input type="hidden" name="csrf" value="<?=uh(ucsrf())?>"><input type="hidden" name="action" value="assign_role">
-<label>Tài khoản<select name="user_id" required><option value="">-- Chọn tài khoản --</option><?php foreach($users as $u):?><option value="<?=uh($u['id'])?>"><?=uh($u['name'].' · '.$u['email'])?></option><?php endforeach?></select></label>
+<label>Tài khoản<select name="user_id" required><option value="">-- Chọn tài khoản --</option><?php foreach($users as $u):if((int)$u['active']===1&&$u['role']!=='admin'):?><option value="<?=uh($u['id'])?>"><?=uh($u['name'].' · '.$u['email'])?></option><?php endif;endforeach?></select></label>
 <label>Vai trò<select name="role_key" id="assignRole" onchange="toggleAssignFields()"><option value="specialist">Chuyên viên</option><option value="project_lead">Chủ nhiệm dự án</option><option value="director">Giám đốc Ban</option></select></label><div id="assignFields"><label>Dự án<select name="project_ids[]" multiple size="4"><?php foreach($projects as $p):?><option value="<?=uh($p['id'])?>"><?=uh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select><span class="muted">Có thể chọn nhiều dự án.</span></label><label>Bộ môn<select name="discipline_ids[]" multiple size="5"><?php foreach($disciplines as $d):?><option value="<?=uh($d['id'])?>"><?=uh($d['code'].' · '.$d['name'])?></option><?php endforeach?></select><span class="muted">Chọn một hoặc nhiều bộ môn.</span></label></div><button type="submit">Gán vai trò</button></form></section></div>
 <section class="card"><h2>Phân công đang hiệu lực</h2><div class="scroll"><table><tr><th>Người dùng</th><th>Vai trò</th><th>Phạm vi</th><th></th></tr><?php foreach($roles as $r):?><tr><td><b><?=uh($r['user_name'])?></b><br><?=uh($r['email'])?></td><td><?=uh(['specialist'=>'Chuyên viên','project_lead'=>'Chủ nhiệm dự án','director'=>'Giám đốc Ban'][$r['role_key']]??$r['role_key'])?></td><td><?= $r['role_key']==='director'?'Toàn bộ dự án':uh(($r['project_code']??'').' · '.($r['project_name']??'').($r['role_key']==='specialist'?' / '.($r['discipline_name']??'Chưa gán bộ môn'):'')) ?></td><td><form method="post" onsubmit="return confirm('Ngừng phân công này?')"><input type="hidden" name="csrf" value="<?=uh(ucsrf())?>"><input type="hidden" name="action" value="deactivate_role"><input type="hidden" name="assignment_id" value="<?=uh($r['id'])?>"><button class="secondary" type="submit">Ngừng</button></form></td></tr><?php endforeach?><?php if(!$roles):?><tr><td colspan="4" class="muted">Chưa có phân công.</td></tr><?php endif?></table></div></section>
-<section class="card"><h2>Tài khoản hiện có</h2><div class="scroll"><table><tr><th>Họ tên</th><th>Email</th><th>Loại tài khoản hệ thống</th><th>Trạng thái</th></tr><?php foreach($users as $u):?><tr><td><?=uh($u['name'])?></td><td><?=uh($u['email'])?></td><td><?=uh($u['role']==='admin'?'Admin hệ thống':'Thành viên')?></td><td><?= $u['active']?'Đang hoạt động':'Đã khóa' ?></td></tr><?php endforeach?></table></div></section></main>
+<section class="card"><h2>Tài khoản hiện có</h2><p class="muted">Xóa tài khoản có lịch sử sẽ tự động khóa đăng nhập và ngừng mọi phân công, nhưng vẫn giữ tên người thực hiện trong lịch sử hồ sơ.</p><div class="scroll"><table><tr><th>Họ tên</th><th>Email</th><th>Loại tài khoản hệ thống</th><th>Trạng thái</th><th>Thao tác</th></tr><?php foreach($users as $u):?><tr><td><?=uh($u['name'])?></td><td><?=uh($u['email'])?></td><td><?=uh($u['role']==='admin'?'Admin hệ thống':'Thành viên')?></td><td><?= $u['active']?'Đang hoạt động':'Đã khóa / đã xóa' ?></td><td><?php if($u['role']!=='admin'&&(int)$u['id']!==(int)$_SESSION['uid']):?><details><summary style="color:#9b1c1c;cursor:pointer;font-weight:bold">Xóa…</summary><form method="post" style="min-width:230px;margin-top:8px" onsubmit="return confirm('Xác nhận xóa tài khoản <?=uh($u['name'])?>? Nếu đã có lịch sử, hệ thống chỉ khóa tài khoản để giữ dấu vết.');"><input type="hidden" name="csrf" value="<?=uh(ucsrf())?>"><input type="hidden" name="action" value="delete_user"><input type="hidden" name="user_id" value="<?=uh($u['id'])?>"><label>Nhập lại email <b><?=uh($u['email'])?></b><input type="email" name="confirm_email" required autocomplete="off" placeholder="Nhập email để xác nhận"></label><button type="submit" style="background:#a52828">Xóa tài khoản</button></form></details><?php else:?><span class="muted">Được bảo vệ</span><?php endif?></td></tr><?php endforeach?></table></div></section></main>
 <script>function toggleRoleFields(){var r=document.getElementById('newRole').value;document.getElementById('projectFields').style.display=r==='director'?'none':'block';document.querySelector('#projectFields label:nth-child(2)').style.display=r==='specialist'?'block':'none'}function toggleAssignFields(){var r=document.getElementById('assignRole').value;document.getElementById('assignFields').style.display=r==='director'?'none':'block';document.querySelector('#assignFields label:nth-child(2)').style.display=r==='specialist'?'block':'none'}toggleRoleFields();toggleAssignFields();</script></html>
