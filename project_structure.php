@@ -44,9 +44,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       $mapDiscipline->execute([(int)$d['id'],$d['code'],$d['name'],(int)$_SESSION['uid'],(int)$task['id']]);$mapped+=$mapDiscipline->rowCount();
      }
     }
-    if($key!==''&&isset($stageAliases[$key])&&!(($task['mapping_status']??'suggested')==='confirmed'&&(($task['target_type']??'')!=='stage'||(string)($task['target_code']??'')!==(string)$stageAliases[$key][0]))){
-     [$stageCode,$stageName]=$stageAliases[$key];$findStage=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? LIMIT 1');$findStage->execute([$pid,$stageCode]);$stageId=(int)$findStage->fetchColumn();
-     if($stageId){$db->prepare('UPDATE project_stages SET stage_name=?,source_schedule_id=?,source_task_uid=? WHERE id=?')->execute([$stageName,$sid,$task['external_uid'],$stageId]);}
+    if($key!==''&&isset($stageAliases[$key])&&!(($task['mapping_status']??'suggested')==='confirmed'&&($task['target_type']??'')!=='stage')){
+     [$stageCode,$stageName]=$stageAliases[$key];
+     // Prefer the canonical stage row for this code. If this WBS task was
+     // previously mapped to a wrong code, reuse that row instead of leaving
+     // an orphan and inserting a duplicate stage.
+     $findStage=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? ORDER BY active DESC,id LIMIT 1');$findStage->execute([$pid,$stageCode]);$stageId=(int)$findStage->fetchColumn();
+     if(!$stageId&&($task['target_type']??'')==='stage'&&(int)($task['target_id']??0)>0){
+      $oldStageQ=$db->prepare('SELECT id FROM project_stages WHERE id=? AND project_id=?');$oldStageQ->execute([(int)$task['target_id'],$pid]);$stageId=(int)$oldStageQ->fetchColumn();
+     }
+     if($stageId){$db->prepare('UPDATE project_stages SET stage_code=?,stage_name=?,active=1,source_schedule_id=?,source_task_uid=? WHERE id=?')->execute([$stageCode,$stageName,$sid,$task['external_uid'],$stageId]);}
      else{$db->prepare('INSERT INTO project_stages(project_id,stage_code,stage_name,sort_order,source_schedule_id,source_task_uid) VALUES(?,?,?,?,?,?)')->execute([$pid,$stageCode,$stageName,(int)$task['id'],$sid,$task['external_uid']]);$stageId=(int)$db->lastInsertId();$stagesAdded++;}
      $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([(int)$task['id'],$pid]);
      $mapStage->execute([$stageId,$stageCode,$stageName,(int)$_SESSION['uid'],(int)$task['id']]);$stagesMapped+=$mapStage->rowCount();
@@ -73,8 +80,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    else{$db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order) VALUES(?,?,?,?,?)')->execute([$pid,$areaId?:null,$code,$name,$taskId]);$targetId=(int)$db->lastInsertId();}
   } elseif($type==='stage'){
    if($code===''||$name==='')throw new RuntimeException('Giai đoạn cần có mã và tên.');
-   $q=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
-   if($targetId)$db->prepare('UPDATE project_stages SET stage_name=?,source_schedule_id=?,source_task_uid=(SELECT external_uid FROM project_schedule_tasks WHERE id=?) WHERE id=?')->execute([$name,(int)$task['schedule_id'],$taskId,$targetId]);
+   // When editing an existing stage mapping, keep its project_stages row ID
+   // even if the user corrects the stage code. This prevents stale duplicate
+   // stage rows from accumulating after a WBS code correction.
+   $mappedStageQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type='stage' LIMIT 1");$mappedStageQ->execute([$taskId,$pid]);$mappedStageId=(int)$mappedStageQ->fetchColumn();
+   $q=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? ORDER BY active DESC,id LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
+   if(!$targetId&&$mappedStageId>0){$validStageQ=$db->prepare('SELECT id FROM project_stages WHERE id=? AND project_id=?');$validStageQ->execute([$mappedStageId,$pid]);$targetId=(int)$validStageQ->fetchColumn();}
+   if($targetId)$db->prepare('UPDATE project_stages SET stage_code=?,stage_name=?,active=1,source_schedule_id=?,source_task_uid=(SELECT external_uid FROM project_schedule_tasks WHERE id=?) WHERE id=?')->execute([$code,$name,(int)$task['schedule_id'],$taskId,$targetId]);
    else{$db->prepare('INSERT INTO project_stages(project_id,stage_code,stage_name,sort_order,source_schedule_id,source_task_uid) SELECT ?,?,?,?, ?,external_uid FROM project_schedule_tasks WHERE id=?')->execute([$pid,$code,$name,$taskId,(int)$task['schedule_id'],$taskId]);$targetId=(int)$db->lastInsertId();}
   } elseif($type==='discipline'){
    $targetId=(int)($_POST['discipline_id']??0);$q=$db->prepare('SELECT id,code,name FROM disciplines WHERE id=? AND active=1');$q->execute([$targetId]);$discipline=$q->fetch();if(!$discipline)throw new RuntimeException('Chọn bộ môn hợp lệ.');$targetCode=(string)$discipline['code'];$targetName=(string)$discipline['name'];
