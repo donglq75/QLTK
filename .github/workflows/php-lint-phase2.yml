@@ -16,6 +16,7 @@ jobs:
           php-version: '7.4'
       - name: Lint changed workflow files
         run: |
+          php -l index.php
           php -l user_management.php
           php -l upload_compose.php
           php -l document_review.php
