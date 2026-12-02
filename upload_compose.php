@@ -37,9 +37,10 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền nộp phiên bản hồ sơ.');
   $projectId=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$buildingId=(int)($_POST['building_id']??0);
   $stageId=(int)($_POST['stage_id']??0);$disciplineId=(int)($_POST['discipline_id']??0);$consultantId=(int)($_POST['consultant_id']??0);
-  $title=trim((string)($_POST['short_title']??''));$description=trim((string)($_POST['description']??''));$changeNote=trim((string)($_POST['change_note']??''));
+  $title=trim((string)($_POST['short_title']??''));$description=trim((string)($_POST['description']??''));$changeNote=trim((string)($_POST['change_note']??''));$bundleKey=trim((string)($_POST['submission_group_key']??''));$sourceName=trim((string)($_POST['submission_source_name']??''));$pageNo=(int)($_POST['submission_page_no']??0);$pageCount=(int)($_POST['submission_page_count']??0);
   if($projectId<1||$stageId<1||$disciplineId<1||$consultantId<1)throw new RuntimeException('Hãy chọn Project, giai đoạn, bộ môn và đơn vị TVTK.');
   if($title==='')throw new RuntimeException('Tên bản vẽ ngắn gọn không được để trống.');
+   if(!preg_match('/^[a-f0-9-]{36}$/i',$bundleKey)||$pageNo<1||$pageCount<1||$pageNo>$pageCount||$pageCount>200)throw new RuntimeException('Thiếu thông tin liên kết bộ PDF gốc. Hãy tải lại trang và chọn PDF lại.');
   $titleLength=function_exists('mb_strlen')?mb_strlen($title,'UTF-8'):strlen($title);
   if($titleLength>80)throw new RuntimeException('Tên bản vẽ nên ngắn gọn, tối đa 80 ký tự.');
   if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn đã chọn.');
@@ -67,8 +68,8 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
     $baseParts=[uc_segment((string)$project['code']),uc_segment((string)($area['code']??'')),uc_segment((string)($building['code']??'')),uc_segment((string)$discipline['code']),uc_segment((string)$stage['stage_code']),uc_segment((string)$consultant['consultant_code']),uc_segment($title)];
     $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
     $docCode=substr($baseName,0,100);
-    $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,0)");
-    $ins->execute([$projectId,$docCode,$title,(string)$stage['stage_name'],(string)$discipline['name'],(string)$consultant['consultant_name'],$areaId?:null,$buildingId?:null,$stageId,$disciplineId,$consultantId,$identity,$title,$description]);
+    $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,submission_group_key,submission_source_name,submission_page_no,submission_page_count,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,?,?,?,0)");
+    $ins->execute([$projectId,$docCode,$title,(string)$stage['stage_name'],(string)$discipline['name'],(string)$consultant['consultant_name'],$areaId?:null,$buildingId?:null,$stageId,$disciplineId,$consultantId,$identity,$bundleKey,$sourceName,$pageNo,$pageCount,$title,$description]);
     $documentId=(int)$db->lastInsertId();$lastSequence=0;
    }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
    $sequence=$lastSequence+1;$revision='v'.$sequence;
@@ -177,7 +178,7 @@ if($projectId){
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  function addRow(file,label){
-  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi'})-1;
+  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   rows.appendChild(row);return row;
@@ -199,7 +200,7 @@ if($projectId){
     for(let p=0;p<count;p++){
      const one=await PDFLib.PDFDocument.create();const copied=await one.copyPages(pdf,[p]);one.addPage(copied[0]);const out=await one.save();
      const base=source.name.replace(/\.pdf$/i,'');const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
-     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count);
+     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:(source.__qltkBundleKey||(source.__qltkBundleKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16)})))),name:source.name,pageNo:p+1,pageCount:count});
      if(thumbPdf){try{const page=await thumbPdf.getPage(p+1);const viewport=page.getViewport({scale:.22});const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;row.querySelector('.thumb').innerHTML='';row.querySelector('.thumb').appendChild(canvas);}catch(e){}}
     }
    }
@@ -219,7 +220,7 @@ if($projectId){
    const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state');
    if(p.uploaded){ok++;continue;}
    state.textContent='Đang tải lên…';state.className='page-state';
-   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
+   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
    try{
     const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
