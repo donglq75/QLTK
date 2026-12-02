@@ -126,7 +126,7 @@ if($projectId){
 }
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiếp nhận bản vẽ · QLTK</title>
 <style>
-:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
+:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}.progress-wrap{margin:10px 0}.progress-track{height:9px;background:#e8eef6;border-radius:99px;overflow:hidden}.progress-fill{height:100%;width:0;background:#2474c8;transition:width .15s}.progress-meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-top:5px}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <?php qltk_render_app_nav($db,'upload',(string)($cfg['app_name']??'QLTK')); ?>
 <main>
@@ -156,7 +156,7 @@ if($projectId){
 <p class="muted">Có thể chọn nhiều PDF, kể cả PDF nhiều trang. QLTK sẽ tách từng trang thành một PDF độc lập ngay trên thiết bị trước khi upload. Mỗi trang sẽ có tên bản vẽ và mô tả riêng.</p>
 <label>Chọn một hoặc nhiều file PDF<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple></label>
 <p class="scrollnote">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
-<div id="processing" class="muted"></div><div id="pageRows"></div>
+<div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="uploadAll" disabled>Gửi các trang vào hàng chờ duyệt</button><span id="overallState" class="muted"></span></div>
 </section>
 <?php endif?>
@@ -183,30 +183,73 @@ if($projectId){
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   rows.appendChild(row);return row;
  }
- async function previewThumb(file,pageNumber,row){
-  if(!window.pdfjsLib)return;
-  try{const data=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data}).promise;const page=await pdf.getPage(pageNumber);const viewport=page.getViewport({scale:.22});const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;const thumb=row.querySelector('.thumb');thumb.innerHTML='';thumb.appendChild(canvas);}catch(e){}
- }
+ function yieldToBrowser(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}
+ function setProgress(percent,step){const wrap=document.getElementById('progressWrap'),fill=document.getElementById('progressFill'),stepEl=document.getElementById('progressStep'),countEl=document.getElementById('progressCount');wrap.hidden=false;fill.style.width=Math.max(0,Math.min(100,percent))+'%';stepEl.textContent=step;countEl.textContent=Math.round(percent)+'%';}
  input.addEventListener('change',async function(){
-  rows.innerHTML='';pages.length=0;send.disabled=true;overall.textContent='';
+  rows.innerHTML='';pages.length=0;send.disabled=true;overall.textContent='';processing.textContent='';
+  const progressWrap=document.getElementById('progressWrap');progressWrap.hidden=true;
   const files=Array.from(input.files||[]);if(!files.length)return;
   if(!window.PDFLib){processing.textContent='Không tải được thư viện tách PDF. Kiểm tra kết nối Internet rồi tải lại trang.';return;}
+  input.disabled=true;
   try{
+   let totalPages=0;
    for(let fi=0;fi<files.length;fi++){
-    const source=files[fi];processing.textContent='Đang đọc '+source.name+' ('+(fi+1)+'/'+files.length+')…';
-    const bytes=await source.arrayBuffer();const pdf=await PDFLib.PDFDocument.load(bytes);const count=pdf.getPageCount();
+    const source=files[fi];processing.textContent='Đang đọc cấu trúc '+source.name+' ('+(fi+1)+'/'+files.length+')…';
+    setProgress((fi/files.length)*10,'Đang đọc PDF');
+    const bytes=await source.arrayBuffer();
+    const pdf=await PDFLib.PDFDocument.load(bytes);
+    const count=pdf.getPageCount();
     if(count>200)throw new Error(source.name+' có hơn 200 trang; hãy chia thành các phần nhỏ hơn.');
-    let thumbPdf=null;if(window.pdfjsLib){try{thumbPdf=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;}catch(e){}}
+    if(count<1)throw new Error(source.name+' không có trang PDF hợp lệ.');
+    totalPages+=count;
+    const bundleKey=source.__qltkBundleKey||(source.__qltkBundleKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16)}))));
     for(let p=0;p<count;p++){
-     const one=await PDFLib.PDFDocument.create();const copied=await one.copyPages(pdf,[p]);one.addPage(copied[0]);const out=await one.save();
-     const base=source.name.replace(/\.pdf$/i,'');const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
-     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:(source.__qltkBundleKey||(source.__qltkBundleKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16)})))),name:source.name,pageNo:p+1,pageCount:count});
-     if(thumbPdf){try{const page=await thumbPdf.getPage(p+1);const viewport=page.getViewport({scale:.22});const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;row.querySelector('.thumb').innerHTML='';row.querySelector('.thumb').appendChild(canvas);}catch(e){}}
+     processing.textContent='Đang tách '+source.name+' · trang '+(p+1)+'/'+count+'…';
+     setProgress(10+((pages.length/Math.max(totalPages,1))*65),'Đang tách trang '+(p+1)+'/'+count);
+     const one=await PDFLib.PDFDocument.create();
+     const copied=await one.copyPages(pdf,[p]);one.addPage(copied[0]);
+     const out=await one.save();
+     const base=source.name.replace(/\\.pdf$/i,'');
+     const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
+     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:bundleKey,name:source.name,pageNo:p+1,pageCount:count});
+     row.querySelector('.page-state').textContent='Đã tách PDF · đang tạo ảnh xem trước';
+     await yieldToBrowser();
     }
    }
-   processing.textContent='Đã tách '+pages.length+' trang PDF. Kiểm tra tên và mô tả từng trang trước khi gửi.';
    send.disabled=pages.length===0;
-  }catch(e){processing.textContent='Không xử lý được PDF: '+e.message;send.disabled=true;}
+   processing.textContent='Đã tách '+pages.length+' trang. Đang tạo ảnh xem trước độ phân giải thấp; bạn có thể bắt đầu nhập tên bản vẽ.';
+   await yieldToBrowser();
+   let rendered=0;
+   for(let fi=0;fi<files.length;fi++){
+    let thumbPdf=null;
+    try{const thumbBytes=await files[fi].arrayBuffer();thumbPdf=await pdfjsLib.getDocument({data:thumbBytes}).promise;}catch(e){/* Không để lỗi thumbnail chặn việc tiếp nhận PDF */ }
+    if(!thumbPdf)continue;
+    const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceName===files[fi].name);
+    for(let p=0;p<matching.length;p++){
+     const row=matching[p],pageIndex=Number(row.dataset.index);
+     try{
+      const page=await thumbPdf.getPage(p+1);
+      const baseViewport=page.getViewport({scale:1});
+      const scale=Math.min(.18,110/baseViewport.width,150/baseViewport.height);
+      const viewport=page.getViewport({scale:Math.max(.04,scale)});
+      const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
+      const context=canvas.getContext('2d',{alpha:false});
+      if(context){await page.render({canvasContext:context,viewport}).promise;const thumb=row.querySelector('.thumb');thumb.innerHTML='';thumb.appendChild(canvas);}
+      page.cleanup();
+     }catch(e){/* Ảnh xem trước là tùy chọn; PDF trang vẫn dùng được */}
+     row.querySelector('.page-state').textContent='Sẵn sàng · trang PDF đã tách';
+     rendered++;
+     setProgress(75+(rendered/Math.max(pages.length,1))*25,'Đang tạo ảnh xem trước '+rendered+'/'+pages.length);
+     await yieldToBrowser();
+    }
+    try{thumbPdf.destroy();}catch(e){}
+   }
+   processing.textContent='Hoàn tất: '+pages.length+' trang PDF đã sẵn sàng. Kiểm tra tên và mô tả từng trang trước khi gửi.';
+   setProgress(100,'Hoàn tất xử lý PDF');
+  }catch(e){
+   processing.textContent='Không xử lý được PDF: '+e.message;
+   send.disabled=pages.length===0;
+  }finally{input.disabled=false;}
  });
  rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;});
  send.addEventListener('click',async function(){
