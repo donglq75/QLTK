@@ -197,6 +197,7 @@ if($projectId){
     const source=files[fi];processing.textContent='Đang đọc cấu trúc '+source.name+' ('+(fi+1)+'/'+files.length+')…';
     setProgress((fi/files.length)*10,'Đang đọc PDF');
     const bytes=await source.arrayBuffer();
+    source.__qltkPdfBytes=bytes;
     const pdf=await PDFLib.PDFDocument.load(bytes);
     const count=pdf.getPageCount();
     if(count>200)throw new Error(source.name+' có hơn 200 trang; hãy chia thành các phần nhỏ hơn.');
@@ -205,11 +206,11 @@ if($projectId){
     const bundleKey=source.__qltkBundleKey||(source.__qltkBundleKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16)}))));
     for(let p=0;p<count;p++){
      processing.textContent='Đang tách '+source.name+' · trang '+(p+1)+'/'+count+'…';
-     setProgress(10+((pages.length/Math.max(totalPages,1))*65),'Đang tách trang '+(p+1)+'/'+count);
+     setProgress(10+(((fi+(p+1)/count)/files.length)*65),'Đang tách trang '+(p+1)+'/'+count);
      const one=await PDFLib.PDFDocument.create();
      const copied=await one.copyPages(pdf,[p]);one.addPage(copied[0]);
      const out=await one.save();
-     const base=source.name.replace(/\\.pdf$/i,'');
+     const base=source.name.replace(/\.pdf$/i,'');
      const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
      const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:bundleKey,name:source.name,pageNo:p+1,pageCount:count,sourceIndex:fi});
      row.querySelector('.page-state').textContent='Đã tách PDF · đang tạo ảnh xem trước';
@@ -222,7 +223,7 @@ if($projectId){
    let rendered=0;
    for(let fi=0;fi<files.length;fi++){
     let thumbPdf=null;
-    try{const thumbBytes=await files[fi].arrayBuffer();thumbPdf=await pdfjsLib.getDocument({data:thumbBytes}).promise;}catch(e){/* Không để lỗi thumbnail chặn việc tiếp nhận PDF */ }
+    try{thumbPdf=await pdfjsLib.getDocument({data:files[fi].__qltkPdfBytes.slice(0)}).promise;}catch(e){/* Không để lỗi thumbnail chặn việc tiếp nhận PDF */ }
     if(!thumbPdf)continue;
     const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceIndex===fi);
     for(let p=0;p<matching.length;p++){
