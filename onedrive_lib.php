@@ -68,6 +68,14 @@ function qltk_od_http(string $url, array $headers = [], ?string $body = null, st
     return ['status' => $status, 'json' => is_array($decoded) ? $decoded : [], 'body' => (string)$response];
 }
 function qltk_od_token(array $data): array {
+    // A single request may call several OneDrive helpers in sequence. If an
+    // earlier helper refreshed the rotating refresh_token, callers can still
+    // hold the old in-memory copy. Prefer the newest persisted token set.
+    $stored = qltk_od_read();
+    if (!empty($stored['access_token'])
+        && (int)($stored['expires_at'] ?? 0) > (int)($data['expires_at'] ?? 0)) {
+        $data = array_merge($data, $stored);
+    }
     if (empty($data['access_token'])) throw new RuntimeException('Chưa kết nối OneDrive.');
     if (!empty($data['expires_at']) && (int)$data['expires_at'] > time() + 120) return $data;
     if (empty($data['refresh_token']) || empty($data['client_secret'])) throw new RuntimeException('Phiên OneDrive hết hạn. Hãy kết nối lại.');
