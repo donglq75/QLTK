@@ -178,7 +178,7 @@ if($projectId){
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  function addRow(file,label,bundle){
-  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount})-1;
+  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount,sourceIndex:bundle.sourceIndex})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   rows.appendChild(row);return row;
@@ -211,7 +211,7 @@ if($projectId){
      const out=await one.save();
      const base=source.name.replace(/\\.pdf$/i,'');
      const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
-     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:bundleKey,name:source.name,pageNo:p+1,pageCount:count});
+     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:bundleKey,name:source.name,pageNo:p+1,pageCount:count,sourceIndex:fi});
      row.querySelector('.page-state').textContent='Đã tách PDF · đang tạo ảnh xem trước';
      await yieldToBrowser();
     }
@@ -224,9 +224,9 @@ if($projectId){
     let thumbPdf=null;
     try{const thumbBytes=await files[fi].arrayBuffer();thumbPdf=await pdfjsLib.getDocument({data:thumbBytes}).promise;}catch(e){/* Không để lỗi thumbnail chặn việc tiếp nhận PDF */ }
     if(!thumbPdf)continue;
-    const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceName===files[fi].name);
+    const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceIndex===fi);
     for(let p=0;p<matching.length;p++){
-     const row=matching[p],pageIndex=Number(row.dataset.index);
+     const row=matching[p];
      try{
       const page=await thumbPdf.getPage(p+1);
       const baseViewport=page.getViewport({scale:1});
