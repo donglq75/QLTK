@@ -224,8 +224,11 @@ if($projectId){
    for(let fi=0;fi<files.length;fi++){
     let thumbPdf=null;
     try{thumbPdf=await pdfjsLib.getDocument({data:files[fi].__qltkPdfBytes.slice(0)}).promise;}catch(e){/* Không để lỗi thumbnail chặn việc tiếp nhận PDF */ }
-    if(!thumbPdf)continue;
     const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceIndex===fi);
+    if(!thumbPdf){
+     for(let p=0;p<matching.length;p++){matching[p].querySelector('.page-state').textContent='Sẵn sàng · không tạo được ảnh xem trước';rendered++;setProgress(75+(rendered/Math.max(pages.length,1))*25,'Đang hoàn tất '+rendered+'/'+pages.length);await yieldToBrowser();}
+     continue;
+    }
     for(let p=0;p<matching.length;p++){
      const row=matching[p];
      try{
