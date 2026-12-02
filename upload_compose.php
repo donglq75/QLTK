@@ -78,8 +78,19 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    $fileName=$baseName.'_'.$revision.'.pdf';
    $projectStagesQ=$db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$projectStagesQ->execute([$projectId]);$projectStages=$projectStagesQ->fetchAll();
    $folder=qltk_od_create_document_folder(['code'=>$project['code'],'name'=>$project['name']],(string)$stage['stage_name'],['code'=>$discipline['code'],'name'=>$discipline['name']],$docCode,$title,$od,$projectStages,$area,$building);
-   $pendingFolder=(string)($folder['pending_folder_id']??'');$officialFolder=(string)($folder['official_folder_id']??'');$archiveFolder=(string)($folder['archive_folder_id']??'');
-   if($pendingFolder===''||$officialFolder===''||$archiveFolder==='')throw new RuntimeException('Không tạo đủ thư mục PENDING_REVIEW, CURRENT và ARCHIVE trên OneDrive.');
+   $byTvtkFolder=(string)($folder['by_tvtk_folder_id']??'');$pendingFolder=(string)($folder['pending_folder_id']??'');$officialFolder=(string)($folder['official_folder_id']??'');$archiveFolder=(string)($folder['archive_folder_id']??'');
+   if($byTvtkFolder===''||$pendingFolder===''||$officialFolder===''||$archiveFolder==='')throw new RuntimeException('Không tạo đủ thư mục BY TVTK, PENDING_REVIEW, CURRENT và ARCHIVE trên OneDrive.');
+   $sourceCheck=$db->prepare('SELECT id FROM document_submission_sources WHERE submission_group_key=? LIMIT 1');$sourceCheck->execute([$bundleKey]);
+   if(!$sourceCheck->fetchColumn()){
+    if(empty($_FILES['source_pdf'])||(int)($_FILES['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Chưa nhận được PDF nguồn của TVTK để lưu vào BY TVTK. Hãy thêm lại PDF nguồn và gửi lại trang.');
+    $sourceTmp=(string)$_FILES['source_pdf']['tmp_name'];$sourceSize=(int)$_FILES['source_pdf']['size'];$sourceOriginal=basename((string)$_FILES['source_pdf']['name']);
+    if($sourceSize<1||$sourceSize>150*1024*1024)throw new RuntimeException('PDF nguồn rỗng hoặc vượt giới hạn 150 MB.');
+    $sf=@fopen($sourceTmp,'rb');$ss=$sf?fread($sf,5):'';if($sf)fclose($sf);if($ss!=='%PDF-')throw new RuntimeException('Tệp PDF nguồn không hợp lệ.');
+    $sourceStoredName='TVTK_'.$bundleKey.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$sourceOriginal);
+    $sourceUploaded=qltk_od_upload_to_folder($sourceTmp,$sourceStoredName,$byTvtkFolder,$od);
+    $si=$db->prepare('INSERT INTO document_submission_sources(submission_group_key,project_id,source_name,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url,onedrive_folder_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?)');
+    $si->execute([$bundleKey,$projectId,$sourceOriginal,(string)($sourceUploaded['name']??$sourceStoredName),(int)($sourceUploaded['size']??$sourceSize),hash_file('sha256',$sourceTmp)?:'',(string)($sourceUploaded['id']??''),(string)($sourceUploaded['webUrl']??''),$byTvtkFolder,$userId]);
+   }
    $uploaded=qltk_od_upload_to_folder($tmp,$fileName,$pendingFolder,$od);
    $sha=hash_file('sha256',$tmp)?:'';
    $mime='application/pdf';
@@ -154,7 +165,7 @@ if($projectId){
 <section class="card">
 <h2>2. Chọn PDF TVTK đã nộp</h2>
 <p class="muted">Có thể chọn nhiều PDF, kể cả PDF nhiều trang. QLTK sẽ tách từng trang thành một PDF độc lập ngay trên thiết bị trước khi upload. Mỗi trang sẽ có tên bản vẽ và mô tả riêng.</p>
-<label>Chọn một hoặc nhiều file PDF<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple></label>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote">Bạn có thể thêm từng PDF nhiều lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
 <p class="scrollnote">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
 <div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="uploadAll" disabled>Gửi các trang vào hàng chờ duyệt</button><span id="overallState" class="muted"></span></div>
@@ -172,29 +183,31 @@ if($projectId){
 <script>
 (function(){
  const input=document.getElementById('pdfInput');if(!input)return;
+ const addButton=document.getElementById('addPdfButton');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
  const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>;
  const pages=[];
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  function addRow(file,label,bundle){
-  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount,sourceIndex:bundle.sourceIndex})-1;
+  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount,sourceIndex:bundle.sourceIndex,sourceMeta:bundle})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   rows.appendChild(row);return row;
  }
  function yieldToBrowser(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}
  function setProgress(percent,step){const wrap=document.getElementById('progressWrap'),fill=document.getElementById('progressFill'),stepEl=document.getElementById('progressStep'),countEl=document.getElementById('progressCount');wrap.hidden=false;fill.style.width=Math.max(0,Math.min(100,percent))+'%';stepEl.textContent=step;countEl.textContent=Math.round(percent)+'%';}
+ addButton.addEventListener('click',function(){if(!input.disabled&&!addButton.disabled)input.click();});
  input.addEventListener('change',async function(){
-  rows.innerHTML='';pages.length=0;send.disabled=true;overall.textContent='';processing.textContent='';
+  const files=Array.from(input.files||[]);input.value='';if(!files.length)return;
+  send.disabled=true;overall.textContent='';processing.textContent='';
   const progressWrap=document.getElementById('progressWrap');progressWrap.hidden=true;
-  const files=Array.from(input.files||[]);if(!files.length)return;
   if(!window.PDFLib){processing.textContent='Không tải được thư viện tách PDF. Kiểm tra kết nối Internet rồi tải lại trang.';return;}
-  input.disabled=true;
+  input.disabled=true;addButton.disabled=true;
   try{
    let totalPages=0;
    for(let fi=0;fi<files.length;fi++){
-    const source=files[fi];processing.textContent='Đang đọc cấu trúc '+source.name+' ('+(fi+1)+'/'+files.length+')…';
+    const source=files[fi];const sourceIndex=pages.length;processing.textContent='Đang đọc cấu trúc '+source.name+' ('+(fi+1)+'/'+files.length+')…';
     setProgress((fi/files.length)*10,'Đang đọc PDF');
     const bytes=await source.arrayBuffer();
     source.__qltkPdfBytes=bytes;
@@ -204,6 +217,7 @@ if($projectId){
     if(count<1)throw new Error(source.name+' không có trang PDF hợp lệ.');
     totalPages+=count;
     const bundleKey=source.__qltkBundleKey||(source.__qltkBundleKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():('xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(ch){const r=Math.random()*16|0;return(ch==='x'?r:(r&3|8)).toString(16)}))));
+    const sourceMeta={key:bundleKey,name:source.name,pageNo:0,pageCount:count,sourceIndex:sourceIndex,sourceFile:source,sourceUploaded:false};
     for(let p=0;p<count;p++){
      processing.textContent='Đang tách '+source.name+' · trang '+(p+1)+'/'+count+'…';
      setProgress(10+(((fi+(p+1)/count)/files.length)*65),'Đang tách trang '+(p+1)+'/'+count);
@@ -212,7 +226,8 @@ if($projectId){
      const out=await one.save();
      const base=source.name.replace(/\.pdf$/i,'');
      const pageFile=new File([out],base+'_trang_'+String(p+1).padStart(3,'0')+'.pdf',{type:'application/pdf'});
-     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,{key:bundleKey,name:source.name,pageNo:p+1,pageCount:count,sourceIndex:fi});
+     sourceMeta.pageNo=p+1;
+     const row=addRow(pageFile,source.name+' · trang '+(p+1)+'/'+count,sourceMeta);
      row.querySelector('.page-state').textContent='Đã tách PDF · đang tạo ảnh xem trước';
      await yieldToBrowser();
     }
@@ -224,7 +239,8 @@ if($projectId){
    for(let fi=0;fi<files.length;fi++){
     let thumbPdf=null;
     try{thumbPdf=await pdfjsLib.getDocument({data:files[fi].__qltkPdfBytes.slice(0)}).promise;}catch(e){/* Không để lỗi thumbnail chặn việc tiếp nhận PDF */ }
-    const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceIndex===fi);
+    const sourceIndex=pages.findIndex(p=>p.sourceMeta&&p.sourceMeta.sourceFile===files[fi]);
+    const matching=Array.from(rows.querySelectorAll('.page-row')).filter(row=>pages[Number(row.dataset.index)].sourceIndex===sourceIndex);
     if(!thumbPdf){
      for(let p=0;p<matching.length;p++){matching[p].querySelector('.page-state').textContent='Sẵn sàng · không tạo được ảnh xem trước';rendered++;setProgress(75+(rendered/Math.max(pages.length,1))*25,'Đang hoàn tất '+rendered+'/'+pages.length);await yieldToBrowser();}
      continue;
@@ -253,7 +269,7 @@ if($projectId){
   }catch(e){
    processing.textContent='Không xử lý được PDF: '+e.message;
    send.disabled=pages.length===0;
-  }finally{input.disabled=false;}
+  }finally{input.disabled=false;addButton.disabled=false;}
  });
  rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;});
  send.addEventListener('click',async function(){
@@ -267,15 +283,15 @@ if($projectId){
    const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state');
    if(p.uploaded){ok++;continue;}
    state.textContent='Đang tải lên…';state.className='page-state';
-   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
+   const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);if(p.sourceMeta&&!p.sourceMeta.sourceUploaded)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
    try{
     const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
-    state.textContent='Đã gửi '+result.revision+' · '+result.file_name;state.className='page-state success';p.uploaded=true;row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);ok++;
+    state.textContent='Đã gửi '+result.revision+' · '+result.file_name;state.className='page-state success';p.uploaded=true;if(p.sourceMeta)p.sourceMeta.sourceUploaded=true;row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);ok++;
    }catch(e){state.textContent='Chưa gửi: '+e.message;state.className='page-state fail';failed++;}
    overall.textContent='Đã xử lý '+(i+1)+'/'+pages.length+' trang · thành công '+ok+' · lỗi '+failed;
   }
-  input.disabled=false;send.disabled=false;
+  input.disabled=false;addButton.disabled=false;send.disabled=pages.length===0;
   if(ok)overall.textContent+=' · Các trang thành công đã vào hàng chờ Chủ nhiệm duyệt.';
  });
  const area=document.getElementById('area_id'),building=document.getElementById('building_id');
