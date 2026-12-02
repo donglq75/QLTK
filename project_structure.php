@@ -72,6 +72,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!$task)throw new RuntimeException('Không tìm thấy đầu việc WBS.');
   $pid=(int)$task['project_id'];
   if(!$isAdmin&&!in_array($pid,$leadProjectIds,true))throw new RuntimeException('Bạn không được phân công quản lý Project này.');
+  // Remember the previously linked stage before replacing the WBS mapping.
+  $previousStageQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type='stage' LIMIT 1");
+  $previousStageQ->execute([$taskId,$pid]);$previousStageId=(int)$previousStageQ->fetchColumn();
   if($type==='area'){
    if($code===''||$name==='')throw new RuntimeException('Khu vực cần có mã và tên.');
    $q=$db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=? LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
@@ -85,10 +88,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    else{$db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order) VALUES(?,?,?,?,?)')->execute([$pid,$areaId?:null,$code,$name,$taskId]);$targetId=(int)$db->lastInsertId();}
   } elseif($type==='stage'){
    if($code===''||$name==='')throw new RuntimeException('Giai đoạn cần có mã và tên.');
-   // When editing an existing stage mapping, keep its project_stages row ID
-   // even if the user corrects the stage code. This prevents stale duplicate
-   // stage rows from accumulating after a WBS code correction.
-   $mappedStageQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type='stage' LIMIT 1");$mappedStageQ->execute([$taskId,$pid]);$mappedStageId=(int)$mappedStageQ->fetchColumn();
+   // Reuse the stage row previously linked to this WBS task when correcting its code.
+   $mappedStageId=$previousStageId;
    $q=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? ORDER BY active DESC,id LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
    if(!$targetId&&$mappedStageId>0){$validStageQ=$db->prepare('SELECT id FROM project_stages WHERE id=? AND project_id=?');$validStageQ->execute([$mappedStageId,$pid]);$targetId=(int)$validStageQ->fetchColumn();}
    if($targetId)$db->prepare('UPDATE project_stages SET stage_code=?,stage_name=?,active=1,source_schedule_id=?,source_task_uid=(SELECT external_uid FROM project_schedule_tasks WHERE id=?) WHERE id=?')->execute([$code,$name,(int)$task['schedule_id'],$taskId,$targetId]);
@@ -101,9 +102,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([$taskId,$pid]);
   $status=$type==='unclassified'?'ignored':'confirmed';
   $db->prepare('UPDATE project_wbs_mappings SET target_type=?,target_id=?,target_code=?,target_name=?,parent_code=?,mapping_status=?,mapping_note=?,confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=?')->execute([$type,$targetId?:null,$targetCode,$targetName,$parentCode,$status,trim((string)($_POST['mapping_note']??'')),(int)$_SESSION['uid'],$taskId]);
-  if($type==='stage'&&isset($mappedStageId)&&$mappedStageId>0&&$mappedStageId!==$targetId){
-   $stillMappedQ=$db->prepare("SELECT COUNT(*) FROM project_wbs_mappings WHERE project_id=? AND target_type='stage' AND target_id=?");$stillMappedQ->execute([$pid,$mappedStageId]);
-   if((int)$stillMappedQ->fetchColumn()===0)$db->prepare('UPDATE project_stages SET active=0 WHERE id=? AND project_id=?')->execute([$mappedStageId,$pid]);
+  // Retire the former stage when this WBS task is changed to another type,
+  // marked ignored, or remapped to a different stage. Shared stages stay active
+  // while at least one confirmed WBS mapping still points to them.
+  if($previousStageId>0&&($type!=='stage'||$previousStageId!==$targetId)){
+   $stillMappedQ=$db->prepare("SELECT COUNT(*) FROM project_wbs_mappings WHERE project_id=? AND target_type='stage' AND mapping_status='confirmed' AND target_id=?");$stillMappedQ->execute([$pid,$previousStageId]);
+   if((int)$stillMappedQ->fetchColumn()===0)$db->prepare('UPDATE project_stages SET active=0 WHERE id=? AND project_id=?')->execute([$previousStageId,$pid]);
   }
   header('Location: project_structure.php?project_id='.$pid.'&schedule_id='.(int)$task['schedule_id'].'&saved=1#task-'.$taskId);exit;
  }catch(Throwable $e){$error=$e->getMessage();}
