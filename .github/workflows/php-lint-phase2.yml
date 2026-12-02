@@ -20,3 +20,17 @@ jobs:
           php -l upload_compose.php
           php -l document_review.php
           php -l resubmit_rejected.php
+
+      - name: Check embedded JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path('upload_compose.php').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script>(.*?)</script>', source, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f'Expected one inline script, found {len(scripts)}')
+          js = re.sub(r'<\?=.*?\?>', 'null', scripts[0], flags=re.S)
+          Path('/tmp/upload_compose.js').write_text(js, encoding='utf-8')
+          PY
+          node --check /tmp/upload_compose.js
