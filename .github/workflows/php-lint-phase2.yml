@@ -1,0 +1,22 @@
+name: PHP syntax check
+
+on:
+  push:
+    branches:
+      - feature/phase2-upload-composition
+  pull_request:
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+      - name: Lint changed workflow files
+        run: |
+          php -l user_management.php
+          php -l upload_compose.php
+          php -l document_review.php
+          php -l resubmit_rejected.php
