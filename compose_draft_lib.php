@@ -174,14 +174,25 @@ function ucd_list_drafts(PDO $db,int $userId,int $projectId=0): array {
     $q=$db->prepare($sql);$q->execute($args);return $q->fetchAll();
 }
 
-function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId): array {
+function ucd_od_thumbnail_url(string $itemId,array $od): string {
+    if($itemId==='')return '';
+    try{
+        $token=qltk_od_token($od);
+        $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'/thumbnails';
+        $r=qltk_od_http($url,['Authorization: Bearer '.$token['access_token']]);
+        $thumb=$r['json']['value'][0]??[];
+        return (string)($thumb['small']['url']??$thumb['medium']['url']??$thumb['large']['url']??'');
+    }catch(Throwable $e){error_log('QLTK draft thumbnail: '.$e->getMessage());return '';}
+}
+
+function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này không còn ở trạng thái chỉnh sửa.');
     $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.file_sha256 AS source_file_sha256,s.file_name AS source_stored_name,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.source_group_key,p.source_page_no');
     $q->execute([$draftId]);$pages=$q->fetchAll();
     foreach($pages as &$page){
-        $e=$db->prepare('SELECT id,original_filename,file_extension,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$e->execute([(int)$page['id']]);$page['editables']=$e->fetchAll();
+        $e=$db->prepare('SELECT id,original_filename,file_extension,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$e->execute([(int)$page['id']]);$page['editables']=$e->fetchAll();$page['thumbnail_url']=ucd_od_thumbnail_url((string)($page['page_onedrive_item_id']??''),$od);
     }unset($page);
     return ['draft'=>$draft,'pages'=>$pages];
 }
