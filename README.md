@@ -86,3 +86,15 @@ New pages: `user_management.php`, `project_structure.php`, and `document_review.
 - Trong **Tiếp nhận bản vẽ**, mỗi trang PDF có ô tùy chọn để đính kèm một hoặc nhiều file nguồn (DWG, DXF, RVT, RFA, IFC, SKP, XLSX, DOCX, ZIP...). File được tải lên OneDrive ở nhánh **BY TVTK** và gắn với đúng phiên bản PDF; QLTK lưu tên, dung lượng, loại file, mã OneDrive và liên kết.
 - Chủ nhiệm/GĐB có thể mở file editable ngay trong màn hình duyệt và xem liên kết trong lịch sử phiên bản. Khi GĐB duyệt cấp cuối, PDF và các file editable của phiên bản mới được chuyển vào **CURRENT**; file nguồn của các phiên bản cũ được chuyển vào **ARCHIVE** cùng phiên bản PDF tương ứng.
 - File editable không thay thế PDF đã duyệt và không tự động cấp quyền chia sẻ OneDrive cho đơn vị bên ngoài. Đợt phát hành phối hợp sẽ sử dụng các liên kết phiên bản đã lưu làm thành phần hồ sơ.
+
+
+## Compose Draft — lưu nháp và tiếp tục soạn (migration v12)
+
+- Sao lưu database, sau đó chạy \`migration_v12_compose_drafts.sql\` đúng một lần sau migration v11. Không chạy lại nếu bốn bảng \`compose_drafts\`, \`compose_draft_sources\`, \`compose_draft_pages\`, \`compose_draft_editables\` đã tồn tại.
+- Trong **Tiếp nhận bản vẽ**, Chuyên viên có thể chọn PDF, tách trang, nhập tên/mô tả, đính kèm DWG/RVT/IFC và bấm **Lưu bản nháp**.
+- QLTK lưu metadata và từng tệp độc lập lên OneDrive dưới nhánh dự án → giai đoạn → bộ môn → \`0. BẢN NHÁP\` → thư mục Draft riêng. PDF nguồn gốc được lưu một lần cho mỗi nhóm PDF; PDF từng trang và các file editable được liên kết riêng với từng trang.
+- Danh sách bản nháp của người tạo được hiển thị để mở lại. Khi mở lại, người dùng có thể sửa tên/mô tả, bổ sung file editable, lưu tiếp hoặc gửi từng bản vẽ vào quy trình duyệt.
+- Khi gửi một trang từ Draft, QLTK chuyển PDF sang \`PENDING_REVIEW\`, PDF nguồn và editable sang \`BY TVTK\`, tạo phiên bản hồ sơ và đưa vào luồng Chuyên viên → Chủ nhiệm → GĐB như trước. Draft chỉ chuyển sang trạng thái đã gửi khi tất cả trang được gửi thành công.
+- Tệp đã lưu trong Draft không được tính là hồ sơ đã nộp, không xuất hiện trong hàng đợi duyệt và không tác động đến \`CURRENT\`.
+- Mỗi tệp được gửi trong một request riêng; OneDrive helper sử dụng upload session theo các khối 5 MiB cho tệp lớn. Dung lượng thực tế mỗi request vẫn chịu giới hạn \`upload_max_filesize\`, \`post_max_size\`, thời gian chạy và bộ nhớ do hosting cấu hình. Nếu một file vượt giới hạn hosting, cần điều chỉnh hosting hoặc triển khai upload trực tiếp/resumable từ trình duyệt ở bước tiếp theo.
+- Migration v12 là migration bổ sung; không chạy lại v9, v10 hoặc v11. Giữ nguyên các bảng và dữ liệu hồ sơ hiện có.
