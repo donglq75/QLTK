@@ -347,15 +347,9 @@ if($projectId){
    const groups={},existingByGroup={};
    result.pages.forEach((page,index)=>{
     let sourceMeta=groups[page.source_group_key];
-    if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_item_id,sourceSha256:page.source_file_sha256||'',pageNos:new Set()};groups[page.source_group_key]=sourceMeta;existingByGroup[page.source_group_key]=[];}
+    if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_item_id,sourceSha256:page.source_file_sha256||'',sourceItemId:page.source_item_id||'',pageNos:new Set()};groups[page.source_group_key]=sourceMeta;existingByGroup[page.source_group_key]=[];}
     sourceMeta.pageNos.add(Number(page.source_page_no));
     const row=addRow(null,(page.source_pdf_name||page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
-    if(!sourceMeta.draftSourceSaved&&!sourceMeta.recoveryInputAdded){
-     const recover=document.createElement('label');recover.className='wide';recover.textContent='Bổ sung PDF gốc của nhóm này (bắt buộc trước khi gửi duyệt)';
-     const sourceInput=document.createElement('input');sourceInput.type='file';sourceInput.accept='application/pdf,.pdf';sourceInput.className='source-pdf-recover';
-     sourceInput.addEventListener('change',function(){sourceMeta.sourceFile=sourceInput.files&&sourceInput.files[0]?sourceInput.files[0]:null;});
-     recover.appendChild(sourceInput);row.querySelector('.page-fields').appendChild(recover);sourceMeta.recoveryInputAdded=true;
-    }
     const p=pages[pages.length-1];p.draftPageId=Number(page.id);
     if(!p.draftSaved&&!p.uploaded){
      const recoverPage=document.createElement('label');recoverPage.className='wide';recoverPage.textContent='Bổ sung PDF trang đã tách (chưa lưu thành công)';
@@ -377,25 +371,28 @@ if($projectId){
      try{
       draftState.textContent='Đang đối chiếu PDF nguồn…';
       const bytes=await file.arrayBuffer(),pdf=await PDFLib.PDFDocument.load(bytes),count=pdf.getPageCount();
-      const verify=new FormData();verify.append('action','verify_draft_source');verify.append('csrf',csrf);verify.append('draft_id',activeDraftId);verify.append('source_group_key',groupKey);verify.append('page_count',count);verify.append('source_pdf',file,file.name);
-      await postCompose(verify);
       if(count!==meta.pageCount)throw new Error('Số trang không khớp PDF nguồn trong bản nháp.');
-      meta.sourceFile=file;meta.draftSourceSaved=true;
-      const thumbDoc=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;
+      if(meta.sourceItemId){
+       const verify=new FormData();verify.append('action','verify_draft_source');verify.append('csrf',csrf);verify.append('draft_id',activeDraftId);verify.append('source_group_key',groupKey);verify.append('page_count',count);verify.append('source_pdf',file,file.name);await postCompose(verify);
+      }else{
+       const saveSource=new FormData();saveSource.append('action','save_draft_source');saveSource.append('csrf',csrf);saveSource.append('draft_id',activeDraftId);saveSource.append('source_group_key',groupKey);saveSource.append('source_name',meta.name);saveSource.append('page_count',count);saveSource.append('source_pdf',file,file.name);await postCompose(saveSource);
+      }
+      meta.sourceFile=file;meta.draftSourceSaved=true;meta.sourceItemId='saved';
+      const thumbDoc=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;let addedCount=0;
       for(let pn=1;pn<=count;pn++){
        let existing=pages.findIndex(p=>p.bundleKey===groupKey&&Number(p.pageNo)===pn);
        if(existing<0){
         const one=await PDFLib.PDFDocument.create();const copied=await one.copyPages(pdf,[pn-1]);one.addPage(copied[0]);const out=await one.save();
         const base=file.name.replace(/\.pdf$/i,'');const pageFile=new File([out],base+'_trang_'+String(pn).padStart(3,'0')+'.pdf',{type:'application/pdf'});
         const row=addRow(pageFile,file.name+' · trang '+pn+'/'+count,{key:groupKey,name:meta.name,pageNo:pn,pageCount:count,sourceIndex:meta.sourceIndex,sourceMeta:meta});
-        const p=pages[pages.length-1];p.originalPageName=pageFile.name;p.draftSaved=false;p.draftDirty=true;meta.pageNos.add(pn);
+        const p=pages[pages.length-1];p.originalPageName=pageFile.name;p.draftSaved=false;p.draftDirty=true;meta.pageNos.add(pn);addedCount++;
         existing=pages.length-1;
        }
        const row=rows.querySelector('[data-index="'+existing+'"]');
        try{const page=await thumbDoc.getPage(pn),base=page.getViewport({scale:1}),scale=Math.min(.18,110/base.width,150/base.height),vp=page.getViewport({scale:Math.max(.04,scale)}),canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);const ctx=canvas.getContext('2d',{alpha:false});if(ctx){await page.render({canvasContext:ctx,viewport:vp}).promise;const box=row.querySelector('.thumb');box.innerHTML='';box.appendChild(canvas);}page.cleanup();}catch(thumbnailError){}
       }
       try{thumbDoc.destroy();}catch(e){}
-      row.querySelector('.page-state').textContent='Đã đối chiếu PDF nguồn · thumbnail đã khôi phục';draftState.textContent='Đã khôi phục '+count+' trang của nhóm PDF. '+(count-meta.pageNos.size)+' trang mới được bổ sung nếu có. Nhấn Lưu bản nháp để lưu các trang mới.';
+      first.row.querySelector('.page-state').textContent='Đã đối chiếu PDF nguồn · thumbnail đã khôi phục';draftState.textContent='Đã khôi phục thumbnail cho '+count+' trang; bổ sung '+addedCount+' trang còn thiếu. Nhấn Lưu bản nháp để lưu các trang mới.';
       saveDraftButton.disabled=false;refreshOverall();
      }catch(e){draftState.textContent='Không thể khôi phục PDF nguồn: '+e.message;picker.value='';}
     });
