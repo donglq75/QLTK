@@ -552,7 +552,16 @@ if($projectId){
   if(!selected.length){overall.textContent='Bạn chưa chọn trang nào để gửi.';return;}
   const missing=selected.find(row=>!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ được chọn chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
-  batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;send.textContent='Đang tải lên…';overall.textContent='Đang gửi các bản vẽ chưa thành công…';
+  // Draft mode: persist every recovered/missing page and its editable files before
+  // submitting. Never fall through to the legacy upload_page path for a draft page.
+  if(activeDraftId){
+   send.disabled=true;overall.textContent='Đang lưu các trang bổ sung và file editable trước khi gửi duyệt…';
+   const saved=await saveDraftAll();
+   if(!saved){overall.textContent='Chưa gửi duyệt: còn trang hoặc file chưa lưu được vào bản nháp. Hãy xử lý các dòng báo lỗi rồi thử lại.';refreshOverall();return;}
+   const notReady=selected.find(row=>{const p=pages[Number(row.dataset.index)];return !p.draftPageId||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
+   if(notReady){notReady.querySelector('.page-state').textContent='Chưa đủ PDF trang/PDF nguồn trên OneDrive; chưa gửi duyệt.';notReady.querySelector('.page-state').className='page-state fail';overall.textContent='Đã dừng trước khi gửi để tránh tạo hồ sơ Pending thiếu file.';refreshOverall();return;}
+  }
+  batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;send.textContent='Đang tải lên…';overall.textContent='Đang gửi các bản vẽ đã lưu đầy đủ…';
   for(const row of selected){const i=Number(row.dataset.index);if(!pages[i].uploaded)await sendOne(i,true);}
   batchRunning=false;uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();
  });
