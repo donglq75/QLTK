@@ -299,12 +299,24 @@ if($projectId){
     if(p.uploaded){saved++;continue;}
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     if(p.file&&!p.draftSaved)fd.append('page_file',p.file,p.file.name);
-    if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
-    Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
     try{
-     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=true;p.draftDirty=false;if(p.sourceMeta)p.sourceMeta.draftSourceSaved=true;
-     row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · '+result.editable_count+' file nguồn';row.querySelector('.page-state').className='page-state success';saved++;
-    }catch(e){row.querySelector('.page-state').textContent='Lỗi lưu nháp: '+e.message;row.querySelector('.page-state').className='page-state fail';failed++;}
+     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=true;p.draftDirty=false;
+     if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
+     if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile){
+      const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
+      await postCompose(sf);p.sourceMeta.draftSourceSaved=true;
+     }
+     const editableInput=row.querySelector('.editable-input'),newEditables=Array.from(editableInput.files||[]);
+     for(const file of newEditables){
+      const ef=new FormData();ef.append('action','save_draft_editable');ef.append('csrf',csrf);ef.append('draft_id',activeDraftId);ef.append('draft_page_id',p.draftPageId);ef.append('editable_file',file,file.name);
+      await postCompose(ef);
+     }
+     if(newEditables.length)editableInput.value='';
+     const countResult=await postCompose((()=>{const x=new FormData();x.append('action','load_draft');x.append('csrf',csrf);x.append('draft_id',activeDraftId);return x;})());
+     const savedPage=countResult.pages.find(x=>Number(x.id)===Number(p.draftPageId));
+     const editableCount=savedPage&&savedPage.editables?savedPage.editables.length:0;
+     row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · '+editableCount+' file nguồn';row.querySelector('.page-state').className='page-state success';saved++;
+    }catch(e){p.draftDirty=true;row.querySelector('.page-state').textContent='Lỗi lưu nháp: '+e.message;row.querySelector('.page-state').className='page-state fail';failed++;}
     draftState.textContent='Đã lưu '+saved+'/'+pages.length+' trang'+(failed?' · lỗi '+failed:'')+'.';
     await yieldToBrowser();
    }
