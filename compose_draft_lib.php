@@ -125,14 +125,19 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
     $group=trim((string)($post['source_group_key']??''));$sourceName=basename((string)($post['source_name']??''));$pageCount=(int)($post['page_count']??0);
     if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
-    $q=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetchColumn();
-    if($existing)return ['saved'=>true,'already_saved'=>true];
+    $q=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetch();
+    if($existing&&!empty($existing['onedrive_item_id']))return ['saved'=>true,'already_saved'=>true];
     if(empty($files['source_pdf'])||(int)($files['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF nguồn.');
     $file=$files['source_pdf'];$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp nguồn không phải PDF hợp lệ.');
     $original=basename((string)$file['name']);$stored='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
     $uploaded=ucd_upload_input_file($file,'PDF nguồn',(string)$draft['onedrive_folder_id'],$od,$stored);
-    $ins=$db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)');
-    $ins->execute([$draftId,$group,$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+    if($existing){
+        $ins=$db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?');
+        $ins->execute([$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),(int)$existing['id']]);
+    }else{
+        $ins=$db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)');
+        $ins->execute([$draftId,$group,$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+    }
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
     return ['saved'=>true];
 }
