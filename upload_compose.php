@@ -289,7 +289,8 @@ if($projectId){
     const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+esc(d.stage_code)+'</b><small>'+esc(d.consultant_code)+' · '+Number(d.page_count)+' trang · cập nhật '+esc(d.updated_at)+'</small>';
     const actions=document.createElement('div');actions.style.display='flex';actions.style.gap='6px';actions.style.flexWrap='wrap';
     const btn=document.createElement('button');btn.type='button';btn.className='secondary open-draft';btn.dataset.id=d.id;btn.textContent='Mở bản nháp';
-    const recover=document.createElement('button');recover.type='button';recover.className='secondary recover-draft';recover.dataset.id=d.id;recover.textContent='Bổ sung PDF nguồn';\n    const del=document.createElement('button');del.type='button';del.className='secondary delete-draft';del.dataset.id=d.id;del.textContent='Xóa nháp';del.style.color='#a12626';
+    const recover=document.createElement('button');recover.type='button';recover.className='secondary recover-draft';recover.dataset.id=d.id;recover.textContent='Bổ sung PDF nguồn';
+    const del=document.createElement('button');del.type='button';del.className='secondary delete-draft';del.dataset.id=d.id;del.textContent='Xóa nháp';del.style.color='#a12626';
     actions.appendChild(btn);actions.appendChild(recover);actions.appendChild(del);item.appendChild(info);item.appendChild(actions);draftList.appendChild(item);
    });
   }catch(e){draftList.textContent='Không tải được danh sách bản nháp: '+e.message;}
@@ -410,6 +411,7 @@ if($projectId){
  saveDraftButton.addEventListener('click',saveDraftAll);
  draftList.addEventListener('click',async function(e){
   const open=e.target.closest('.open-draft');if(open){openDraft(Number(open.dataset.id));return;}
+  const recover=e.target.closest('.recover-draft');if(recover){const id=Number(recover.dataset.id);if(activeDraftId===id&&draftRecovery){const picker=draftRecovery.querySelector('input[type="file"]');if(picker){picker.click();return;}}await openDraft(id);if(activeDraftId===id&&draftRecovery){draftRecovery.scrollIntoView({behavior:'smooth',block:'center'});draftState.textContent='Đã mở bản nháp. Chọn PDF nguồn tương ứng trong khu vực khôi phục ngay bên dưới danh sách bản nháp.';}return;}
   const del=e.target.closest('.delete-draft');if(!del)return;
   const id=Number(del.dataset.id);const item=del.closest('.draft-item');const small=item?item.querySelector('small'):null;
   if(!confirm('Xóa bản nháp #'+id+'?\n\nQLTK sẽ xóa các PDF trang, PDF nguồn và file editable còn nằm trong khu vực 0. BẢN NHÁP trên OneDrive. Các trang đã gửi duyệt và file đã chuyển sang hồ sơ chính thức sẽ được giữ nguyên. Không thể hoàn tác.'))return;
