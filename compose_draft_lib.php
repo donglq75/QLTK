@@ -122,13 +122,13 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
     $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
     if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể bổ sung file nguồn.');
-    $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
     if(empty($files['editable_file'])||(int)($files['editable_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Không nhận được file nguồn editable.');
     $file=$files['editable_file'];$tmp=(string)$file['tmp_name'];$size=(int)$file['size'];$original=basename((string)$file['name']);$ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
     $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
     if(!in_array($ext,$allowed,true))ucd_fail('Định dạng editable không hỗ trợ: '.$original);
     if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
     $sha=hash_file('sha256',$tmp)?:'';$check=$db->prepare('SELECT id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);if($check->fetchColumn())return ['saved'=>true,'duplicate'=>true];
+    $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
     $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);$stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($sha,0,12).'_'.$safe;
     $uploaded=qltk_od_upload_to_folder($tmp,$stored,(string)$draft['onedrive_folder_id'],$od);
     $mime=function_exists('mime_content_type')?(mime_content_type($tmp)?:'application/octet-stream'):'application/octet-stream';
