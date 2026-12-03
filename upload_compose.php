@@ -269,7 +269,13 @@ if($projectId){
  }
  async function postCompose(data){
   const response=await fetch('upload_compose.php',{method:'POST',body:data,credentials:'same-origin'});
-  const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác.');
+  const raw=await response.text();
+  let result=null;
+  try{result=JSON.parse(raw);}catch(parseError){
+   const preview=raw.replace(/\s+/g,' ').slice(0,260);
+   throw new Error('Máy chủ không trả JSON (HTTP '+response.status+', '+(response.headers.get('content-type')||'không rõ kiểu dữ liệu')+', URL '+response.url+'). Nội dung đầu: '+preview);
+  }
+  if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác (HTTP '+response.status+').');
   return result;
  }
  function selectedScope(){
