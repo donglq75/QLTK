@@ -175,7 +175,11 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này đã được phát hành hoặc không còn hiệu lực.');
     $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
-    if((string)$page['status']==='submitted' && !empty($page['document_file_id']))return ['ok'=>true,'document_file_id'=>(int)$page['document_file_id'],'already_submitted'=>true];
+    if((string)$page['status']==='submitted' && !empty($page['document_file_id'])){
+        $doneQ=$db->prepare('SELECT revision,file_name FROM document_files WHERE id=?');$doneQ->execute([(int)$page['document_file_id']]);$done=$doneQ->fetch()?:[];
+        $countQ=$db->prepare('SELECT COUNT(*) FROM document_file_editables WHERE document_file_id=?');$countQ->execute([(int)$page['document_file_id']]);
+        return ['ok'=>true,'document_file_id'=>(int)$page['document_file_id'],'revision'=>(string)($done['revision']??''),'file_name'=>(string)($done['file_name']??''),'editable_count'=>(int)$countQ->fetchColumn(),'already_submitted'=>true];
+    }
     if(empty($page['page_onedrive_item_id']))ucd_fail('Trang này chưa có PDF lưu trên OneDrive. Hãy lưu nháp trước.');
     if(trim((string)$page['short_title'])==='')ucd_fail('Hãy nhập tên bản vẽ trước khi gửi duyệt.');
     $scope=ucd_validate_scope($db,$userId,$isAdmin,$draft);
