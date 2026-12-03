@@ -302,7 +302,8 @@ if($projectId){
     try{
      const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
-     if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile){
+     if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved){
+      if(!p.sourceMeta.sourceFile)throw new Error('Cần bổ sung PDF gốc của nhóm này trước khi lưu nháp hoàn chỉnh.');
       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
       await postCompose(sf);p.sourceMeta.draftSourceSaved=true;if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index=\"'+i+'\"] .source-pdf-recover');if(recover)recover.disabled=true;}
      }
