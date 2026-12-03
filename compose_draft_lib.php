@@ -72,12 +72,12 @@ function ucd_save_page(PDO $db, int $userId, int $draftId, array $post, array $f
     if((string)$draft['status']!=='draft') ucd_fail('Bản nháp này đã được phát hành hoặc không còn ở trạng thái chỉnh sửa.');
     $group=trim((string)($post['source_group_key']??''));
     $pageNo=(int)($post['page_no']??0);$pageCount=(int)($post['page_count']??0);
-    $sourceName=basename((string)($post['source_name']??''));
+    $sourceName=basename((string)($post['source_name']??''));$pageOriginalName=basename((string)($post['page_original_name']??''));
     $title=trim((string)($post['short_title']??''));$description=trim((string)($post['description']??''));$change=trim((string)($post['change_note']??''));
     if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageNo<1||$pageCount<1||$pageNo>$pageCount||$pageCount>200)ucd_fail('Thông tin nhóm PDF/trang không hợp lệ.');
     if(function_exists('mb_strlen')&&mb_strlen($title,'UTF-8')>80)ucd_fail('Tên bản vẽ tối đa 80 ký tự.');
     $db->prepare("INSERT INTO compose_draft_pages(draft_id,source_group_key,source_page_no,source_page_count,original_page_name,short_title,description,change_note,status) VALUES(?,?,?,?,?,?,?,?,'draft') ON DUPLICATE KEY UPDATE source_page_count=VALUES(source_page_count),original_page_name=VALUES(original_page_name),short_title=VALUES(short_title),description=VALUES(description),change_note=VALUES(change_note),updated_at=NOW()")
-       ->execute([$draftId,$group,$pageNo,$pageCount,$sourceName,$title,$description,$change]);
+       ->execute([$draftId,$group,$pageNo,$pageCount,($pageOriginalName!==''?$pageOriginalName:$sourceName),$title,$description,$change]);
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');
     $q->execute([$draftId,$group,$pageNo]);$page=$q->fetch();
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
