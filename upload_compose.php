@@ -163,7 +163,7 @@ if($projectId){
 }
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiếp nhận bản vẽ · QLTK</title>
 <style>
-:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}.progress-wrap{margin:10px 0}.progress-track{height:9px;background:#e8eef6;border-radius:99px;overflow:hidden}.progress-fill{height:100%;width:0;background:#2474c8;transition:width .15s}.progress-meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-top:5px}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
+:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.page-row:nth-child(odd){background:#f1f3f6}.page-row:nth-child(even){background:#fff}.page-row .row-actions{display:flex;align-items:center;gap:8px;margin-top:8px}.page-row .retry-one{padding:7px 11px;font-size:12px;background:#8b3d25}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}.progress-wrap{margin:10px 0}.progress-track{height:9px;background:#e8eef6;border-radius:99px;overflow:hidden}.progress-fill{height:100%;width:0;background:#2474c8;transition:width .15s}.progress-meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-top:5px}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <?php qltk_render_app_nav($db,'upload',(string)($cfg['app_name']??'QLTK')); ?>
 <main>
@@ -218,7 +218,7 @@ if($projectId){
  function addRow(file,label,bundle){
   const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount,sourceIndex:bundle.sourceIndex,sourceMeta:bundle})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
-  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
+  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><button type="button" class="retry-one" hidden>Thử lại bản vẽ này</button></div></div>';
   rows.appendChild(row);return row;
  }
  function yieldToBrowser(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));}
@@ -298,8 +298,55 @@ if($projectId){
   }finally{input.disabled=false;addButton.disabled=false;}
  });
  rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;});
- send.addEventListener('click',async function(){
+ let uploadBusy=false;
+ function counts(){let done=0,failed=0,pending=0;pages.forEach(p=>{if(p.uploaded)done++;else if(p.failed)failed++;else pending++;});return {done,failed,pending,total:pages.length};}
+ function refreshOverall(){
+  const c=counts();
+  if(uploadBusy){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed)+' bản vẽ';return;}
+  if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
+  if(c.failed){send.textContent='Gửi lại '+c.failed+' bản vẽ chưa thành công';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
+  else{send.textContent='Gửi các trang vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
+  send.disabled=c.total===0||(c.pending===0&&c.failed===0);
+ }
+ async function sendOne(i){
+  const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');
+  if(!p||p.uploaded||uploadBusy)return;
+  const title=row.querySelector('.ptitle').value.trim();
+  if(!title){row.querySelector('.ptitle').focus();overall.textContent='Hãy nhập tên cho bản vẽ này trước khi gửi.';return;}
   const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
+  if(!discipline||!stage||!consultant){overall.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;retry.disabled=true;retry.hidden=true;
+  state.textContent='Đang tải lên…';state.className='page-state';
+  refreshOverall();
+  const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);
+  if(p.sourceMeta&&!p.sourceMeta.sourceUploaded)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
+  fd.append('short_title',title);fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
+  Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
+  try{
+   const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
+   if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
+   state.textContent='Đã gửi '+result.revision+' · '+result.file_name+(result.editable_count?' · '+result.editable_count+' file nguồn':'');state.className='page-state success';p.uploaded=true;p.failed=false;if(p.sourceMeta)p.sourceMeta.sourceUploaded=true;
+   row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);
+  }catch(e){
+   state.textContent='Chưa gửi: '+e.message;state.className='page-state fail';p.failed=true;retry.hidden=false;retry.disabled=false;
+  }finally{
+   uploadBusy=false;input.disabled=false;addButton.disabled=false;retry.disabled=false;refreshOverall();
+  }
+ }
+ send.addEventListener('click',async function(){
+  if(uploadBusy)return;
+  const missing=Array.from(rows.querySelectorAll('.page-row')).find(row=>!pages[Number(row.dataset.index)].uploaded&&!row.querySelector('.ptitle').value.trim());
+  if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
+  uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;send.textContent='Đang tải lên…';overall.textContent='Đang gửi các bản vẽ chưa thành công…';
+  for(let i=0;i<pages.length;i++){if(!pages[i].uploaded)await sendOne(i);}
+  uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();
+ });
+ rows.addEventListener('click',function(e){
+  const retry=e.target.closest('.retry-one');if(!retry||uploadBusy)return;
+  const row=retry.closest('.page-row');if(!row)return;
+  sendOne(Number(row.dataset.index));
+ });
+ const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
   if(!discipline||!stage||!consultant){overall.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   const missing=Array.from(rows.querySelectorAll('.page-row')).find(row=>!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn trang chưa nhập tên bản vẽ ngắn gọn.';return;}
