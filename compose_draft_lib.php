@@ -60,6 +60,7 @@ function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, arr
 }
 
 function ucd_upload_input_file(array $file, string $kind, string $draftFolderId, array $od, string $targetName): array {
+    if($draftFolderId==='')ucd_fail('Thiếu thư mục OneDrive lưu bản nháp.');
     $error=(int)($file['error']??UPLOAD_ERR_NO_FILE);
     if($error!==UPLOAD_ERR_OK) ucd_fail('Không nhận được '.$kind.'. Kiểm tra giới hạn upload của hosting.');
     $tmp=(string)($file['tmp_name']??'');$size=(int)($file['size']??0);
@@ -83,6 +84,7 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');
     $q->execute([$draftId,$group,$pageNo]);$page=$q->fetch();
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
+    if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
     $pageId=(int)$page['id'];
     if(empty($page['page_onedrive_item_id']) && !empty($files['page_file']) && (int)($files['page_file']['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_OK){
         $pageFile=$files['page_file'];$tmp=(string)$pageFile['tmp_name'];
@@ -118,6 +120,8 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
     $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
+    if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể bổ sung file nguồn.');
+    $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
     if(empty($files['editable_file'])||(int)($files['editable_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Không nhận được file nguồn editable.');
     $file=$files['editable_file'];$tmp=(string)$file['tmp_name'];$size=(int)$file['size'];$original=basename((string)$file['name']);$ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
     $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
