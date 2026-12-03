@@ -5,6 +5,7 @@
 CREATE TABLE compose_drafts (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,
+  client_key CHAR(36) NOT NULL,
   project_id INT UNSIGNED NOT NULL,
   area_id INT UNSIGNED NULL,
   building_id INT UNSIGNED NULL,
@@ -16,6 +17,7 @@ CREATE TABLE compose_drafts (
   onedrive_url TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_compose_drafts_client (user_id,client_key),
   KEY idx_compose_drafts_owner (user_id,status,updated_at),
   KEY idx_compose_drafts_project (project_id,status),
   CONSTRAINT fk_compose_drafts_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
