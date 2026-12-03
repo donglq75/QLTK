@@ -12,7 +12,68 @@ $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$erro
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['document_review_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
-  $fileId=(int)($_POST['file_id']??0);$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
+  $fileId=(int)($_POST['file_id']??0);$action=(string)($_POST['action']??'');$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
+  if(in_array($action,['withdraw_lead_approval','withdraw_director_approval'],true)){
+   if($fileId<1||$comments==='')throw new RuntimeException('Hãy nhập lý do thu hồi.');
+   if(mb_strlen($comments,'UTF-8')>1000)throw new RuntimeException('Lý do thu hồi tối đa 1.000 ký tự.');
+   $docLookup=$db->prepare('SELECT document_id FROM document_files WHERE id=?');$docLookup->execute([$fileId]);$documentId=(int)$docLookup->fetchColumn();
+   if($documentId<1)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+   $db->beginTransaction();$lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');$lockDoc->execute([$documentId]);
+   $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.current_revision,d.onedrive_url current_document_url,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
+   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+   if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự thu hồi quyết định duyệt.');
+   $actorStage='';
+   if($action==='withdraw_lead_approval'){
+    if($file['review_status']!=='pending_director')throw new RuntimeException('Chỉ hồ sơ đã qua Chủ nhiệm và đang chờ GĐB mới được CN thu hồi.');
+    $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$check->execute([$userId,(int)$file['project_id']]);
+    if(!$check->fetchColumn())throw new RuntimeException('Bạn không phải Chủ nhiệm được phân công của dự án này.');
+    $db->prepare("UPDATE document_files SET review_status='pending_lead',reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=? AND review_status='pending_director'")->execute([$userId,$comments,$fileId]);
+    $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_lead','pending_director','pending_lead',?,?)")->execute([$fileId,$userId,$comments]);
+    $actorStage='project_lead';
+   }else{
+    if($file['review_status']!=='approved'||(int)$file['is_current']!==1)throw new RuntimeException('GĐB chỉ có thể thu hồi phiên bản đang là bản chính thức và đã được duyệt.');
+    $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$check->execute([$userId]);
+    if(!$check->fetchColumn())throw new RuntimeException('Chỉ GĐB được thu hồi phê duyệt cuối.');
+    $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để thu hồi bản chính thức về PENDING_REVIEW.');
+    $pendingFolder=(string)$file['pending_folder_id'];$officialFolder=(string)$file['official_folder_id'];
+    if($pendingFolder===''||$officialFolder===''||empty($file['onedrive_item_id']))throw new RuntimeException('Thiếu thông tin tệp hoặc thư mục OneDrive để thu hồi an toàn.');
+    $odMoves=[];
+    $moveTracked=function(string $itemId,string $destination)use(&$odMoves,$od):void{
+     if($itemId==='')return;$source=qltk_od_item_parent($itemId,$od);if($source!==$destination){qltk_od_move_item($itemId,$destination,$od);$odMoves[]=['id'=>$itemId,'folder'=>$source];}
+    };
+    $moveTracked((string)$file['onedrive_item_id'],$pendingFolder);
+    $editQ=$db->prepare('SELECT * FROM document_file_editables WHERE document_file_id=? FOR UPDATE');$editQ->execute([$fileId]);
+    foreach($editQ->fetchAll() as $editable)$moveTracked((string)$editable['onedrive_item_id'],$pendingFolder);
+    $previousQ=$db->prepare("SELECT * FROM document_files WHERE document_id=? AND id<>? AND sequence_no<? AND review_status='approved' ORDER BY sequence_no DESC,id DESC LIMIT 1 FOR UPDATE");
+    $previousQ->execute([$documentId,$fileId,(int)$file['sequence_no']]);$previous=$previousQ->fetch();
+    if($previous){
+     if(empty($previous['onedrive_item_id']))throw new RuntimeException('Phiên bản chính thức trước đó thiếu OneDrive item ID; không thể khôi phục CURRENT an toàn.');
+     $moveTracked((string)$previous['onedrive_item_id'],$officialFolder);
+     $prevEditQ=$db->prepare('SELECT * FROM document_file_editables WHERE document_file_id=? FOR UPDATE');$prevEditQ->execute([(int)$previous['id']]);
+     foreach($prevEditQ->fetchAll() as $editable)$moveTracked((string)$editable['onedrive_item_id'],$officialFolder);
+    }
+    $db->prepare("UPDATE document_files SET review_status='pending_director',is_current=0,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=? AND review_status='approved' AND is_current=1")->execute([$userId,$comments,$fileId]);
+    $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_director','approved','pending_director',?,?)")->execute([$fileId,$userId,$comments]);
+    if($previous){
+     $db->prepare('UPDATE document_files SET is_current=1 WHERE id=?')->execute([(int)$previous['id']]);
+     $db->prepare("UPDATE documents SET current_revision=?,current_status='Đã duyệt phát hành',onedrive_url=? WHERE id=?")->execute([$previous['revision'],(string)$previous['onedrive_url'],$documentId]);
+    }else{
+     $db->prepare("UPDATE documents SET current_revision='',current_status='Chờ Giám đốc duyệt lại',onedrive_url=NULL WHERE id=?")->execute([$documentId]);
+    }
+    $actorStage='director';
+   }
+   $db->commit();
+   $recipientQ=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");$recipientQ->execute([(int)$file['project_id']]);
+   $recipientIds=array_map('intval',$recipientQ->fetchAll(PDO::FETCH_COLUMN));$recipientIds[]=(int)$file['uploaded_by'];
+   if($actorStage==='project_lead'){
+    $directorQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");$directorQ->execute();$recipientIds=array_merge($recipientIds,array_map('intval',$directorQ->fetchAll(PDO::FETCH_COLUMN)));
+   }
+   try{qltk_notify_users($db,$recipientIds,'QLTK: Hồ sơ đã bị thu hồi quyết định duyệt',
+    "Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nNgười thu hồi: ".($actorStage==='director'?'GĐB':'Chủ nhiệm')."\nLý do: ".$comments."\nTrạng thái mới: ".($actorStage==='director'?'Chờ GĐB duyệt lại':'Chờ Chủ nhiệm duyệt lại').".");}
+   catch(Throwable $notifyError){error_log('[QLTK_RECALL_NOTIFY] '.$notifyError->getMessage());}
+   $_SESSION['document_review_notice']=$actorStage==='director'?'Đã thu hồi phê duyệt cuối. Phiên bản được đưa về PENDING_REVIEW, bản chính thức trước đó (nếu có) đã được khôi phục; hồ sơ đang chờ GĐB kiểm tra lại.':'Đã thu hồi quyết định của Chủ nhiệm. Hồ sơ quay lại hàng chờ Chủ nhiệm; GĐB chưa cần xử lý.';
+   header('Location: document_review.php');exit;
+  }
   if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định không hợp lệ.');
   // Serialize all review decisions for the same document before checking its state.
   $docLookup=$db->prepare('SELECT document_id FROM document_files WHERE id=?');
@@ -114,7 +175,7 @@ $leadCheck=$db->prepare("SELECT r.id FROM project_user_roles r WHERE r.user_id=?
 $directorCheck=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$directorCheck->execute([$userId]);$isDirector=(bool)$directorCheck->fetchColumn();
 foreach($pending as $p){
  $can=false;
- if($p['review_status']==='pending_director')$can=$isDirector;
+ if($p['review_status']==='pending_director'){$can=$isDirector;$leadCheck->execute([$userId,(int)$p['project_id']]);$can=$can||(bool)$leadCheck->fetchColumn();}
  else{$leadCheck->execute([$userId,(int)$p['project_id']]);$can=(bool)$leadCheck->fetchColumn();}
  if($can)$visible[]=$p;
 }
@@ -134,5 +195,9 @@ unset($item);
 <?php foreach($visible as $p):?><section class="card"><h2><?=rh($p['project_code'].' · '.$p['doc_code'].' · '.$p['title'])?></h2><div class="meta"><span><?=rh($p['stage'])?> / <?=rh($p['discipline'])?></span><span>Phiên bản: <b><?=rh($p['revision'])?></b></span><span>Người tải: <?=rh($p['uploader'])?></span><span><?=rh($p['uploaded_at'])?></span><span><?=rh($p['review_status']==='pending_lead'?'Chờ chủ nhiệm':'Chờ Giám đốc Ban')?></span></div><p><a href="<?=rh($p['onedrive_url'])?>" target="_blank" rel="noopener">Mở PDF đang chờ trên OneDrive: <?=rh($p['file_name'])?></a></p>
 <?php if(!empty($p['editable_files'])):?><div style="margin:8px 0;padding:10px;background:#f5f8fc;border-radius:8px"><b>File nguồn editable liên kết với phiên bản <?=rh($p['revision'])?></b><ul><?php foreach($p['editable_files'] as $ef):?><li><a href="<?=rh($ef['onedrive_url'])?>" target="_blank" rel="noopener"><?=rh($ef['original_filename'])?></a> <span class="muted">(<?=number_format((int)$ef['file_size']/1024,0,',','.')?> KB)</span></li><?php endforeach?></ul></div><?php endif?>
 <?php if(!empty($p['version_history'])):?><div style="margin:14px 0;padding:12px;background:#f7f9fc;border:1px solid #dce4ee;border-radius:9px"><b>Lịch sử các phiên bản của bản vẽ</b><div style="overflow:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left;padding:7px">Phiên bản</th><th style="text-align:left;padding:7px">Trạng thái / thời điểm</th><th style="text-align:left;padding:7px">Tệp / ý kiến duyệt</th></tr><?php foreach($p['version_history'] as $vh):?><tr><td style="padding:7px;border-top:1px solid #dce4ee"><b><?=rh($vh['revision'])?></b></td><td style="padding:7px;border-top:1px solid #dce4ee"><?=rh($vh['review_status'])?><br><span class="muted"><?=rh($vh['uploaded_at'])?></span></td><td style="padding:7px;border-top:1px solid #dce4ee"><?php if(!empty($vh['onedrive_url'])):?><a href="<?=rh($vh['onedrive_url'])?>" target="_blank" rel="noopener"><?=rh($vh['file_name'])?></a><?php else:?><?=rh($vh['file_name'])?><?php endif?><?php if(!empty($vh['review_note'])):?><div style="color:#a12626;margin-top:3px">Ý kiến: <?=nl2br(rh($vh['review_note']))?></div><?php endif?><?php if(!empty($vh['editable_files'])):?><div style="margin-top:5px"><b>Editable:</b> <?php foreach($vh['editable_files'] as $ef):?><div><a href="<?=rh($ef['onedrive_url'])?>" target="_blank" rel="noopener"><?=rh($ef['original_filename'])?></a></div><?php endforeach?></div><?php endif?></td></tr><?php endforeach?></table></div></div><?php endif?>
-<form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Ý kiến duyệt / lý do trả lại<textarea name="comments" rows="2"></textarea></label><div class="actions"><button name="decision" value="approved">Duyệt</button><button class="reject" name="decision" value="rejected">Trả lại</button></div></form></section><?php endforeach?>
-<?php if(!$visible):?><section class="card"><p class="muted">Hiện không có hồ sơ chờ duyệt trong phạm vi phân công của tài khoản này.</p></section><?php endif?></main></html>
+<?php if($p['review_status']==='pending_director'&&!$isDirector):?><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Lý do thu hồi quyết định Chủ nhiệm<textarea name="comments" rows="2" required maxlength="1000"></textarea></label><div class="actions"><button class="reject" name="action" value="withdraw_lead_approval" onclick="return confirm('Thu hồi quyết định Chủ nhiệm và đưa hồ sơ về hàng chờ Chủ nhiệm?')">Thu hồi trình GĐB</button></div></form><?php else:?><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Ý kiến duyệt / lý do trả lại<textarea name="comments" rows="2"></textarea></label><div class="actions"><button name="decision" value="approved">Duyệt</button><button class="reject" name="decision" value="rejected">Trả lại</button></div></form><?php endif?></section><?php endforeach?>
+<?php if(!$visible):?><section class="card"><p class="muted">Hiện không có hồ sơ chờ duyệt trong phạm vi phân công của tài khoản này.</p></section><?php endif?>
+<?php if($isDirector):$approvedQ=$db->query("SELECT f.id,f.revision,f.file_name,f.onedrive_url,f.uploaded_at,d.doc_code,d.title,d.stage,d.discipline,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status='approved' AND f.is_current=1 ORDER BY f.uploaded_at DESC LIMIT 100");$approvedCurrent=$approvedQ->fetchAll();?>
+<section class="card"><h2>Thu hồi phê duyệt cấp cuối</h2><p class="muted">Chỉ các phiên bản đang là bản chính thức mới có thể thu hồi. Khi thu hồi, bản chính thức trước đó sẽ được khôi phục nếu có; phiên bản bị thu hồi quay lại hàng chờ GĐB.</p>
+<?php foreach($approvedCurrent as $a):?><div style="border-top:1px solid #dce4ee;padding:12px 0"><b><?=rh($a['project_code'].' · '.$a['doc_code'].' · '.$a['title'])?></b><div class="meta"><span><?=rh($a['stage'].' / '.$a['discipline'])?></span><span>Phiên bản: <?=rh($a['revision'])?></span><span>Người nộp: <?=rh($a['uploader'])?></span></div><p><a href="<?=rh($a['onedrive_url'])?>" target="_blank" rel="noopener">Mở bản chính thức: <?=rh($a['file_name'])?></a></p><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($a['id'])?>"><label>Lý do thu hồi phê duyệt<textarea name="comments" rows="2" required maxlength="1000"></textarea></label><button class="reject" name="action" value="withdraw_director_approval" onclick="return confirm('Thu hồi bản chính thức này và đưa về hàng chờ GĐB? Bản chính thức trước đó sẽ được khôi phục nếu có.')">Thu hồi phê duyệt</button></form></div><?php endforeach?>
+<?php if(!$approvedCurrent):?><p class="muted">Không có phiên bản chính thức hiện tại để thu hồi.</p><?php endif?></section><?php endif?></main></html>
