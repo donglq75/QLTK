@@ -37,6 +37,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!hash_equals((string)($_SESSION['document_library_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) {
             throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
         }
+        $action = (string)($_POST['action'] ?? '');
+        if ($action === 'withdraw_submission') {
+            $fileId = (int)($_POST['file_id'] ?? 0);
+            $reason = trim((string)($_POST['withdraw_reason'] ?? ''));
+            if ($fileId < 1 || $reason === '') throw new RuntimeException('Hãy nhập lý do thu hồi hồ sơ.');
+            if (mb_strlen($reason, 'UTF-8') > 1000) throw new RuntimeException('Lý do thu hồi tối đa 1.000 ký tự.');
+
+            $db->beginTransaction();
+            $lookup = $db->prepare('SELECT document_id FROM document_files WHERE id=?');
+            $lookup->execute([$fileId]);
+            $withdrawDocumentId = (int)$lookup->fetchColumn();
+            if ($withdrawDocumentId < 1) throw new RuntimeException('Không tìm thấy phiên bản hồ sơ cần thu hồi.');
+            $lockDoc = $db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
+            $lockDoc->execute([$withdrawDocumentId]);
+            $lockFile = $db->prepare('SELECT f.*,d.project_id,d.discipline_id,d.doc_code,d.title,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
+            $lockFile->execute([$fileId]);
+            $file = $lockFile->fetch();
+            if (!$file) throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+            if ((int)$file['uploaded_by'] !== (int)$_SESSION['uid']) throw new RuntimeException('Chỉ Chuyên viên đã trình hồ sơ này mới được thu hồi.');
+            if (!$isSystemAdmin) {
+                $permission = $db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND discipline_id=? AND active=1 LIMIT 1");
+                $permission->execute([(int)$_SESSION['uid'],(int)$file['project_id'],(int)$file['discipline_id']]);
+                if (!$permission->fetchColumn()) throw new RuntimeException('Bạn không còn được phân công vào dự án/bộ môn của hồ sơ này.');
+            }
+            if ((string)$file['review_status'] !== 'pending_lead') throw new RuntimeException('Chỉ hồ sơ đang Chờ Chủ nhiệm duyệt mới được thu hồi. Hồ sơ đã chuyển cấp hoặc đã có quyết định không thể thu hồi.');
+            $db->prepare("UPDATE document_files SET review_status='withdrawn_specialist',review_note=? WHERE id=? AND review_status='pending_lead'")->execute([$reason,$fileId]);
+            if ($db->lastInsertId() === false) { /* no-op: keep compatibility with PDO drivers */ }
+            $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_specialist','pending_lead','withdrawn_specialist',?,?)")
+                ->execute([$fileId,(int)$_SESSION['uid'],$reason]);
+            $db->commit();
+
+            $leadQ = $db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
+            $leadQ->execute([(int)$file['project_id'],(int)$_SESSION['uid']]);
+            $leadIds = array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN));
+            if ($leadIds) {
+                try {
+                    qltk_notify_users($db,$leadIds,'QLTK: Chuyên viên đã thu hồi hồ sơ trình duyệt',
+                        "Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nLý do: ".$reason."\nHồ sơ đã được rút khỏi hàng chờ Chủ nhiệm duyệt.");
+                } catch (Throwable $notifyError) { error_log('QLTK withdrawal notification: '.$notifyError->getMessage()); }
+            }
+            $_SESSION['document_library_notice'] = 'Đã thu hồi phiên bản '.$file['revision'].' khỏi hàng chờ Chủ nhiệm. Tệp và lịch sử vẫn được giữ nguyên; bạn có thể chỉnh sửa rồi trình lại.';
+            header('Location: document_library.php'); exit;
+        }
+
         $documentId = (int)($_POST['document_id'] ?? 0);
         $revision = trim((string)($_POST['revision'] ?? ''));
         if ($documentId < 1 || $revision === '') throw new RuntimeException('Hãy chọn hồ sơ và nhập phiên bản.');
@@ -60,6 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $allowed = ['pdf','dwg','dxf','rvt','rfa','ifc','doc','docx','xls','xlsx','ppt','pptx','zip','7z','jpg','jpeg','png','txt','xml'];
         if (!in_array($ext, $allowed, true)) throw new RuntimeException('Định dạng tệp chưa nằm trong danh sách cho phép.');
         $od = qltk_od_read();
+$statusLabels = ['legacy_approved'=>'Bản cũ / đã có','pending_lead'=>'Chờ chủ nhiệm','pending_director'=>'Chờ Giám đốc','approved'=>'Đã duyệt','rejected_lead'=>'Bị trả lại ở cấp chủ nhiệm','rejected_director'=>'Bị trả lại ở cấp Giám đốc','withdrawn_specialist'=>'Đã thu hồi bởi Chuyên viên'];
         if (empty($od['access_token'])) throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
         $discipline = ['code'=>'','name'=>$doc['discipline']];
         $dq = $db->prepare('SELECT code,name FROM disciplines WHERE name=? LIMIT 1');
@@ -134,5 +179,5 @@ $od = qltk_od_read();
 <button type="submit" <?=empty($od['access_token'])?'disabled':''?>>Tải lên OneDrive và ghi phiên bản</button></form><?php endif ?></section>
 <section class="card"><h2>Nguyên tắc lưu trữ</h2><p>Thư mục đích được tạo theo cấu trúc:</p><p><b>QLTK_test / 01_DU_AN / Dự án / 1. HS thiết kế / Giai đoạn / Bộ môn / PENDING_REVIEW · CURRENT · ARCHIVE</b></p><p>Khu vực và công trình nằm trong metadata Project và tên file, không tạo thêm tầng thư mục. Bản phát hành được lưu riêng tại <b>2. PHÁT HÀNH / Giai đoạn / Đơn vị nhận / Đợt phát hành</b>.</p><p class="muted">Giới hạn 4 MB là giới hạn tạm thời của bản thử nghiệm hiện tại. Chưa hỗ trợ tải tệp lớn theo từng phần.</p></section></div>
 <section class="card"><h2>Lịch sử tệp đã tải lên</h2><div class="scroll"><table><tr><th>Dự án</th><th>Mã / Hồ sơ</th><th>Giai đoạn / Bộ môn</th><th>Phiên bản</th><th>Trạng thái duyệt</th><th>Tệp</th><th>Ngày tải</th><th>Người tải</th></tr>
-<?php foreach($files as $f): ?><tr><td><?=dh($f['project_name'])?></td><td><b><?=dh($f['doc_code'])?></b><br><?=dh($f['title'])?></td><td><?=dh($f['stage'])?><br><?=dh($f['discipline'])?></td><td><?=dh($f['revision'])?></td><td><?=dh(['legacy_approved'=>'Bản cũ / đã có','pending_lead'=>'Chờ chủ nhiệm','pending_director'=>'Chờ Giám đốc','approved'=>'Đã duyệt','rejected_lead'=>'Bị trả lại ở cấp chủ nhiệm','rejected_director'=>'Bị trả lại ở cấp Giám đốc'][$f['review_status']]??$f['review_status'])?></td><td><a href="<?=dh($f['onedrive_url'])?>" target="_blank" rel="noopener"><?=dh($f['file_name'])?></a><br><span class="muted"><?=number_format((int)$f['file_size'])?> bytes</span></td><td><?=dh($f['uploaded_at'])?></td><td><?=dh($f['uploader'])?></td></tr><?php endforeach ?>
+<?php foreach($files as $f): ?><tr><td><?=dh($f['project_name'])?></td><td><b><?=dh($f['doc_code'])?></b><br><?=dh($f['title'])?></td><td><?=dh($f['stage'])?><br><?=dh($f['discipline'])?></td><td><?=dh($f['revision'])?></td><td><?=dh($statusLabels[$f['review_status']]??$f['review_status'])?></td><td><a href="<?=dh($f['onedrive_url'])?>" target="_blank" rel="noopener"><?=dh($f['file_name'])?></a><br><span class="muted"><?=number_format((int)$f['file_size'])?> bytes</span></td><td><?=dh($f['uploaded_at'])?></td><td><?=dh($f['uploader'])?><?php if($f['review_status']==='pending_lead' && (int)$f['uploaded_by']===(int)$_SESSION['uid']): ?><form method="post" style="min-width:190px;margin-top:8px" onsubmit="return confirm('Thu hồi phiên bản này khỏi hàng chờ Chủ nhiệm duyệt? Tệp vẫn được giữ trong lịch sử.');"><input type="hidden" name="csrf" value="<?=dh(dcsrf())?>"><input type="hidden" name="action" value="withdraw_submission"><input type="hidden" name="file_id" value="<?=dh($f['id'])?>"><input name="withdraw_reason" maxlength="1000" required placeholder="Lý do thu hồi" style="width:100%;padding:7px;margin:5px 0;border:1px solid #cbd6e3;border-radius:6px"><button type="submit" style="background:#8d3434;padding:7px 10px">Thu hồi trình duyệt</button></form><?php endif ?></td></tr><?php endforeach ?>
 <?php if (!$files): ?><tr><td colspan="8" class="muted">Chưa có tệp nào được tải lên từ Kho hồ sơ.</td></tr><?php endif ?></table></div></section></main></html>
