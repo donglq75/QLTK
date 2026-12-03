@@ -214,7 +214,7 @@ if($projectId){
 <main>
 <h1>Tiếp nhận bản vẽ thiết kế</h1>
 <p><a class="btn secondary" href="resubmit_rejected.php">Xem danh sách bản vẽ · nộp lại bản bị trả</a></p>
-<p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên rà soát từng trang, ghi tên bản vẽ, mô tả và đính kèm file nguồn editable tương ứng nếu có. File editable được liên kết với đúng phiên bản PDF, lưu trên OneDrive; khi GĐB duyệt, cả PDF và file editable được đưa vào CURRENT. Phiên bản cũ được lưu trong ARCHIVE.</p>
+<p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên rà soát từng trang, tích chọn những trang cần gửi, ghi tên bản vẽ, mô tả và đính kèm file nguồn editable tương ứng nếu có. File editable được liên kết với đúng phiên bản PDF, lưu trên OneDrive; khi GĐB duyệt, cả PDF và file editable được đưa vào CURRENT. Phiên bản cũ được lưu trong ARCHIVE.</p>
 <?php if($notice):?><p class="notice"><?=uch($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=uch($error)?></p><?php endif?>
 <section class="card">
 <h2>1. Xác định phạm vi hồ sơ</h2>
@@ -391,6 +391,8 @@ if($projectId){
        const row=rows.querySelector('[data-index="'+existing+'"]');
        try{const page=await thumbDoc.getPage(pn),base=page.getViewport({scale:1}),scale=Math.min(.18,110/base.width,150/base.height),vp=page.getViewport({scale:Math.max(.04,scale)}),canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);const ctx=canvas.getContext('2d',{alpha:false});if(ctx){await page.render({canvasContext:ctx,viewport:vp}).promise;const box=row.querySelector('.thumb');box.innerHTML='';box.appendChild(canvas);}page.cleanup();}catch(thumbnailError){}
       }
+      const groupRows=Array.from(rows.querySelectorAll('.page-row')).filter(r=>pages[Number(r.dataset.index)]&&pages[Number(r.dataset.index)].bundleKey===groupKey).sort((a,b)=>Number(pages[Number(a.dataset.index)].pageNo)-Number(pages[Number(b.dataset.index)].pageNo));
+      groupRows.forEach(r=>rows.appendChild(r));
       try{thumbDoc.destroy();}catch(e){}
       first.row.querySelector('.page-state').textContent='Đã đối chiếu PDF nguồn · thumbnail đã khôi phục';draftState.textContent='Đã khôi phục thumbnail cho '+count+' trang; bổ sung '+addedCount+' trang còn thiếu. Nhấn Lưu bản nháp để lưu các trang mới.';
       saveDraftButton.disabled=false;refreshOverall();
@@ -498,7 +500,7 @@ if($projectId){
   if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed)+' bản vẽ';return;}
   if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
   if(c.failed){send.textContent=c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
-  else{send.textContent='Gửi các trang vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
+  else{send.textContent='Gửi các trang đã chọn vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
   send.disabled=c.total===0||(c.pending===0&&c.failed===0);
  }
  async function sendOne(i,fromBatch=false){
