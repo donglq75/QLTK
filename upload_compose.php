@@ -58,6 +58,14 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    $drafts=ucd_list_drafts($db,$userId,(int)($_POST['project_id']??0));
    uc_json(['ok'=>true,'drafts'=>$drafts]);
   }
+  if($action==='verify_draft_source'){
+   $result=ucd_verify_source($db,$userId,$isAdmin,(int)($_POST['draft_id']??0),$_POST,$_FILES);
+   uc_json(['ok'=>true]+$result);
+  }
+  if($action==='delete_draft'){
+   $result=ucd_delete_draft($db,$userId,(int)($_POST['draft_id']??0),$od);
+   uc_json(['ok'=>true]+$result);
+  }
   if($action==='load_draft'){
    $result=ucd_load_draft($db,$userId,$isAdmin,(int)($_POST['draft_id']??0));
    uc_json(['ok'=>true]+$result);
