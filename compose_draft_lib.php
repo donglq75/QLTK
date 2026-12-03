@@ -50,6 +50,7 @@ function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, arr
         $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$stageQ->execute([$scope['project_id']]);$projectStages=$stageQ->fetchAll();
         $path=qltk_od_project_discipline_path($scope['project'],(string)$scope['stage']['stage_name'],$scope['discipline'],$projectStages);
         $folder=qltk_od_ensure_folder(array_merge($path,['0. BẢN NHÁP','DRAFT_'.$draftId.'_'.date('Ymd_His')]),$od);
+        if(empty($folder['id']))ucd_fail('OneDrive không trả về mã thư mục bản nháp.');
         $db->prepare('UPDATE compose_drafts SET onedrive_folder_id=?,onedrive_url=? WHERE id=?')->execute([(string)($folder['id']??''),(string)($folder['webUrl']??''),$draftId]);
         return ['draft_id'=>$draftId,'folder_url'=>(string)($folder['webUrl']??'')];
     }catch(Throwable $e){
