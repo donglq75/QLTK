@@ -43,8 +43,12 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
 
 function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, array $od): array {
     $scope=ucd_validate_scope($db,$userId,$isAdmin,$input);
-    $ins=$db->prepare("INSERT INTO compose_drafts(user_id,project_id,area_id,building_id,discipline_id,stage_id,consultant_id,status) VALUES(?,?,?,?,?,?,?,'draft')");
-    $ins->execute([$userId,$scope['project_id'],$scope['area_id'],$scope['building_id'],$scope['discipline_id'],$scope['stage_id'],$scope['consultant_id']]);
+    $clientKey=trim((string)($input['draft_client_key']??''));
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$clientKey))ucd_fail('Thiếu mã nhận diện bản nháp. Hãy tải lại trang và thử lại.');
+    $existingQ=$db->prepare('SELECT id,onedrive_url FROM compose_drafts WHERE user_id=? AND client_key=? LIMIT 1');$existingQ->execute([$userId,$clientKey]);$existing=$existingQ->fetch();
+    if($existing)return ['draft_id'=>(int)$existing['id'],'folder_url'=>(string)$existing['onedrive_url'],'already_created'=>true];
+    $ins=$db->prepare("INSERT INTO compose_drafts(user_id,client_key,project_id,area_id,building_id,discipline_id,stage_id,consultant_id,status) VALUES(?,?,?,?,?,?,?,?,'draft')");
+    $ins->execute([$userId,$clientKey,$scope['project_id'],$scope['area_id'],$scope['building_id'],$scope['discipline_id'],$scope['stage_id'],$scope['consultant_id']]);
     $draftId=(int)$db->lastInsertId();
     try{
         $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$stageQ->execute([$scope['project_id']]);$projectStages=$stageQ->fetchAll();
