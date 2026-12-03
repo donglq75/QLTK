@@ -379,7 +379,10 @@ if($projectId){
        const saveSource=new FormData();saveSource.append('action','save_draft_source');saveSource.append('csrf',csrf);saveSource.append('draft_id',activeDraftId);saveSource.append('source_group_key',groupKey);saveSource.append('source_name',meta.name);saveSource.append('page_count',count);saveSource.append('source_pdf',file,file.name);await postCompose(saveSource);
       }
       meta.sourceFile=file;meta.draftSourceSaved=true;meta.sourceItemId='saved';
-      const thumbDoc=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;let addedCount=0;
+      // Add missing page rows before attempting optional PDF.js thumbnails.
+      // PDF.js may be unavailable/blocked by CDN; that must never prevent page recovery.
+      let thumbDoc=null,addedCount=0;
+      try{if(window.pdfjsLib)thumbDoc=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;}catch(thumbnailInitError){console.warn('PDF.js thumbnail init failed',thumbnailInitError);}
       for(let pn=1;pn<=count;pn++){
        let existing=pages.findIndex(p=>p.bundleKey===groupKey&&Number(p.pageNo)===pn);
        if(existing<0){
@@ -390,11 +393,11 @@ if($projectId){
         existing=pages.length-1;
        }
        const row=rows.querySelector('[data-index="'+existing+'"]');
-       try{const page=await thumbDoc.getPage(pn),base=page.getViewport({scale:1}),scale=Math.min(.18,110/base.width,150/base.height),vp=page.getViewport({scale:Math.max(.04,scale)}),canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);const ctx=canvas.getContext('2d',{alpha:false});if(ctx){await page.render({canvasContext:ctx,viewport:vp}).promise;const box=row.querySelector('.thumb');box.innerHTML='';box.appendChild(canvas);}page.cleanup();}catch(thumbnailError){}
+       if(thumbDoc){try{const page=await thumbDoc.getPage(pn),base=page.getViewport({scale:1}),scale=Math.min(.18,110/base.width,150/base.height),vp=page.getViewport({scale:Math.max(.04,scale)}),canvas=document.createElement('canvas');canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);const ctx=canvas.getContext('2d',{alpha:false});if(ctx){await page.render({canvasContext:ctx,viewport:vp}).promise;const box=row.querySelector('.thumb');box.innerHTML='';box.appendChild(canvas);}page.cleanup();}catch(thumbnailError){}}
       }
       const groupRows=Array.from(rows.querySelectorAll('.page-row')).filter(r=>pages[Number(r.dataset.index)]&&pages[Number(r.dataset.index)].bundleKey===groupKey).sort((a,b)=>Number(pages[Number(a.dataset.index)].pageNo)-Number(pages[Number(b.dataset.index)].pageNo));
       groupRows.forEach(r=>rows.appendChild(r));
-      try{thumbDoc.destroy();}catch(e){}
+      if(thumbDoc){try{thumbDoc.destroy();}catch(e){}}
       first.row.querySelector('.page-state').textContent='Đã đối chiếu PDF nguồn · thumbnail đã khôi phục';draftState.textContent='Đã khôi phục thumbnail cho '+count+' trang; bổ sung '+addedCount+' trang còn thiếu. Nhấn Lưu bản nháp để lưu các trang mới.';
       saveDraftButton.disabled=false;refreshOverall();
      }catch(e){draftState.textContent='Không thể khôi phục PDF nguồn: '+e.message;picker.value='';}
