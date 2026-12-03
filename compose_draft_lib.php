@@ -79,6 +79,7 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     $title=trim((string)($post['short_title']??''));$description=trim((string)($post['description']??''));$change=trim((string)($post['change_note']??''));
     if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageNo<1||$pageCount<1||$pageNo>$pageCount||$pageCount>200)ucd_fail('Thông tin nhóm PDF/trang không hợp lệ.');
     if(function_exists('mb_strlen')&&mb_strlen($title,'UTF-8')>80)ucd_fail('Tên bản vẽ tối đa 80 ký tự.');
+    $existingPageQ=$db->prepare('SELECT status FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');$existingPageQ->execute([$draftId,$group,$pageNo]);if((string)$existingPageQ->fetchColumn()==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
     $db->prepare("INSERT INTO compose_draft_pages(draft_id,source_group_key,source_page_no,source_page_count,original_page_name,short_title,description,change_note,status) VALUES(?,?,?,?,?,?,?,?,'draft') ON DUPLICATE KEY UPDATE source_page_count=VALUES(source_page_count),original_page_name=VALUES(original_page_name),short_title=VALUES(short_title),description=VALUES(description),change_note=VALUES(change_note),updated_at=NOW()")
        ->execute([$draftId,$group,$pageNo,$pageCount,($pageOriginalName!==''?$pageOriginalName:$sourceName),$title,$description,$change]);
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');
