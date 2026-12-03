@@ -249,7 +249,7 @@ if($projectId){
  const addButton=document.getElementById('addPdfButton');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
  const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>;
- const pages=[];let activeDraftId=0,draftBusy=false;
+ const pages=[];let activeDraftId=0,draftBusy=false;const draftClientKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
  const saveDraftButton=document.getElementById('saveDraft'),draftState=document.getElementById('draftState'),draftList=document.getElementById('draftList');
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -291,7 +291,7 @@ if($projectId){
   let saved=0,failed=0;
   try{
    if(!activeDraftId){
-    const fd=new FormData();fd.append('action','create_draft');fd.append('csrf',csrf);Object.keys(scope).forEach(k=>fd.append(k,scope[k]));
+    const fd=new FormData();fd.append('action','create_draft');fd.append('csrf',csrf);fd.append('draft_client_key',draftClientKey);Object.keys(scope).forEach(k=>fd.append(k,scope[k]));
     const created=await postCompose(fd);activeDraftId=Number(created.draft_id);lockDraftScope();
    }
    for(let i=0;i<pages.length;i++){
