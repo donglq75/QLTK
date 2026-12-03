@@ -303,12 +303,14 @@ if($projectId){
      const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved){
+      draftState.textContent='Đang tải PDF gốc '+p.sourceName+' lên OneDrive…';
       if(!p.sourceMeta.sourceFile)throw new Error('Cần bổ sung PDF gốc của nhóm này trước khi lưu nháp hoàn chỉnh.');
       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
       await postCompose(sf);p.sourceMeta.draftSourceSaved=true;if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index=\"'+i+'\"] .source-pdf-recover');if(recover)recover.disabled=true;}
      }
      const editableInput=row.querySelector('.editable-input'),newEditables=Array.from(editableInput.files||[]);
-     for(const file of newEditables){
+     for(let ei=0;ei<newEditables.length;ei++){
+      const file=newEditables[ei];draftState.textContent='Đang tải file nguồn '+(ei+1)+'/'+newEditables.length+': '+file.name+'…';
       const ef=new FormData();ef.append('action','save_draft_editable');ef.append('csrf',csrf);ef.append('draft_id',activeDraftId);ef.append('draft_page_id',p.draftPageId);ef.append('editable_file',file,file.name);
       await postCompose(ef);
      }
