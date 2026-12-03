@@ -146,3 +146,92 @@ function ucd_load_draft(PDO $db,int $userId,int $draftId): array {
     }unset($page);
     return ['draft'=>$draft,'pages'=>$pages];
 }
+
+
+function ucd_od_move_rename(string $itemId,string $folderId,string $name,array $od): array {
+    if($itemId===''||$folderId==='')ucd_fail('Thiếu mã tệp hoặc thư mục OneDrive khi chuyển bản nháp.');
+    $token=qltk_od_token($od);
+    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId);
+    $payload=json_encode(['name'=>$name,'parentReference'=>['id'=>$folderId]],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    $r=qltk_od_http($url,['Authorization: Bearer '.$token['access_token'],'Content-Type: application/json'],$payload,'PATCH');
+    return $r['json'];
+}
+
+function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $od): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);
+    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này đã được phát hành hoặc không còn hiệu lực.');
+    $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
+    if((string)$page['status']==='submitted' && !empty($page['document_file_id']))return ['ok'=>true,'document_file_id'=>(int)$page['document_file_id'],'already_submitted'=>true];
+    if(empty($page['page_onedrive_item_id']))ucd_fail('Trang này chưa có PDF lưu trên OneDrive. Hãy lưu nháp trước.');
+    if(trim((string)$page['short_title'])==='')ucd_fail('Hãy nhập tên bản vẽ trước khi gửi duyệt.');
+    $scope=ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    $group=(string)$page['source_group_key'];
+    $q=$db->prepare('SELECT * FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');
+    $q->execute([$draftId,$group]);$source=$q->fetch();
+    if(!$source||empty($source['onedrive_item_id']))ucd_fail('Không tìm thấy PDF nguồn của nhóm trang này trong bản nháp.');
+    $title=trim((string)$page['short_title']);$description=(string)($page['description']??'');$changeNote=(string)($page['change_note']??'');
+    $identity=hash('sha256',implode('|',[(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],uc_normalize_title($title)]));
+    $lockName='qltk_doc_'.substr($identity,0,48);
+    $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
+    if((int)$lockQ->fetchColumn()!==1)ucd_fail('Đang có người khác nộp cùng bản vẽ. Vui lòng thử lại sau ít phút.');
+    $moved=[];
+    try{
+        $db->beginTransaction();
+        $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');
+        $q->execute([(int)$draft['project_id'],$identity]);$doc=$q->fetch();
+        $baseParts=[uc_segment((string)$scope['project']['code']),uc_segment((string)($scope['area']['code']??'')),uc_segment((string)($scope['building']['code']??'')),uc_segment((string)$scope['discipline']['code']),uc_segment((string)$scope['stage']['stage_code']),uc_segment((string)$scope['consultant']['consultant_code']),uc_segment($title)];
+        $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
+        $docCode=substr($baseName,0,100);
+        if(!$doc){
+            $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,submission_group_key,submission_source_name,submission_page_no,submission_page_count,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,?,?,?,0)");
+            $ins->execute([(int)$draft['project_id'],$docCode,$title,(string)$scope['stage']['stage_name'],(string)$scope['discipline']['name'],(string)$scope['consultant']['consultant_name'],$draft['area_id']?:null,$draft['building_id']?:null,(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],$identity,$group,(string)$page['original_page_name'],(int)$page['source_page_no'],(int)$page['source_page_count'],$title,$description]);
+            $documentId=(int)$db->lastInsertId();$lastSequence=0;
+        }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
+        $sequence=$lastSequence+1;$revision='v'.$sequence;
+        $fileName=$docCode.'_'.$revision.'.pdf';
+        $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");
+        $stageQ->execute([(int)$draft['project_id']]);$projectStages=$stageQ->fetchAll();
+        $folder=qltk_od_create_document_folder(['code'=>$scope['project']['code'],'name'=>$scope['project']['name']],(string)$scope['stage']['stage_name'],['code'=>$scope['discipline']['code'],'name'=>$scope['discipline']['name']],$docCode,$title,$od,$projectStages,$scope['area'],$scope['building']);
+        $byFolder=(string)($folder['by_tvtk_folder_id']??'');$pendingFolder=(string)($folder['pending_folder_id']??'');$officialFolder=(string)($folder['official_folder_id']??'');$archiveFolder=(string)($folder['archive_folder_id']??'');
+        if($byFolder===''||$pendingFolder===''||$officialFolder===''||$archiveFolder==='')ucd_fail('Không tạo đủ thư mục hồ sơ trên OneDrive.');
+        $sourceCheck=$db->prepare('SELECT id FROM document_submission_sources WHERE submission_group_key=? LIMIT 1');$sourceCheck->execute([$group]);
+        if(!$sourceCheck->fetchColumn()){
+            $sourceOldName=(string)$source['file_name'];$sourceNewName='TVTK_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$source['source_name']));
+            $sourceMoved=ucd_od_move_rename((string)$source['onedrive_item_id'],$byFolder,$sourceNewName,$od);
+            $moved[]=['id'=>(string)$source['onedrive_item_id'],'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$sourceOldName];
+            $si=$db->prepare('INSERT INTO document_submission_sources(submission_group_key,project_id,source_name,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url,onedrive_folder_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?)');
+            $si->execute([$group,(int)$draft['project_id'],(string)$source['source_name'],(string)($sourceMoved['name']??$sourceNewName),(int)$source['file_size'],(string)$source['file_sha256'],(string)($sourceMoved['id']??$source['onedrive_item_id']),(string)($sourceMoved['webUrl']??$source['onedrive_url']),$byFolder,$userId]);
+        }
+        $pageOldName=(string)$page['page_file_name'];$pageMoved=ucd_od_move_rename((string)$page['page_onedrive_item_id'],$pendingFolder,$fileName,$od);
+        $moved[]=['id'=>(string)$page['page_onedrive_item_id'],'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$pageOldName];
+        $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
+        $ins->execute([$documentId,$revision,$sequence,(string)($pageMoved['name']??$fileName),(string)$page['original_page_name'],$title,$description,$changeNote,(int)$page['page_file_size'],'application/pdf',(string)$page['page_file_sha256'],(string)($pageMoved['id']??$page['page_onedrive_item_id']),(string)($pageMoved['webUrl']??$page['page_onedrive_url']),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
+        $fileId=(int)$db->lastInsertId();
+        $editQ=$db->prepare('SELECT * FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$editQ->execute([$pageId]);$editables=$editQ->fetchAll();
+        foreach($editables as $editable){
+            $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$editable['original_filename']));
+            $editableName='SRC_'.$docCode.'_'.$revision.'_'.substr((string)$editable['file_sha256'],0,8).'_'.$safe;
+            $editableMoved=ucd_od_move_rename((string)$editable['onedrive_item_id'],$byFolder,$editableName,$od);
+            $moved[]=['id'=>(string)$editable['onedrive_item_id'],'folder'=>(string)$draft['onedrive_folder_id'],'name'=>'DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr((string)$editable['file_sha256'],0,12).'_'.$safe];
+            $ei=$db->prepare('INSERT INTO document_file_editables(document_file_id,file_name,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,by_tvtk_folder_id,official_folder_id,archive_folder_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $ei->execute([$fileId,(string)($editableMoved['name']??$editableName),(string)$editable['original_filename'],(string)$editable['file_extension'],(int)$editable['file_size'],(string)$editable['mime_type'],(string)$editable['file_sha256'],(string)($editableMoved['id']??$editable['onedrive_item_id']),(string)($editableMoved['webUrl']??$editable['onedrive_url']),$byFolder,$officialFolder,$archiveFolder,$userId]);
+        }
+        $db->prepare('UPDATE documents SET last_sequence_no=?,short_title=?,description=? WHERE id=?')->execute([$sequence,$title,$description,$documentId]);
+        $details='Bản vẽ được phát hành từ Compose Draft #'.$draftId.'; PDF nguồn: '.(string)$source['source_name'].'. File editable: '.count($editables);
+        $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")->execute([$fileId,$userId,$details]);
+        $db->prepare("UPDATE compose_draft_pages SET status='submitted',document_file_id=? WHERE id=?")->execute([$fileId,$pageId]);
+        $remaining=$db->prepare("SELECT COUNT(*) FROM compose_draft_pages WHERE draft_id=? AND status<>'submitted'");$remaining->execute([$draftId]);
+        if((int)$remaining->fetchColumn()===0)$db->prepare("UPDATE compose_drafts SET status='submitted',updated_at=NOW() WHERE id=?")->execute([$draftId]);
+        $db->commit();
+        $notify=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
+        $notify->execute([(int)$draft['project_id'],$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
+        if($leadIds){try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$scope['project']['code']." · ".$scope['project']['name']."\nBản vẽ: ".$title."\nBộ môn: ".$scope['discipline']['name']."\nGiai đoạn: ".$scope['stage']['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}catch(Throwable $ne){error_log('QLTK draft submission notification: '.$ne->getMessage());}}
+        return ['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>count($editables)];
+    }catch(Throwable $e){
+        if($db->inTransaction())$db->rollBack();
+        foreach(array_reverse($moved) as $move){try{ucd_od_move_rename($move['id'],$move['folder'],$move['name'],$od);}catch(Throwable $rollbackError){error_log('QLTK draft OneDrive rollback: '.$rollbackError->getMessage());}}
+        throw $e;
+    }finally{
+        $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
+    }
+}
