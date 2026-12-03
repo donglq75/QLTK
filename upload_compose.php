@@ -334,8 +334,14 @@ if($projectId){
    const groups={};
    result.pages.forEach((page,index)=>{
     let sourceMeta=groups[page.source_group_key];
-    if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:true};groups[page.source_group_key]=sourceMeta;}
-    const row=addRow(null,(page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
+    if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_item_id};groups[page.source_group_key]=sourceMeta;}
+    const row=addRow(null,(page.source_pdf_name||page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
+    if(!sourceMeta.draftSourceSaved&&!sourceMeta.recoveryInputAdded){
+     const recover=document.createElement('label');recover.className='wide';recover.textContent='Bổ sung PDF gốc của nhóm này (bắt buộc trước khi gửi duyệt)';
+     const sourceInput=document.createElement('input');sourceInput.type='file';sourceInput.accept='application/pdf,.pdf';sourceInput.className='source-pdf-recover';
+     sourceInput.addEventListener('change',function(){sourceMeta.sourceFile=sourceInput.files&&sourceInput.files[0]?sourceInput.files[0]:null;});
+     recover.appendChild(sourceInput);row.querySelector('.page-fields').appendChild(recover);sourceMeta.recoveryInputAdded=true;
+    }
     const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
     row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':'Đã lưu nháp trên OneDrive · PDF sẵn sàng';if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
