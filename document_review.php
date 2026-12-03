@@ -44,7 +44,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $moveTracked((string)$file['onedrive_item_id'],$pendingFolder);
     $editQ=$db->prepare('SELECT * FROM document_file_editables WHERE document_file_id=? FOR UPDATE');$editQ->execute([$fileId]);
     foreach($editQ->fetchAll() as $editable)$moveTracked((string)$editable['onedrive_item_id'],$pendingFolder);
-    $previousQ=$db->prepare("SELECT * FROM document_files WHERE document_id=? AND id<>? AND sequence_no<? AND review_status='approved' ORDER BY sequence_no DESC,id DESC LIMIT 1 FOR UPDATE");
+    $previousQ=$db->prepare("SELECT * FROM document_files WHERE document_id=? AND id<>? AND sequence_no<? AND review_status IN ('approved','legacy_approved') ORDER BY sequence_no DESC,id DESC LIMIT 1 FOR UPDATE");
     $previousQ->execute([$documentId,$fileId,(int)$file['sequence_no']]);$previous=$previousQ->fetch();
     if($previous){
      if(empty($previous['onedrive_item_id']))throw new RuntimeException('Phiên bản chính thức trước đó thiếu OneDrive item ID; không thể khôi phục CURRENT an toàn.');
