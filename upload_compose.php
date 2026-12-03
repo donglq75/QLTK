@@ -304,7 +304,7 @@ if($projectId){
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile){
       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
-      await postCompose(sf);p.sourceMeta.draftSourceSaved=true;
+      await postCompose(sf);p.sourceMeta.draftSourceSaved=true;if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index=\"'+i+'\"] .source-pdf-recover');if(recover)recover.disabled=true;}
      }
      const editableInput=row.querySelector('.editable-input'),newEditables=Array.from(editableInput.files||[]);
      for(const file of newEditables){
@@ -344,7 +344,7 @@ if($projectId){
     }
     const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
-    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':'Đã lưu nháp trên OneDrive · PDF sẵn sàng';if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
+    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(sourceMeta.draftSourceSaved?'Đã lưu nháp trên OneDrive · PDF sẵn sàng':'Thiếu PDF gốc · cần bổ sung trước khi gửi');if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
     if(page.editables&&page.editables.length){const note=document.createElement('div');note.className='scrollnote';note.textContent='File nguồn đã lưu: '+page.editables.map(x=>x.original_filename).join(', ');row.querySelector('.editable-saved').appendChild(note);}
    });
    lockDraftScope();saveDraftButton.disabled=!pages.length;send.disabled=!pages.length;refreshOverall();draftState.textContent='Đã mở bản nháp #'+activeDraftId+'. Bạn có thể tiếp tục chỉnh sửa hoặc gửi duyệt.';
