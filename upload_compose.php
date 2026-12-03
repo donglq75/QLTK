@@ -319,9 +319,9 @@ if($projectId){
     let sourceMeta=groups[page.source_group_key];
     if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:true};groups[page.source_group_key]=sourceMeta;}
     const row=addRow(null,(page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
-    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.draftDirty=false;p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
+    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
-    row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · PDF sẵn sàng';
+    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':'Đã lưu nháp trên OneDrive · PDF sẵn sàng';if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
     if(page.editables&&page.editables.length){const note=document.createElement('div');note.className='scrollnote';note.textContent='File nguồn đã lưu: '+page.editables.map(x=>x.original_filename).join(', ');row.querySelector('.editable-saved').appendChild(note);}
    });
    lockDraftScope();saveDraftButton.disabled=!pages.length;send.disabled=!pages.length;refreshOverall();draftState.textContent='Đã mở bản nháp #'+activeDraftId+'. Bạn có thể tiếp tục chỉnh sửa hoặc gửi duyệt.';
