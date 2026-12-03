@@ -289,7 +289,7 @@ if($projectId){
    for(let i=0;i<pages.length;i++){
     const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]');
     if(p.uploaded){saved++;continue;}
-    const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
+    const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     if(p.file&&!p.draftSaved)fd.append('page_file',p.file,p.file.name);
     if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
     Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
@@ -318,7 +318,7 @@ if($projectId){
     let sourceMeta=groups[page.source_group_key];
     if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:true};groups[page.source_group_key]=sourceMeta;}
     const row=addRow(null,(page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
-    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
+    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
     row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · PDF sẵn sàng';
     if(page.editables&&page.editables.length){const note=document.createElement('div');note.className='scrollnote';note.textContent='File nguồn đã lưu: '+page.editables.map(x=>x.original_filename).join(', ');row.querySelector('.editable-saved').appendChild(note);}
