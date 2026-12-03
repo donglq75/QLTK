@@ -67,7 +67,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_json(['ok'=>true]+$result);
   }
   if($action==='load_draft'){
-   $result=ucd_load_draft($db,$userId,$isAdmin,(int)($_POST['draft_id']??0));
+   $result=ucd_load_draft($db,$userId,$isAdmin,(int)($_POST['draft_id']??0),$od);
    uc_json(['ok'=>true]+$result);
   }
   if($action==='submit_draft_page'){
