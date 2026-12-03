@@ -294,7 +294,7 @@ if($projectId){
     if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
     Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
     try{
-     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=true;if(p.sourceMeta)p.sourceMeta.draftSourceSaved=true;
+     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=true;p.draftDirty=false;if(p.sourceMeta)p.sourceMeta.draftSourceSaved=true;
      row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · '+result.editable_count+' file nguồn';row.querySelector('.page-state').className='page-state success';saved++;
     }catch(e){row.querySelector('.page-state').textContent='Lỗi lưu nháp: '+e.message;row.querySelector('.page-state').className='page-state fail';failed++;}
     draftState.textContent='Đã lưu '+saved+'/'+pages.length+' trang'+(failed?' · lỗi '+failed:'')+'.';
@@ -302,8 +302,9 @@ if($projectId){
    }
    if(!failed)draftState.textContent='Đã lưu bản nháp #'+activeDraftId+' · '+saved+' trang. Bạn có thể đóng màn hình và tiếp tục sau.';
    await refreshDrafts();
-  }catch(e){draftState.textContent='Không lưu được bản nháp: '+e.message;}
+  }catch(e){failed++;draftState.textContent='Không lưu được bản nháp: '+e.message;}
   finally{draftBusy=false;saveDraftButton.disabled=pages.length===0;send.disabled=pages.length===0;addButton.disabled=false;lockDraftScope();}
+  return failed===0;
  }
  async function openDraft(draftId){
   if(pages.length&&!confirm('Mở bản nháp sẽ thay thế danh sách bản vẽ đang hiển thị. Bạn đã lưu các thay đổi hiện tại chưa?'))return;
@@ -318,7 +319,7 @@ if($projectId){
     let sourceMeta=groups[page.source_group_key];
     if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:true};groups[page.source_group_key]=sourceMeta;}
     const row=addRow(null,(page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
-    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
+    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.draftDirty=false;p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
     row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · PDF sẵn sàng';
     if(page.editables&&page.editables.length){const note=document.createElement('div');note.className='scrollnote';note.textContent='File nguồn đã lưu: '+page.editables.map(x=>x.original_filename).join(', ');row.querySelector('.editable-saved').appendChild(note);}
@@ -404,7 +405,8 @@ if($projectId){
    send.disabled=pages.length===0;
   }finally{input.disabled=false;addButton.disabled=false;}
  });
- rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;});
+ rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;p.draftDirty=true;});
+ rows.addEventListener('change',function(e){if(!e.target.matches('.editable-input'))return;const row=e.target.closest('.page-row');if(row){const p=pages[Number(row.dataset.index)];if(p)p.draftDirty=true;}});
  let uploadBusy=false,batchRunning=false;
  function counts(){let done=0,failed=0,pending=0;pages.forEach(p=>{if(p.uploaded)done++;else if(p.failed)failed++;else pending++;});return {done,failed,pending,total:pages.length};}
  function refreshOverall(){
