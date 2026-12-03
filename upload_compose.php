@@ -424,10 +424,15 @@ if($projectId){
   if(!discipline||!stage||!consultant){overall.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;retry.disabled=true;retry.hidden=true;
   state.textContent='Đang tải lên…';state.className='page-state';refreshOverall();
-  const fd=new FormData();fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);
-  if(p.sourceMeta&&!p.sourceMeta.sourceUploaded)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
-  fd.append('short_title',title);fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
-  Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
+  const fd=new FormData();
+  if(p.draftPageId){fd.append('action','submit_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('draft_page_id',p.draftPageId);}
+  else{
+   if(!p.file){overall.textContent='Trang này chưa có file PDF. Hãy mở bản nháp hoặc chọn lại PDF.';return;}
+   fd.append('action','upload_page');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('area_id',area);fd.append('building_id',building);fd.append('discipline_id',discipline);fd.append('stage_id',stage);fd.append('consultant_id',consultant);fd.append('submission_group_key',p.bundleKey);fd.append('submission_source_name',p.sourceName);fd.append('submission_page_no',p.pageNo);fd.append('submission_page_count',p.pageCount);
+   if(p.sourceMeta&&!p.sourceMeta.sourceUploaded)fd.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
+   fd.append('short_title',title);fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
+   Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
+  }
   try{
    const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
    if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
@@ -452,6 +457,7 @@ if($projectId){
   const row=retry.closest('.page-row');if(!row)return;
   sendOne(Number(row.dataset.index));
  });
+ refreshDrafts();
  const area=document.getElementById('area_id'),building=document.getElementById('building_id');
  if(area&&building)area.addEventListener('change',function(){Array.from(building.options).forEach((o,i)=>{if(i===0)return;o.hidden=!!o.dataset.area&&o.dataset.area!==area.value;});if(building.selectedOptions[0]&&building.selectedOptions[0].hidden)building.value='0';});
 })();
