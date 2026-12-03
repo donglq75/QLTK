@@ -295,7 +295,7 @@ if($projectId){
     const created=await postCompose(fd);activeDraftId=Number(created.draft_id);lockDraftScope();
    }
    for(let i=0;i<pages.length;i++){
-    const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]');
+    const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]');draftState.textContent='Đang lưu bản vẽ '+(i+1)+'/'+pages.length+' · '+p.sourceName+'…';
     if(p.uploaded){saved++;continue;}
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     if(p.file&&!p.draftSaved)fd.append('page_file',p.file,p.file.name);
