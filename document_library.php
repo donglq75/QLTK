@@ -63,7 +63,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ((string)$file['review_status'] !== 'pending_lead') throw new RuntimeException('Chỉ hồ sơ đang Chờ Chủ nhiệm duyệt mới được thu hồi. Hồ sơ đã chuyển cấp hoặc đã có quyết định không thể thu hồi.');
             $db->prepare("UPDATE document_files SET review_status='withdrawn_specialist',review_note=? WHERE id=? AND review_status='pending_lead'")->execute([$reason,$fileId]);
-            if ($db->lastInsertId() === false) { /* no-op: keep compatibility with PDO drivers */ }
             $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_specialist','pending_lead','withdrawn_specialist',?,?)")
                 ->execute([$fileId,(int)$_SESSION['uid'],$reason]);
             $db->commit();
