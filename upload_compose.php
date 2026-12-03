@@ -31,7 +31,7 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','submit_draft_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_source','delete_draft','submit_draft_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
