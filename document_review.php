@@ -10,6 +10,7 @@ function rh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rcsrf():string{if(empty($_SESSION['document_review_csrf']))$_SESSION['document_review_csrf']=bin2hex(random_bytes(32));return $_SESSION['document_review_csrf'];}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice=$_SESSION['document_review_notice']??'';unset($_SESSION['document_review_notice']);
 if($_SERVER['REQUEST_METHOD']==='POST'){
+ $recallMoves=[];
  try{
   if(!hash_equals((string)($_SESSION['document_review_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
   $fileId=(int)($_POST['file_id']??0);$action=(string)($_POST['action']??'');$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
@@ -37,9 +38,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để thu hồi bản chính thức về PENDING_REVIEW.');
     $pendingFolder=(string)$file['pending_folder_id'];$officialFolder=(string)$file['official_folder_id'];
     if($pendingFolder===''||$officialFolder===''||empty($file['onedrive_item_id']))throw new RuntimeException('Thiếu thông tin tệp hoặc thư mục OneDrive để thu hồi an toàn.');
-    $odMoves=[];
-    $moveTracked=function(string $itemId,string $destination)use(&$odMoves,$od):void{
-     if($itemId==='')return;$source=qltk_od_item_parent($itemId,$od);if($source!==$destination){qltk_od_move_item($itemId,$destination,$od);$odMoves[]=['id'=>$itemId,'folder'=>$source];}
+    $moveTracked=function(string $itemId,string $destination)use(&$recallMoves,$od):void{
+     if($itemId==='')return;$source=qltk_od_item_parent($itemId,$od);if($source!==$destination){qltk_od_move_item($itemId,$destination,$od);$recallMoves[]=['id'=>$itemId,'folder'=>$source];}
     };
     $moveTracked((string)$file['onedrive_item_id'],$pendingFolder);
     $editQ=$db->prepare('SELECT * FROM document_file_editables WHERE document_file_id=? FOR UPDATE');$editQ->execute([$fileId]);
@@ -155,6 +155,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   header('Location: document_review.php');exit;
  }catch(Throwable $e){
   if($db->inTransaction()){
+   // Restore every OneDrive item moved by a recall if its database transaction fails.
+   if(isset($od)&&!empty($od['access_token'])){
+    foreach(array_reverse($recallMoves??[]) as $m){try{if($m['folder']!=='')qltk_od_move_item($m['id'],$m['folder'],$od);}catch(Throwable $compensationError){error_log('[QLTK_RECALL_RECOVERY] Could not restore item '.$m['id'].': '.$compensationError->getMessage());}}
+   }
    // Compensate OneDrive moves if the database transition did not commit.
    if(isset($od)&&!empty($od['access_token'])){
     foreach(array_reverse($movedEditableOld??[]) as $m){try{if($m['folder']!=='')qltk_od_move_item($m['id'],$m['folder'],$od);}catch(Throwable $compensationError){error_log('[QLTK_REVIEW_RECOVERY] Could not restore archived editable '.$m['id'].': '.$compensationError->getMessage());}}
