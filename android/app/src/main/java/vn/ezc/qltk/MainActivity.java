@@ -5,6 +5,10 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
+import android.content.ClipData;
+import android.webkit.MimeTypeMap;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import android.net.http.SslError;
 import android.os.Bundle;
 import android.graphics.Color;
@@ -213,15 +217,29 @@ public class MainActivity extends Activity {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
+                // Close any previous chooser callback before opening a new picker.
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = callback;
+
+                Intent picker = buildDocumentPickerIntent(params);
                 try {
-                    startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
+                    startActivityForResult(picker, FILE_CHOOSER_REQUEST);
+                    Log.i(TAG, "Opened Android document picker; mode="
+                            + params.getMode() + ", multiple="
+                            + (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE));
+                    return true;
                 } catch (ActivityNotFoundException ex) {
-                    filePathCallback = null;
-                    return false;
+                    Log.w(TAG, "Storage Access Framework unavailable; trying WebView default chooser", ex);
+                    try {
+                        startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
+                        return true;
+                    } catch (ActivityNotFoundException fallbackError) {
+                        Log.e(TAG, "No application can handle file selection", fallbackError);
+                        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                        filePathCallback = null;
+                        return false;
+                    }
                 }
-                return true;
             }
 
             @Override
@@ -267,11 +285,77 @@ public class MainActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    private Intent buildDocumentPickerIntent(WebChromeClient.FileChooserParams params) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+        String[] accepted = params == null ? null : params.getAcceptTypes();
+        ArrayList<String> mimeTypes = new ArrayList<>();
+        if (accepted != null) {
+            for (String item : accepted) {
+                if (item == null) continue;
+                for (String value : item.split(",")) {
+                    String type = value.trim().toLowerCase();
+                    if (type.isEmpty()) continue;
+                    if (type.startsWith(".")) {
+                        String ext = type.substring(1);
+                        String guessed = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                        if (guessed != null) type = guessed;
+                        else continue;
+                    }
+                    if (type.contains("/") && !mimeTypes.contains(type)) mimeTypes.add(type);
+                }
+            }
+        }
+
+        if (mimeTypes.isEmpty() || mimeTypes.contains("*/*")) {
+            intent.setType("*/*");
+        } else {
+            intent.setType(mimeTypes.get(0));
+            if (mimeTypes.size() > 1) {
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toArray(new String[0]));
+            }
+        }
+
+        boolean allowMultiple = params != null
+                && params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple);
+        return intent;
+    }
+
+    private Uri[] collectSelectedUris(Intent data) {
+        if (data == null) return null;
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        ArrayList<Uri> uris = new ArrayList<>();
+        ClipData clipData = data.getClipData();
+        if (clipData != null) {
+            for (int i = 0; i < clipData.getItemCount(); i++) {
+                Uri uri = clipData.getItemAt(i).getUri();
+                if (uri != null && unique.add(uri.toString())) uris.add(uri);
+            }
+        }
+        Uri single = data.getData();
+        if (single != null && unique.add(single.toString())) uris.add(single);
+        return uris.isEmpty() ? null : uris.toArray(new Uri[0]);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_CHOOSER_REQUEST && filePathCallback != null) {
-            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            if (filePathCallback == null) {
+                Log.w(TAG, "File picker returned but WebView callback was already cleared");
+                return;
+            }
+
+            Uri[] results = resultCode == RESULT_OK ? collectSelectedUris(data) : null;
+            // Keep compatibility with picker results whose URI is exposed only by WebView's parser.
+            if ((results == null || results.length == 0) && resultCode == RESULT_OK) {
+                results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            }
+            Log.i(TAG, "File picker result: resultCode=" + resultCode
+                    + ", selected=" + (results == null ? 0 : results.length));
             filePathCallback.onReceiveValue(results);
             filePathCallback = null;
         }
