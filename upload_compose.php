@@ -298,19 +298,19 @@ if($projectId){
   }finally{input.disabled=false;addButton.disabled=false;}
  });
  rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;});
- let uploadBusy=false;
+ let uploadBusy=false,batchRunning=false;
  function counts(){let done=0,failed=0,pending=0;pages.forEach(p=>{if(p.uploaded)done++;else if(p.failed)failed++;else pending++;});return {done,failed,pending,total:pages.length};}
  function refreshOverall(){
   const c=counts();
-  if(uploadBusy){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed)+' bản vẽ';return;}
+  if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed)+' bản vẽ';return;}
   if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
   if(c.failed){send.textContent='Gửi lại '+c.failed+' bản vẽ chưa thành công';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
   else{send.textContent='Gửi các trang vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
   send.disabled=c.total===0||(c.pending===0&&c.failed===0);
  }
- async function sendOne(i){
+ async function sendOne(i,fromBatch=false){
   const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');
-  if(!p||p.uploaded||uploadBusy)return;
+  if(!p||p.uploaded||uploadBusy||(batchRunning&&!fromBatch))return;
   const title=row.querySelector('.ptitle').value.trim();
   if(!title){row.querySelector('.ptitle').focus();overall.textContent='Hãy nhập tên cho bản vẽ này trước khi gửi.';return;}
   const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
@@ -337,12 +337,12 @@ if($projectId){
   if(uploadBusy)return;
   const missing=Array.from(rows.querySelectorAll('.page-row')).find(row=>!pages[Number(row.dataset.index)].uploaded&&!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
-  uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;send.textContent='Đang tải lên…';overall.textContent='Đang gửi các bản vẽ chưa thành công…';
-  for(let i=0;i<pages.length;i++){if(!pages[i].uploaded)await sendOne(i);}
-  uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();
+  batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;send.textContent='Đang tải lên…';overall.textContent='Đang gửi các bản vẽ chưa thành công…';
+  for(let i=0;i<pages.length;i++){if(!pages[i].uploaded)await sendOne(i,true);}
+  batchRunning=false;uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();
  });
  rows.addEventListener('click',function(e){
-  const retry=e.target.closest('.retry-one');if(!retry||uploadBusy)return;
+  const retry=e.target.closest('.retry-one');if(!retry||uploadBusy||batchRunning)return;
   const row=retry.closest('.page-row');if(!row)return;
   sendOne(Number(row.dataset.index));
  });
