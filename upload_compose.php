@@ -262,7 +262,8 @@ if($projectId){
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  function addRow(file,label,bundle){
-  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:bundle.pageNo,pageCount:bundle.pageCount,sourceIndex:bundle.sourceIndex,sourceMeta:bundle})-1;
+  const sourceMeta=bundle.sourceMeta||bundle;
+  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:Number(bundle.pageNo||0),pageCount:Number(bundle.pageCount||0),sourceIndex:bundle.sourceIndex,sourceMeta:sourceMeta})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại bản vẽ này</button></div></div>';
   rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
@@ -356,7 +357,7 @@ if($projectId){
     let sourceMeta=groups[page.source_group_key];
     if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_item_id,sourceSha256:page.source_file_sha256||'',sourceItemId:page.source_item_id||'',pageNos:new Set()};groups[page.source_group_key]=sourceMeta;existingByGroup[page.source_group_key]=[];}
     sourceMeta.pageNos.add(Number(page.source_page_no));
-    const row=addRow(null,(page.source_pdf_name||page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,sourceMeta);
+    const row=addRow(null,(page.source_pdf_name||page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,{key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceMeta:sourceMeta});
     if(page.thumbnail_url){const thumbImg=document.createElement('img');thumbImg.src=page.thumbnail_url;thumbImg.alt='Xem trước trang '+page.source_page_no;thumbImg.loading='lazy';row.querySelector('.thumb').replaceChildren(thumbImg);}
     const p=pages[pages.length-1];p.draftPageId=Number(page.id);
     if(!p.draftSaved&&!p.uploaded){
@@ -552,8 +553,18 @@ if($projectId){
   if(!selected.length){overall.textContent='Bạn chưa chọn trang nào để gửi.';return;}
   const missing=selected.find(row=>!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ được chọn chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
-  // Draft mode: persist every recovered/missing page and its editable files before
-  // submitting. Never fall through to the legacy upload_page path for a draft page.
+  // Refuse duplicate draft-page references before any upload. A restored page must
+  // retain its own source page number and draft_page_id.
+  const seenDraftIds=new Set(),seenSourcePages=new Set();
+  for(const row of selected){
+   const p=pages[Number(row.dataset.index)];
+   if(p.draftPageId){if(seenDraftIds.has(Number(p.draftPageId))){overall.textContent='Đã dừng: nhiều dòng đang trỏ tới cùng một trang bản nháp. Hãy tải lại bản nháp sau khi cập nhật QLTK.';return;}seenDraftIds.add(Number(p.draftPageId));}
+   const sourcePage=String(p.bundleKey)+'|'+String(p.pageNo);
+   if(seenSourcePages.has(sourcePage)){overall.textContent='Đã dừng: PDF nguồn có số trang bị lặp trong danh sách. Chưa có hồ sơ nào được gửi.';return;}
+   seenSourcePages.add(sourcePage);
+  }
+  // Draft mode: persist recovered/missing pages and editable files before submitting.
+  // Never fall through to the legacy upload_page path for a draft page.
   if(activeDraftId){
    send.disabled=true;overall.textContent='Đang lưu các trang bổ sung và file editable trước khi gửi duyệt…';
    const saved=await saveDraftAll();
