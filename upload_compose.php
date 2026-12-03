@@ -304,7 +304,7 @@ if($projectId){
   const c=counts();
   if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed)+' bản vẽ';return;}
   if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
-  if(c.failed){send.textContent='Gửi lại '+c.failed+' bản vẽ chưa thành công';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
+  if(c.failed){send.textContent=c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
   else{send.textContent='Gửi các trang vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
   send.disabled=c.total===0||(c.pending===0&&c.failed===0);
  }
