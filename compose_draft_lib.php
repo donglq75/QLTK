@@ -104,6 +104,22 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     return ['draft_page_id'=>$pageId,'editable_count'=>$editableCount,'page_file_saved'=>!empty($page['page_onedrive_item_id'])||!empty($pageUploaded['id']),'saved'=>true];
 }
 
+function ucd_verify_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $post,array $files): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    $group=trim((string)($post['source_group_key']??''));$pageCount=(int)($post['page_count']??0);
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
+    if(empty($files['source_pdf'])||(int)($files['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF cần đối chiếu.');
+    $file=$files['source_pdf'];$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);
+    if($sig!=='%PDF-')ucd_fail('Tệp được chọn không phải PDF hợp lệ.');
+    $sha=hash_file('sha256',$tmp)?:'';
+    $q=$db->prepare('SELECT file_sha256,page_count FROM compose_draft_sources WHERE draft_id=? AND source_group_key=? LIMIT 1');$q->execute([$draftId,$group]);$source=$q->fetch();
+    if(!$source)ucd_fail('Không tìm thấy PDF nguồn đã lưu cho nhóm này.');
+    if(!hash_equals((string)$source['file_sha256'],$sha))ucd_fail('PDF được chọn không trùng khớp file nguồn đã lưu. Không bổ sung trang để tránh ghép nhầm hồ sơ.');
+    if((int)$source['page_count']!==$pageCount)ucd_fail('Số trang PDF không khớp dữ liệu bản nháp.');
+    return ['verified'=>true,'sha256'=>$sha,'page_count'=>$pageCount];
+}
+
 function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $post,array $files,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
@@ -157,7 +173,7 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này không còn ở trạng thái chỉnh sửa.');
-    $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.id');
+    $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.file_sha256 AS source_file_sha256,s.file_name AS source_stored_name,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.source_group_key,p.source_page_no');
     $q->execute([$draftId]);$pages=$q->fetchAll();
     foreach($pages as &$page){
         $e=$db->prepare('SELECT id,original_filename,file_extension,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$e->execute([(int)$page['id']]);$page['editables']=$e->fetchAll();
@@ -173,6 +189,30 @@ function ucd_od_move_rename(string $itemId,string $folderId,string $name,array $
     $payload=json_encode(['name'=>$name,'parentReference'=>['id'=>$folderId]],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
     $r=qltk_od_http($url,['Authorization: Bearer '.$token['access_token'],'Content-Type: application/json'],$payload,'PATCH');
     return $r['json'];
+}
+
+function ucd_delete_draft(PDO $db,int $userId,int $draftId,array $od): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);
+    if((string)$draft['status']!=='draft')ucd_fail('Chỉ có thể xóa bản nháp còn ở trạng thái chỉnh sửa.');
+    $token=qltk_od_token($od);$headers=['Authorization: Bearer '.$token['access_token']];
+    $deleted=0;$skipped=0;
+    $q=$db->prepare("SELECT id,page_onedrive_item_id FROM compose_draft_pages WHERE draft_id=? AND status<>'submitted'");$q->execute([$draftId]);$pages=$q->fetchAll();
+    foreach($pages as $page){
+        if(!empty($page['page_onedrive_item_id'])){
+            qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$page['page_onedrive_item_id']),$headers,null,'DELETE',true);$deleted++;
+        }
+        $e=$db->prepare('SELECT onedrive_item_id FROM compose_draft_editables WHERE draft_page_id=?');$e->execute([(int)$page['id']]);
+        foreach($e->fetchAll(PDO::FETCH_COLUMN) as $itemId){if($itemId!==''){qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$itemId),$headers,null,'DELETE',true);$deleted++;}}
+    }
+    $sources=$db->prepare("SELECT s.onedrive_item_id FROM compose_draft_sources s WHERE s.draft_id=? AND NOT EXISTS (SELECT 1 FROM document_submission_sources x WHERE x.submission_group_key=s.source_group_key)");
+    $sources->execute([$draftId]);
+    foreach($sources->fetchAll(PDO::FETCH_COLUMN) as $itemId){if($itemId!==''){qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$itemId),$headers,null,'DELETE',true);$deleted++;}}
+    // Remove the dedicated folder only after its draft-owned contents have been deleted.
+    if(!empty($draft['onedrive_folder_id'])){
+        qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$draft['onedrive_folder_id']),$headers,null,'DELETE',true);
+    }
+    $db->prepare('DELETE FROM compose_drafts WHERE id=? AND user_id=?')->execute([$draftId,$userId]);
+    return ['deleted'=>true,'deleted_files'=>$deleted,'skipped_submitted_pages'=>$skipped];
 }
 
 function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $od): array {
