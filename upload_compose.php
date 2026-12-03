@@ -342,7 +342,13 @@ if($projectId){
      sourceInput.addEventListener('change',function(){sourceMeta.sourceFile=sourceInput.files&&sourceInput.files[0]?sourceInput.files[0]:null;});
      recover.appendChild(sourceInput);row.querySelector('.page-fields').appendChild(recover);sourceMeta.recoveryInputAdded=true;
     }
-    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=true;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
+    const p=pages[pages.length-1];p.draftPageId=Number(page.id);
+    if(!p.draftSaved&&!p.uploaded){
+     const recoverPage=document.createElement('label');recoverPage.className='wide';recoverPage.textContent='Bổ sung PDF trang đã tách (chưa lưu thành công)';
+     const pageInput=document.createElement('input');pageInput.type='file';pageInput.accept='application/pdf,.pdf';pageInput.className='page-pdf-recover';
+     pageInput.addEventListener('change',function(){p.file=pageInput.files&&pageInput.files[0]?pageInput.files[0]:null;p.originalPageName=p.file?p.file.name:p.originalPageName;p.draftDirty=true;});
+     recoverPage.appendChild(pageInput);row.querySelector('.page-fields').appendChild(recoverPage);
+    }p.draftSaved=!!page.page_onedrive_item_id;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
     row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(sourceMeta.draftSourceSaved?'Đã lưu nháp trên OneDrive · PDF sẵn sàng':'Thiếu PDF gốc · cần bổ sung trước khi gửi');if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
     if(page.editables&&page.editables.length){const note=document.createElement('div');note.className='scrollnote';note.textContent='File nguồn đã lưu: '+page.editables.map(x=>x.original_filename).join(', ');row.querySelector('.editable-saved').appendChild(note);}
