@@ -43,7 +43,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
   }
   if($action==='save_draft_page'){
    $draftId=(int)($_POST['draft_id']??0);
-   $result=ucd_save_page($db,$userId,$draftId,$_POST,$_FILES,$od);
+   $result=ucd_save_page($db,$userId,$isAdmin,$draftId,$_POST,$_FILES,$od);
    uc_json(['ok'=>true]+$result);
   }
   if($action==='list_drafts'){
@@ -51,7 +51,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_json(['ok'=>true,'drafts'=>$drafts]);
   }
   if($action==='load_draft'){
-   $result=ucd_load_draft($db,$userId,(int)($_POST['draft_id']??0));
+   $result=ucd_load_draft($db,$userId,$isAdmin,(int)($_POST['draft_id']??0));
    uc_json(['ok'=>true]+$result);
   }
   if($action==='submit_draft_page'){
