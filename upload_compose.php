@@ -312,10 +312,7 @@ if($projectId){
       await postCompose(ef);
      }
      if(newEditables.length)editableInput.value='';
-     const countResult=await postCompose((()=>{const x=new FormData();x.append('action','load_draft');x.append('csrf',csrf);x.append('draft_id',activeDraftId);return x;})());
-     const savedPage=countResult.pages.find(x=>Number(x.id)===Number(p.draftPageId));
-     const editableCount=savedPage&&savedPage.editables?savedPage.editables.length:0;
-     row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · '+editableCount+' file nguồn';row.querySelector('.page-state').className='page-state success';saved++;
+     row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · PDF và file nguồn đã được đồng bộ';row.querySelector('.page-state').className='page-state success';saved++;
     }catch(e){p.draftDirty=true;row.querySelector('.page-state').textContent='Lỗi lưu nháp: '+e.message;row.querySelector('.page-state').className='page-state fail';failed++;}
     draftState.textContent='Đã lưu '+saved+'/'+pages.length+' trang'+(failed?' · lỗi '+failed:'')+'.';
     await yieldToBrowser();
