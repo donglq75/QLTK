@@ -300,7 +300,7 @@ if($projectId){
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     if(p.file&&!p.draftSaved)fd.append('page_file',p.file,p.file.name);
     try{
-     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=true;p.draftDirty=false;
+     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved&&p.sourceMeta.sourceFile){
       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
@@ -350,7 +350,7 @@ if($projectId){
      recoverPage.appendChild(pageInput);row.querySelector('.page-fields').appendChild(recoverPage);
     }p.draftSaved=!!page.page_onedrive_item_id;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
-    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(sourceMeta.draftSourceSaved?'Đã lưu nháp trên OneDrive · PDF sẵn sàng':'Thiếu PDF gốc · cần bổ sung trước khi gửi');if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
+    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(!p.draftSaved?'Thiếu PDF trang · cần bổ sung file đã tách':(!sourceMeta.draftSourceSaved?'Thiếu PDF gốc · cần bổ sung trước khi gửi':'Đã lưu nháp trên OneDrive · PDF sẵn sàng'));if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
     if(page.editables&&page.editables.length){const note=document.createElement('div');note.className='scrollnote';note.textContent='File nguồn đã lưu: '+page.editables.map(x=>x.original_filename).join(', ');row.querySelector('.editable-saved').appendChild(note);}
    });
    lockDraftScope();saveDraftButton.disabled=!pages.length;send.disabled=!pages.length;refreshOverall();draftState.textContent='Đã mở bản nháp #'+activeDraftId+'. Bạn có thể tiếp tục chỉnh sửa hoặc gửi duyệt.';
