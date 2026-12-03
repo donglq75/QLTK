@@ -68,8 +68,9 @@ function ucd_upload_input_file(array $file, string $kind, string $draftFolderId,
     return qltk_od_upload_to_folder($tmp,$targetName,$draftFolderId,$od);
 }
 
-function ucd_save_page(PDO $db, int $userId, int $draftId, array $post, array $files, array $od): array {
+function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array $post, array $files, array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
+    ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft') ucd_fail('Bản nháp này đã được phát hành hoặc không còn ở trạng thái chỉnh sửa.');
     $group=trim((string)($post['source_group_key']??''));
     $pageNo=(int)($post['page_no']??0);$pageCount=(int)($post['page_count']??0);
@@ -138,8 +139,9 @@ function ucd_list_drafts(PDO $db,int $userId,int $projectId=0): array {
     $q=$db->prepare($sql);$q->execute($args);return $q->fetchAll();
 }
 
-function ucd_load_draft(PDO $db,int $userId,int $draftId): array {
+function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
+    ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này không còn ở trạng thái chỉnh sửa.');
     $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_page_count,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.id');
     $q->execute([$draftId]);$pages=$q->fetchAll();
