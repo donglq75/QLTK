@@ -4,7 +4,7 @@
 
 CREATE TABLE document_file_editables (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  document_file_id BIGINT UNSIGNED NOT NULL,
+  document_file_id INT UNSIGNED NOT NULL,
   file_name VARCHAR(255) NOT NULL,
   original_filename VARCHAR(255) NOT NULL DEFAULT '',
   file_extension VARCHAR(20) NOT NULL DEFAULT '',
