@@ -46,6 +46,7 @@ CREATE TABLE compose_draft_pages (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   draft_id INT UNSIGNED NOT NULL,
   source_group_key CHAR(36) NOT NULL,
+  source_pdf_name VARCHAR(255) NOT NULL DEFAULT '',
   source_page_no SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   source_page_count SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   original_page_name VARCHAR(255) NOT NULL DEFAULT '',
