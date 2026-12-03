@@ -84,48 +84,53 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     $q->execute([$draftId,$group,$pageNo]);$page=$q->fetch();
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
     $pageId=(int)$page['id'];
-    $q=$db->prepare('SELECT * FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');
-    $q->execute([$draftId,$group]);$source=$q->fetch();
-    if(!$source){
-        if(empty($files['source_pdf'])||(int)($files['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa lưu được PDF nguồn. Hãy giữ file PDF gốc và thử lưu nháp lại.');
-        $sourceFile=$files['source_pdf'];$sourceOriginal=basename((string)$sourceFile['name']);
-        $sourceNameStored='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$sourceOriginal);
-        $sourceUploaded=ucd_upload_input_file($sourceFile,'PDF nguồn',$draft['onedrive_folder_id'],$od,$sourceNameStored);
-        $sourceTmp=(string)$sourceFile['tmp_name'];
-        $si=$db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)');
-        $si->execute([$draftId,$group,$sourceOriginal,$pageCount,(string)($sourceUploaded['name']??$sourceNameStored),(int)($sourceUploaded['size']??$sourceFile['size']),hash_file('sha256',$sourceTmp)?:'',(string)($sourceUploaded['id']??''),(string)($sourceUploaded['webUrl']??'')]);
-    }else{
-        $db->prepare('UPDATE compose_draft_sources SET page_count=?,source_name=? WHERE id=?')->execute([$pageCount,$sourceName?:$source['source_name'],(int)$source['id']]);
-    }
-    $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
-    if(empty($page['page_onedrive_item_id'])){
-        if(empty($files['page_file'])||(int)($files['page_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa lưu được PDF trang '.$pageNo.'. Hãy thử lưu nháp lại.');
-        $pageFile=$files['page_file'];$pdf=$tmp=(string)$pageFile['tmp_name'];
+    if(empty($page['page_onedrive_item_id']) && !empty($files['page_file']) && (int)($files['page_file']['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_OK){
+        $pageFile=$files['page_file'];$tmp=(string)$pageFile['tmp_name'];
         $fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp trang không phải PDF hợp lệ.');
         $pageStored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$pageFile['name']));
-        $pageUploaded=ucd_upload_input_file($pageFile,'PDF trang',$draft['onedrive_folder_id'],$od,$pageStored);
+        $pageUploaded=ucd_upload_input_file($pageFile,'PDF trang',(string)$draft['onedrive_folder_id'],$od,$pageStored);
         $db->prepare('UPDATE compose_draft_pages SET page_file_name=?,page_file_size=?,page_file_sha256=?,page_onedrive_item_id=?,page_onedrive_url=? WHERE id=?')
            ->execute([(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),hash_file('sha256',$tmp)?:'',(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??''),$pageId]);
     }
-    $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
-    if(isset($files['editable_files'])&&is_array($files['editable_files']['name']??null)){
-        if(count($files['editable_files']['name'])>10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
-        foreach($files['editable_files']['name'] as $i=>$original){
-            $err=(int)($files['editable_files']['error'][$i]??UPLOAD_ERR_NO_FILE);if($err===UPLOAD_ERR_NO_FILE)continue;if($err!==UPLOAD_ERR_OK)ucd_fail('Không nhận được file editable thứ '.($i+1).'.');
-            $tmp=(string)$files['editable_files']['tmp_name'][$i];$size=(int)$files['editable_files']['size'][$i];$original=basename((string)$original);$ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
-            if(!in_array($ext,$allowed,true))ucd_fail('Định dạng editable không hỗ trợ: '.$original);
-            if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
-            $sha=hash_file('sha256',$tmp)?:'';$check=$db->prepare('SELECT id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);if($check->fetchColumn())continue;
-            $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);$stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($sha,0,12).'_'.$safe;
-            $uploaded=qltk_od_upload_to_folder($tmp,$stored,(string)$draft['onedrive_folder_id'],$od);
-            $mime=function_exists('mime_content_type')?(mime_content_type($tmp)?:'application/octet-stream'):'application/octet-stream';
-            $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
-            $ins->execute([$pageId,$original,$ext,(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
-        }
-    }
-    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
     $q=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$q->execute([$pageId]);$editableCount=(int)$q->fetchColumn();
-    return ['draft_page_id'=>$pageId,'editable_count'=>$editableCount,'saved'=>true];
+    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+    return ['draft_page_id'=>$pageId,'editable_count'=>$editableCount,'page_file_saved'=>!empty($page['page_onedrive_item_id'])||!empty($pageUploaded['id']),'saved'=>true];
+}
+
+function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $post,array $files,array $od): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    $group=trim((string)($post['source_group_key']??''));$sourceName=basename((string)($post['source_name']??''));$pageCount=(int)($post['page_count']??0);
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
+    $q=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetchColumn();
+    if($existing)return ['saved'=>true,'already_saved'=>true];
+    if(empty($files['source_pdf'])||(int)($files['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF nguồn.');
+    $file=$files['source_pdf'];$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp nguồn không phải PDF hợp lệ.');
+    $original=basename((string)$file['name']);$stored='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
+    $uploaded=ucd_upload_input_file($file,'PDF nguồn',(string)$draft['onedrive_folder_id'],$od,$stored);
+    $ins=$db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)');
+    $ins->execute([$draftId,$group,$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+    return ['saved'=>true];
+}
+
+function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $files,array $od): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
+    if(empty($files['editable_file'])||(int)($files['editable_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Không nhận được file nguồn editable.');
+    $file=$files['editable_file'];$tmp=(string)$file['tmp_name'];$size=(int)$file['size'];$original=basename((string)$file['name']);$ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
+    $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
+    if(!in_array($ext,$allowed,true))ucd_fail('Định dạng editable không hỗ trợ: '.$original);
+    if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
+    $sha=hash_file('sha256',$tmp)?:'';$check=$db->prepare('SELECT id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);if($check->fetchColumn())return ['saved'=>true,'duplicate'=>true];
+    $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);$stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($sha,0,12).'_'.$safe;
+    $uploaded=qltk_od_upload_to_folder($tmp,$stored,(string)$draft['onedrive_folder_id'],$od);
+    $mime=function_exists('mime_content_type')?(mime_content_type($tmp)?:'application/octet-stream'):'application/octet-stream';
+    $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
+    $ins->execute([$pageId,$original,$ext,(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+    return ['saved'=>true,'duplicate'=>false];
 }
 
 function ucd_get_owned_draft_page(PDO $db,int $draftId,int $pageId): array {
