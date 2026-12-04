@@ -27,6 +27,9 @@ jobs:
           php -l released_products.php
           php -l project_directory.php
           php -l dashboard.php
+          php -l profile.php
+          php -l forgot_password.php
+          php -l reset_password.php
           php -l resubmit_rejected.php
 
       - name: Check embedded JavaScript syntax
