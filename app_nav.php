@@ -44,12 +44,14 @@ function qltk_nav_items(array $roles, string $active): array {
     }
 
     if ($roles['specialist']) {
+        $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Công việc của tôi');
         $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Công việc của tôi');
         $add($items, 'library', 'Lịch sử tệp', 'document_library.php', 'Công việc của tôi');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Công việc của tôi');
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Công việc của tôi');
     }
     if ($roles['project_lead']) {
+        $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Điều hành Project');
         $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
         $add($items, 'directory', 'Project Directory', 'project_directory.php', 'Điều hành Project');
         $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Điều hành Project');
@@ -61,6 +63,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
     }
     if ($roles['director']) {
+        $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Giám sát');
         $add($items, 'review', 'Duyệt cuối', 'document_review.php', 'Giám sát');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Giám sát');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Giám sát');
@@ -107,7 +110,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
     $logoutToken = htmlspecialchars((string)$_SESSION['csrf'], ENT_QUOTES, 'UTF-8');
     echo '<header class="qltk-topbar"><button class="qltk-menu-button" type="button" aria-label="Mở menu" aria-expanded="false" onclick="qltkToggleMenu()">☰</button>';
-    echo '<a class="qltk-brand" href="index.php">' . $safeApp . '</a>';
+    echo '<a class="qltk-brand" href="' . ($roles['admin'] ? 'index.php' : 'dashboard.php') . '">' . $safeApp . '</a>';
     echo '<div class="qltk-user">' . $userName . '<small>' . htmlspecialchars($roleText, ENT_QUOTES, 'UTF-8') . '</small></div>';
     echo '<form method="post" action="index.php" style="margin:0"><input type="hidden" name="csrf" value="' . $logoutToken . '"><button type="submit" name="logout" value="1" style="border:1px solid #dce4ee;background:#fff;color:#18304e;border-radius:8px;padding:9px 11px;cursor:pointer">Thoát</button></form></header>';
     echo '<div class="qltk-drawer-backdrop" id="qltkBackdrop" onclick="qltkToggleMenu(false)"></div>';
