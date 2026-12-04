@@ -141,11 +141,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='lead_review'){
    if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Chỉ Chủ nhiệm dự án được duyệt bước này.');
    if($pkg['status']!=='pending_lead')rp_fail('Gói không ở trạng thái chờ Chủ nhiệm duyệt.');
-   $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');
+   $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');if($decision==='rejected'&&$comments==='')rp_fail('Khi trả về, bắt buộc nhập lý do để Chuyên viên chỉnh sửa.');
    $next=$decision==='rejected'?'returned_to_specialist':'pending_director';
    $db->prepare('UPDATE design_release_packages SET status=?,lead_reviewed_by=?,lead_reviewed_at=NOW(),lead_decision=?,lead_comments=? WHERE id=?')->execute([$next,$userId,$decision,$comments,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'lead_reviewed',?,?,?,?)")->execute([$id,$pkg['status'],$next,$userId,$comments]);
-   $_SESSION['release_package_notice']=$decision==='approved'?($next==='approved_for_release'?'CN đã duyệt gói phối hợp nội bộ; gói sẵn sàng phát hành.':'CN đã duyệt; gói chuyển GĐB duyệt cuối.'):'CN yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+   $_SESSION['release_package_notice']=$decision==='approved'?'CN đã duyệt; gói chuyển GĐB duyệt cuối.':'CN yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='director_review'){
    if(!$isDirector&&!$isAdmin)rp_fail('Chỉ GĐB được duyệt cấp cuối.');
