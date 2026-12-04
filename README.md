@@ -117,3 +117,5 @@ New pages: `user_management.php`, `project_structure.php`, and `document_review.
 - CN duyệt gói phối hợp nội bộ là cấp cuối; các mục đích phát hành ra ngoài chuyển tiếp GĐB duyệt.
 - Sau khi được duyệt, CN xác nhận đã phát hành; gói chuyển trạng thái released và các thành phần không còn cho chỉnh sửa.
 - Bản thử nghiệm hiện chưa gửi thông báo, chưa xuất PDF/index phát hành và chưa khóa thao tác thu hồi hồ sơ GĐB. Các phần này sẽ được nối tiếp sau kiểm thử nghiệp vụ.
+
+- Chủ nhiệm có thể cập nhật trạng thái triển khai thực tế và ghi chú sau phát hành (đấu thầu, ký hợp đồng, thi công, hoàn thành); các thay đổi được ghi vào nhật ký gói.
