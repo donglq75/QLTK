@@ -48,6 +48,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $implementation=(string)($_POST['implementation_status']??'not_issued');$allowedImplementation=['not_issued','tendering','tendered','contracted','under_construction','completed'];if(!in_array($implementation,$allowedImplementation,true))rp_fail('Trạng thái triển khai không hợp lệ.');
    $recipientName=trim((string)($_POST['recipient_name']??''));$recipientDiscipline=(int)($_POST['recipient_discipline_id']??0);
    if($purpose==='coordination_internal'&&$recipientDiscipline<1)rp_fail('Hãy chọn bộ môn nhận phối hợp.');
+   if($purpose==='coordination_internal'){$rq=$db->prepare('SELECT id FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$rq->execute([$recipientDiscipline,$pid]);if(!$rq->fetchColumn())rp_fail('Bộ môn nhận phối hợp chưa được xác nhận trong cấu trúc Project.');}
    if($purpose!=='coordination_internal'&&$recipientName==='')rp_fail('Hãy nhập Ban/đơn vị nhận phát hành.');
    $db->beginTransaction();
    $db->prepare("INSERT INTO design_release_packages(project_id,project_area_id,project_building_id,project_stage_id,package_code,title,purpose,purpose_detail,issuing_discipline_id,design_stage,scope_description,basis_notes,implementation_status,recipient_type,recipient_name,status,created_by) VALUES(?,?,?,?,'PENDING',?,?,?,?,?,?,?,?,?,?, 'draft',?)")
