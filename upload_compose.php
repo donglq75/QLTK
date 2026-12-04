@@ -519,7 +519,9 @@ if($projectId){
  async function sendOne(i,fromBatch=false){
   const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');
   if(!p||p.uploaded||uploadBusy||(batchRunning&&!fromBatch))return;
-  if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc. Hãy chọn lại PDF nguồn và lưu bản nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
+  // A fresh submission already holds the original PDF in memory and sends it once
+  // with the first page. Require a persisted source only when working in Draft mode.
+  if(activeDraftId&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc trong bản nháp. Hãy bổ sung PDF nguồn và lưu nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
   if(p.draftPageId&&!p.draftSaved){state.textContent='Thiếu PDF trang trên OneDrive. Hãy bổ sung PDF trang và lưu bản nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
   const title=row.querySelector('.ptitle').value.trim();
   if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
