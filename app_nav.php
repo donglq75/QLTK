@@ -96,6 +96,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     if ($roles['project_lead']) $roleLabels[] = 'Chủ nhiệm';
     if ($roles['director']) $roleLabels[] = 'GĐB';
     $roleText = $roleLabels ? implode(' · ', $roleLabels) : 'Thành viên';
+    $userId = (int)($_SESSION['uid'] ?? 0);
     $userName = htmlspecialchars((string)($_SESSION['name'] ?? 'Người dùng'), ENT_QUOTES, 'UTF-8');
     $avatarPath = '';
     if ($userId > 0) { $avatarQ=$db->prepare('SELECT avatar_path FROM users WHERE id=? LIMIT 1'); $avatarQ->execute([$userId]); $avatarPath=(string)($avatarQ->fetchColumn() ?: ''); }
