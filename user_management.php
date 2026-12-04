@@ -7,21 +7,17 @@ ini_set('session.cookie_samesite', 'Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);
 session_start();
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
-$isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
-$roleCheck = $dbRoleCheck = null;
-if (!$isSystemAdmin) {
-    $roleCheck = $dbRoleCheck = true;
-    // GĐB may assign project roles, but cannot create/delete accounts or alter system administrators.
-    $cfgCheck = require __DIR__.'/config.php';
-    $checkDb = new PDO('mysql:host='.$cfgCheck['db_host'].';dbname='.$cfgCheck['db_name'].';charset=utf8mb4',$cfgCheck['db_user'],$cfgCheck['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
-    $check = $checkDb->prepare("SELECT 1 FROM project_user_roles WHERE user_id=? AND role_key='director' AND active=1 LIMIT 1");
-    $check->execute([(int)$_SESSION['uid']]);
-    if (!$check->fetchColumn()) { http_response_code(403); exit('Chỉ Admin hệ thống hoặc GĐB được quản lý phân vai.'); }
-}
 $cfgFile=__DIR__.'/config.php';
 if (!is_file($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+$isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
+if (!$isSystemAdmin) {
+    // GĐB may assign project roles, but cannot create/delete accounts or alter system administrators.
+    $check = $db->prepare("SELECT 1 FROM project_user_roles WHERE user_id=? AND role_key='director' AND active=1 LIMIT 1");
+    $check->execute([(int)$_SESSION['uid']]);
+    if (!$check->fetchColumn()) { http_response_code(403); exit('Chỉ Admin hệ thống hoặc GĐB được quản lý phân vai.'); }
+}
 function uh($v): string { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
 function ucsrf(): string { if(empty($_SESSION['user_admin_csrf'])) $_SESSION['user_admin_csrf']=bin2hex(random_bytes(32)); return $_SESSION['user_admin_csrf']; }
 $error=''; $notice='';
