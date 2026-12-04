@@ -30,6 +30,7 @@ function qltk_nav_items(array $roles, string $active): array {
 
     if ($roles['admin']) {
         $add($items, 'projects', 'Dự án', 'index.php?page=projects', 'Quản lý');
+        $add($items, 'directory', 'Project Directory', 'project_directory.php', 'Quản lý');
         $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Quản lý');
         $add($items, 'structure', 'Cấu trúc Project', 'project_structure.php', 'Quản lý');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
@@ -50,6 +51,7 @@ function qltk_nav_items(array $roles, string $active): array {
     }
     if ($roles['project_lead']) {
         $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
+        $add($items, 'directory', 'Project Directory', 'project_directory.php', 'Điều hành Project');
         $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Điều hành Project');
         $add($items, 'structure', 'Cấu trúc WBS', 'project_structure.php', 'Điều hành Project');
         $add($items, 'upload', 'Danh mục TVTK', 'upload_compose.php', 'Điều hành Project');
