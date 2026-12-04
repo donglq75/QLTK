@@ -28,6 +28,10 @@ $isDirector = (bool)$directorQ->fetchColumn();
 $roleQ = $db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
 $roleQ->execute([(int)$_SESSION['uid']]);
 $leadProjectIds = array_values(array_unique(array_map('intval', $roleQ->fetchAll(PDO::FETCH_COLUMN))));
+$specialistQ = $db->prepare("SELECT DISTINCT project_id FROM project_user_roles WHERE user_id=? AND role_key='specialist' AND active=1 AND project_id IS NOT NULL");
+$specialistQ->execute([(int)$_SESSION['uid']]);
+$specialistProjectIds = array_values(array_unique(array_map('intval', $specialistQ->fetchAll(PDO::FETCH_COLUMN))));
+$viewProjectIds = array_values(array_unique(array_merge($leadProjectIds, $specialistProjectIds)));
 $canManageProject = $isSystemAdmin || count($leadProjectIds) > 0;
 $error = '';
 $notice = '';
@@ -244,10 +248,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($isSystemAdmin || $isDirector) {
     // GĐB có quyền xem MPP của mọi dự án; quyền ghi vẫn chỉ dành cho Admin/CN.
     $projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
-} elseif ($leadProjectIds) {
-    $marks = implode(',', array_fill(0, count($leadProjectIds), '?'));
+} elseif ($viewProjectIds) {
+    // CN xem các dự án được giao; CV xem các dự án có phân công chuyên viên.
+    // Việc xem MPP không phụ thuộc ánh xạ WBS và không cấp quyền nhập/sửa.
+    $marks = implode(',', array_fill(0, count($viewProjectIds), '?'));
     $q = $db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') ORDER BY name');
-    $q->execute($leadProjectIds); $projects = $q->fetchAll();
+    $q->execute($viewProjectIds); $projects = $q->fetchAll();
 } else {
     $projects = [];
 }
