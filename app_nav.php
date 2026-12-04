@@ -97,12 +97,15 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     if ($roles['director']) $roleLabels[] = 'GĐB';
     $roleText = $roleLabels ? implode(' · ', $roleLabels) : 'Thành viên';
     $userName = htmlspecialchars((string)($_SESSION['name'] ?? 'Người dùng'), ENT_QUOTES, 'UTF-8');
+    $avatarPath = '';
+    if ($userId > 0) { $avatarQ=$db->prepare('SELECT avatar_path FROM users WHERE id=? LIMIT 1'); $avatarQ->execute([$userId]); $avatarPath=(string)($avatarQ->fetchColumn() ?: ''); }
+    $avatarHtml = (strpos($avatarPath, 'uploads/avatars/') === 0) ? '<img class="qltk-avatar" src="' . htmlspecialchars($avatarPath, ENT_QUOTES, 'UTF-8') . '" alt="Ảnh đại diện">' : '';
     $safeApp = htmlspecialchars($appName, ENT_QUOTES, 'UTF-8');
     echo '<style>
     .qltk-topbar{position:sticky;top:0;z-index:50;height:64px;background:#fff;border-bottom:1px solid #dce4ee;display:flex;align-items:center;gap:14px;padding:0 18px;color:#18304e}
     .qltk-menu-button{width:42px;height:42px;border:1px solid #dce4ee;border-radius:10px;background:#fff;color:#18304e;font-size:23px;line-height:1;cursor:pointer}
     .qltk-brand{font-size:18px;font-weight:750;color:#1556a2;text-decoration:none}
-    .qltk-user{margin-left:auto;text-align:right;font-size:13px}.qltk-user small{display:block;color:#64758b;margin-top:3px}
+    .qltk-user{margin-left:auto;text-align:right;font-size:13px;display:flex;align-items:center;gap:9px}.qltk-user small{display:block;color:#64758b;margin-top:3px}.qltk-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid #dce4ee;background:#eef3f8}
     .qltk-drawer-backdrop{display:none;position:fixed;inset:64px 0 0;background:rgba(15,31,52,.32);z-index:48}
     .qltk-drawer{position:fixed;z-index:49;top:64px;bottom:0;left:0;width:min(310px,86vw);background:#fff;border-right:1px solid #dce4ee;box-shadow:12px 0 30px rgba(18,42,70,.12);padding:18px 14px;transform:translateX(-105%);transition:transform .2s ease;overflow:auto}
     .qltk-drawer.open{transform:translateX(0)}.qltk-drawer-backdrop.open{display:block}
@@ -116,7 +119,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     $logoutToken = htmlspecialchars((string)$_SESSION['csrf'], ENT_QUOTES, 'UTF-8');
     echo '<header class="qltk-topbar"><button class="qltk-menu-button" type="button" aria-label="Mở menu" aria-expanded="false" onclick="qltkToggleMenu()">☰</button>';
     echo '<a class="qltk-brand" href="' . ($roles['admin'] ? 'index.php' : 'dashboard.php') . '">' . $safeApp . '</a>';
-    echo '<div class="qltk-user">' . $userName . '<small>' . htmlspecialchars($roleText, ENT_QUOTES, 'UTF-8') . '</small></div>';
+    echo '<div class="qltk-user">' . $avatarHtml . '<span>' . $userName . '<small>' . htmlspecialchars($roleText, ENT_QUOTES, 'UTF-8') . '</small></span></div>';
     echo '<form method="post" action="index.php" style="margin:0"><input type="hidden" name="csrf" value="' . $logoutToken . '"><button type="submit" name="logout" value="1" style="border:1px solid #dce4ee;background:#fff;color:#18304e;border-radius:8px;padding:9px 11px;cursor:pointer">Thoát</button></form></header>';
     echo '<div class="qltk-drawer-backdrop" id="qltkBackdrop" onclick="qltkToggleMenu(false)"></div>';
     echo '<aside class="qltk-drawer" id="qltkDrawer" aria-label="Điều hướng QLTK">';
