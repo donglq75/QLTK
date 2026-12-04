@@ -24,6 +24,8 @@ jobs:
           php -l onedrive_lib.php
           php -l project_structure.php
           php -l release_packages.php
+          php -l released_products.php
+          php -l project_directory.php
           php -l resubmit_rejected.php
 
       - name: Check embedded JavaScript syntax
