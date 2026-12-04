@@ -26,6 +26,7 @@ jobs:
           php -l release_packages.php
           php -l released_products.php
           php -l project_directory.php
+          php -l dashboard.php
           php -l resubmit_rejected.php
 
       - name: Check embedded JavaScript syntax
