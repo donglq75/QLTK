@@ -59,7 +59,7 @@ if($roles['project_lead']){$pkgScopes[]=$leadPkgScope;$pkgParams[]=$userId;}
 if($roles['director']){$pkgScopes[]=$directorPkgScope;$pkgParams[]=$userId;}
 $packageRows=[];
 if($pkgScopes){
- $sql="SELECT rp.id,rp.project_id,rp.package_code,rp.title,rp.status,rp.purpose,rp.created_at,rp.released_at,p.code project_code,p.name project_name,d.name discipline_name FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id JOIN disciplines d ON d.id=rp.issuing_discipline_id WHERE (".implode(' OR ',$pkgScopes).") ORDER BY CASE rp.status WHEN 'returned_to_specialist' THEN 1 WHEN 'pending_lead' THEN 2 WHEN 'pending_director' THEN 3 WHEN 'draft' THEN 4 ELSE 5 END,rp.created_at DESC,rp.id DESC LIMIT 10";
+ $sql="SELECT rp.id,rp.project_id,rp.package_code,rp.title,rp.status,rp.purpose,rp.created_at,rp.released_at,(SELECT e.details FROM design_release_package_events e WHERE e.package_id=rp.id ORDER BY e.created_at DESC,e.id DESC LIMIT 1) latest_event_details,p.code project_code,p.name project_name,d.name discipline_name FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id JOIN disciplines d ON d.id=rp.issuing_discipline_id WHERE (".implode(' OR ',$pkgScopes).") ORDER BY CASE rp.status WHEN 'returned_to_specialist' THEN 1 WHEN 'pending_lead' THEN 2 WHEN 'pending_director' THEN 3 WHEN 'draft' THEN 4 ELSE 5 END,rp.created_at DESC,rp.id DESC LIMIT 10";
  $q=$db->prepare($sql);$q->execute($pkgParams);$packageRows=$q->fetchAll();
 }
 $docScopes=[];$docParams=[];
@@ -99,8 +99,8 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 <?php foreach($section['cards'] as $card):?><a class="metric" href="<?=dash_h($card[3])?>"><span><?=dash_h($card[0])?></span><strong><?=number_format((int)$card[1])?></strong><span><?=dash_h($card[2])?></span></a><?php endforeach?>
 </div></section><?php endforeach?>
 <section class="panel"><h2>Gói phát hành gần đây / cần theo dõi</h2>
-<?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Trạng thái</th><th>Ngày tạo</th><th></th></tr>
-<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><a href="release_packages.php?project_id=<?=dash_h($p['project_id'])?>&package_id=<?=dash_h($p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
+<?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Trạng thái</th><th>Ngày tạo</th><th>Ý kiến / diễn biến gần nhất</th><th></th></tr>
+<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><?=dash_h($p['latest_event_details']??'')?></td><td><a href="release_packages.php?project_id=<?=dash_h($p['project_id'])?>&package_id=<?=dash_h($p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
 </section>
 <section class="panel"><h2>Hồ sơ cần theo dõi</h2>
 <?php if($docRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã / tên hồ sơ</th><th>Bộ môn / giai đoạn</th><th>Phiên bản</th><th>Trạng thái</th><th>Người tải</th><th>Ý kiến gần nhất</th></tr>
