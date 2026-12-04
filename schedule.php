@@ -22,6 +22,9 @@ function schedule_csrf() {
 }
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
 $isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
+$directorQ = $db->prepare("SELECT 1 FROM project_user_roles WHERE user_id=? AND role_key='director' AND active=1 LIMIT 1");
+$directorQ->execute([(int)$_SESSION['uid']]);
+$isDirector = (bool)$directorQ->fetchColumn();
 $roleQ = $db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
 $roleQ->execute([(int)$_SESSION['uid']]);
 $leadProjectIds = array_values(array_unique(array_map('intval', $roleQ->fetchAll(PDO::FETCH_COLUMN))));
@@ -238,7 +241,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-if ($isSystemAdmin) {
+if ($isSystemAdmin || $isDirector) {
+    // GĐB có quyền xem MPP của mọi dự án; quyền ghi vẫn chỉ dành cho Admin/CN.
     $projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
 } elseif ($leadProjectIds) {
     $marks = implode(',', array_fill(0, count($leadProjectIds), '?'));
