@@ -98,3 +98,12 @@ New pages: `user_management.php`, `project_structure.php`, and `document_review.
 - Tệp đã lưu trong Draft không được tính là hồ sơ đã nộp, không xuất hiện trong hàng đợi duyệt và không tác động đến \`CURRENT\`.
 - PDF nguồn, từng PDF trang và từng file editable được gửi bằng các request riêng, không gộp cả bộ 1–2 GB vào một request. OneDrive helper dùng upload session theo các khối 5 MiB cho tệp lớn. Các tệp đã hoàn tất được giữ nguyên; khi một tệp lỗi, chỉ cần thử lại tệp đó. Tuy vậy, phiên bản này chưa lưu checkpoint offset của từng chunk giữa các request: nếu chính một tệp bị ngắt giữa chừng thì phải gửi lại riêng tệp đó từ đầu. Dung lượng từng request vẫn chịu giới hạn \`upload_max_filesize\`, \`post_max_size\`, thời gian chạy và bộ nhớ do hosting cấu hình.
 - Migration v12 là migration bổ sung; không chạy lại v9, v10 hoặc v11. Giữ nguyên các bảng và dữ liệu hồ sơ hiện có.
+
+
+## Nền dữ liệu gói phát hành thiết kế (migration v14)
+
+- Sao lưu database, sau đó chạy `migration_v14_design_release_packages.sql` đúng một lần sau migration v13.
+- Migration tạo các bảng nền tảng cho gói phát hành, thành phần hồ sơ phát hành, phiên bản hồ sơ bộ môn liên quan, đơn vị/bộ môn nhận và nhật ký sự kiện.
+- Mỗi thành phần gói lưu snapshot mã hồ sơ, tên, giai đoạn, bộ môn, phiên bản và liên kết OneDrive tại thời điểm lập gói. Quan hệ tham chiếu cũng lưu phiên bản cụ thể, không tự đổi khi hồ sơ gốc có phiên bản mới.
+- Gói có thông tin mục đích phát hành, bộ môn phát hành chính, giai đoạn thiết kế, phạm vi, cơ sở thiết kế và trạng thái triển khai thực tế (chưa phát hành, đấu thầu, ký hợp đồng, thi công, hoàn thành...).
+- Đây mới là migration nền dữ liệu; chưa có giao diện lập/duyệt/phát hành gói và chưa thay đổi quy tắc thu hồi GĐB. Chỉ triển khai migration cùng hướng dẫn ở bước tiếp theo khi giao diện và xử lý nghiệp vụ đã sẵn sàng.
