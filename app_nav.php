@@ -39,11 +39,13 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Hồ sơ');
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
         $add($items, 'users', 'Tài khoản & phân quyền', 'user_management.php', 'Hệ thống');
+        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Hệ thống');
         $add($items, 'onedrive', 'Kết nối OneDrive', 'index.php?page=onedrive', 'Hệ thống');
         return $items;
     }
 
     if ($roles['specialist']) {
+        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
         $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Công việc của tôi');
         $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Công việc của tôi');
         $add($items, 'library', 'Lịch sử tệp', 'document_library.php', 'Công việc của tôi');
@@ -51,6 +53,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Công việc của tôi');
     }
     if ($roles['project_lead']) {
+        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
         $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Điều hành Project');
         $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
         $add($items, 'directory', 'Project Directory', 'project_directory.php', 'Điều hành Project');
@@ -63,6 +66,8 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
     }
     if ($roles['director']) {
+        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
+        $add($items, 'users', 'Tài khoản & phân vai', 'user_management.php', 'Quản trị Ban');
         $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Giám sát');
         $add($items, 'review', 'Duyệt cuối', 'document_review.php', 'Giám sát');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Giám sát');
