@@ -23,6 +23,7 @@ jobs:
           php -l document_review.php
           php -l onedrive_lib.php
           php -l project_structure.php
+          php -l release_packages.php
           php -l resubmit_rejected.php
 
       - name: Check embedded JavaScript syntax
