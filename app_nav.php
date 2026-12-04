@@ -36,6 +36,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Hồ sơ');
+        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
         $add($items, 'users', 'Tài khoản & phân quyền', 'user_management.php', 'Hệ thống');
         $add($items, 'onedrive', 'Kết nối OneDrive', 'index.php?page=onedrive', 'Hệ thống');
         return $items;
@@ -45,6 +46,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Công việc của tôi');
         $add($items, 'library', 'Lịch sử tệp', 'document_library.php', 'Công việc của tôi');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Công việc của tôi');
+        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Công việc của tôi');
     }
     if ($roles['project_lead']) {
         $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
@@ -54,11 +56,13 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Hồ sơ');
+        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
     }
     if ($roles['director']) {
         $add($items, 'review', 'Duyệt cuối', 'document_review.php', 'Giám sát');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Giám sát');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Giám sát');
+        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Giám sát');
     }
 
     if (!$items) {
