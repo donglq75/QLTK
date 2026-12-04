@@ -70,6 +70,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
         $add($items, 'users', 'Tài khoản & phân vai', 'user_management.php', 'Quản trị Ban');
         $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Giám sát');
+        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Giám sát');
         $add($items, 'review', 'Duyệt cuối', 'document_review.php', 'Giám sát');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Giám sát');
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Giám sát');
