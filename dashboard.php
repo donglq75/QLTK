@@ -1,0 +1,109 @@
+<?php
+declare(strict_types=1);
+$isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
+ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
+if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfg=require $cfgFile;
+$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+require_once __DIR__.'/app_nav.php';
+$roles=qltk_nav_roles($db);
+if($roles['admin']){header('Location: index.php?page=home');exit;}
+if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');}
+$userId=(int)$_SESSION['uid'];
+function dash_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function dash_count(PDO $db,string $sql,array $params=[]):int{$q=$db->prepare($sql);$q->execute($params);return (int)$q->fetchColumn();}
+function dash_status(string $s):string{
+ $labels=['draft'=>'Đang lập gói','returned_to_specialist'=>'Yêu cầu chỉnh sửa','pending_lead'=>'Chờ Chủ nhiệm duyệt','pending_director'=>'Chờ GĐB duyệt','approved_for_release'=>'Đã duyệt','released'=>'Đã phát hành','pending_lead_file'=>'Chờ Chủ nhiệm','pending_director_file'=>'Chờ GĐB','rejected_lead'=>'Bị trả ở cấp Chủ nhiệm','rejected_director'=>'Bị trả ở cấp GĐB','approved'=>'Đã duyệt'];
+ return $labels[$s]??$s;
+}
+$specialistDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.discipline_id=d.discipline_id AND r.active=1)";
+$leadDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='project_lead' AND r.active=1)";
+$directorScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.role_key='director' AND r.project_id IS NULL AND r.active=1)";
+$specialistPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.discipline_id=rp.issuing_discipline_id AND r.active=1)";
+$leadPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='project_lead' AND r.active=1)";
+$directorPkgScope=$directorScope;
+
+$sections=[];
+if($roles['specialist']){
+ $sections[]=['title'=>'Chuyên viên','subtitle'=>'Công việc thuộc các dự án và bộ môn được phân công'];
+ $sections[count($sections)-1]['cards']=[
+  ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
+  ['Gói đang trình duyệt',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),'Đang chờ CN hoặc GĐB','release_packages.php'],
+  ['Hồ sơ bị trả lại',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('rejected_lead','rejected_director') AND f.uploaded_by=?",[$userId,$userId]),'Cần xem ý kiến và nộp lại','resubmit_rejected.php'],
+  ['Hồ sơ đang chờ duyệt',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('pending_lead','pending_director') AND f.uploaded_by=?",[$userId,$userId]),'Các phiên bản đã trình','document_library.php']
+ ];
+}
+if($roles['project_lead']){
+ $sections[]=['title'=>'Chủ nhiệm dự án','subtitle'=>'Các dự án bạn được phân công điều hành'];
+ $sections[count($sections)-1]['cards']=[
+  ['Gói chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='pending_lead'",[$userId]),'Cần xem xét và quyết định','release_packages.php'],
+  ['Gói đã chuyển GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='pending_director'",[$userId]),'Đang chờ phê duyệt cuối','release_packages.php'],
+  ['Hồ sơ chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $leadDocScope AND f.review_status='pending_lead'",[$userId]),'Hồ sơ bản vẽ cần duyệt','document_review.php'],
+  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='released'",[$userId]),'Tra cứu sản phẩm đã phát hành','released_products.php']
+ ];
+}
+if($roles['director']){
+ $sections[]=['title'=>'Giám đốc Ban','subtitle'=>'Các quyết định phê duyệt cấp cuối trên toàn Ban'];
+ $sections[count($sections)-1]['cards']=[
+  ['Hồ sơ chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $directorDocScope AND f.review_status='pending_director'",[$userId]),'Bản vẽ đã qua Chủ nhiệm','document_review.php'],
+  ['Gói chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='pending_director'",[$userId]),'Sản phẩm cần phê duyệt cuối','release_packages.php'],
+  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='released'",[$userId]),'Các sản phẩm chính thức','released_products.php']
+ ];
+}
+
+$pkgScopes=[];$pkgParams=[];
+if($roles['specialist']){$pkgScopes[]=$specialistPkgScope;$pkgParams[]=$userId;}
+if($roles['project_lead']){$pkgScopes[]=$leadPkgScope;$pkgParams[]=$userId;}
+if($roles['director']){$pkgScopes[]=$directorPkgScope;$pkgParams[]=$userId;}
+$packageRows=[];
+if($pkgScopes){
+ $sql="SELECT rp.id,rp.project_id,rp.package_code,rp.title,rp.status,rp.purpose,rp.created_at,rp.released_at,p.code project_code,p.name project_name,d.name discipline_name FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id JOIN disciplines d ON d.id=rp.issuing_discipline_id WHERE (".implode(' OR ',$pkgScopes).") ORDER BY CASE rp.status WHEN 'returned_to_specialist' THEN 1 WHEN 'pending_lead' THEN 2 WHEN 'pending_director' THEN 3 WHEN 'draft' THEN 4 ELSE 5 END,rp.created_at DESC,rp.id DESC LIMIT 10";
+ $q=$db->prepare($sql);$q->execute($pkgParams);$packageRows=$q->fetchAll();
+}
+$docScopes=[];$docParams=[];
+if($roles['specialist']){$docScopes[]=$specialistDocScope;$docParams[]=$userId;}
+if($roles['project_lead']){$docScopes[]=$leadDocScope;$docParams[]=$userId;}
+if($roles['director']){$docScopes[]=$directorDocScope;$docParams[]=$userId;}
+$docRows=[];
+if($docScopes){
+ $sql="SELECT f.id,f.revision,f.file_name,f.review_status,f.review_note,f.uploaded_at,f.uploaded_by,d.project_id,d.doc_code,d.title,d.stage,d.discipline,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE (".implode(' OR ',$docScopes).") AND f.review_status IN ('pending_lead','pending_director','rejected_lead','rejected_director') ORDER BY CASE f.review_status WHEN 'rejected_lead' THEN 1 WHEN 'rejected_director' THEN 1 WHEN 'pending_lead' THEN 2 ELSE 3 END,f.uploaded_at DESC LIMIT 10";
+ $q=$db->prepare($sql);$q->execute($docParams);$docRows=$q->fetchAll();
+}
+?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tổng quan công việc · QLTK</title>
+<style>
+:root{--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb;--blue:#1556a2;--soft:#edf3fa}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}
+main{max-width:1240px;margin:24px auto;padding:0 16px}h1{font-size:27px;margin:0 0 7px}.muted{color:var(--muted)}.intro{margin:0 0 22px}
+.role-section{margin:22px 0}.role-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:11px}.role-head h2{font-size:19px;margin:0 0 4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px}
+.metric{display:block;background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px;text-decoration:none;color:var(--ink);min-height:128px}
+.metric:hover{border-color:#9ab6d8;box-shadow:0 3px 12px rgba(24,48,78,.06)}
+.metric strong{display:block;font-size:30px;color:var(--blue);margin:7px 0}.metric span{font-size:13px;color:var(--muted)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin:14px 0}
+.panel h2{font-size:18px;margin:0 0 12px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid #e8edf3;vertical-align:top;font-size:13px}th{font-size:12px;color:#62748a;background:#f8fafc}
+a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;background:var(--soft);font-size:12px}.empty{padding:20px;text-align:center;color:var(--muted);background:#f8fafc;border-radius:9px}
+.quick{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0 18px}.quick a{display:inline-block;background:var(--blue);color:#fff;padding:10px 13px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:bold}.quick a.alt{background:#eaf1f9;color:var(--blue)}
+@media(max-width:600px){main{margin:17px auto}h1{font-size:23px}.metric{min-height:112px}.metric strong{font-size:27px}}
+</style>
+<?php qltk_render_app_nav($db,'dashboard',(string)($cfg['app_name']??'QLTK')); ?>
+<main>
+<h1>Tổng quan công việc</h1><p class="muted intro">Xin chào <?=dash_h($_SESSION['name']??'')?>. Đây là các đầu việc thuộc phạm vi phân công hiện tại của bạn.</p>
+<div class="quick">
+<?php if($roles['specialist']):?><a href="upload_compose.php">+ Tiếp nhận bản vẽ</a><a class="alt" href="release_packages.php">Gói phát hành</a><a class="alt" href="resubmit_rejected.php">Bản vẽ cần nộp lại</a><?php endif?>
+<?php if($roles['project_lead']):?><a href="document_review.php">Duyệt hồ sơ</a><a class="alt" href="release_packages.php">Duyệt gói phát hành</a><a class="alt" href="project_workspace.php">Project được giao</a><?php endif?>
+<?php if($roles['director']):?><a href="document_review.php">Duyệt cuối</a><a class="alt" href="release_packages.php">Gói chờ GĐB</a><a class="alt" href="released_products.php">Sản phẩm phát hành</a><?php endif?>
+</div>
+<?php foreach($sections as $section):?><section class="role-section"><div class="role-head"><div><h2><?=dash_h($section['title'])?></h2><div class="muted"><?=dash_h($section['subtitle'])?></div></div></div><div class="cards">
+<?php foreach($section['cards'] as $card):?><a class="metric" href="<?=dash_h($card[3])?>"><span><?=dash_h($card[0])?></span><strong><?=number_format((int)$card[1])?></strong><span><?=dash_h($card[2])?></span></a><?php endforeach?>
+</div></section><?php endforeach?>
+<section class="panel"><h2>Gói phát hành gần đây / cần theo dõi</h2>
+<?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Trạng thái</th><th>Ngày tạo</th><th></th></tr>
+<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><a href="release_packages.php?project_id=<?=dash_h($p['project_id'])?>&package_id=<?=dash_h($p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
+</section>
+<section class="panel"><h2>Hồ sơ cần theo dõi</h2>
+<?php if($docRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã / tên hồ sơ</th><th>Bộ môn / giai đoạn</th><th>Phiên bản</th><th>Trạng thái</th><th>Người tải</th><th>Ý kiến gần nhất</th></tr>
+<?php foreach($docRows as $d):?><tr><td><b><?=dash_h($d['project_code'])?></b><br><?=dash_h($d['project_name'])?></td><td><b><?=dash_h($d['doc_code'])?></b><br><?=dash_h($d['title'])?></td><td><?=dash_h($d['discipline'])?><br><?=dash_h($d['stage'])?></td><td><?=dash_h($d['revision'])?></td><td><span class="tag"><?=dash_h(dash_status($d['review_status']))?></span></td><td><?=dash_h($d['uploader'])?></td><td><?=dash_h($d['review_note']??'')?></td></tr><?php endforeach?></table></div><p class="muted"><a href="<?=($roles['specialist']&&!$roles['project_lead']&&!$roles['director'])?'document_library.php':'document_review.php'?>">Mở danh sách hồ sơ</a></p><?php else:?><div class="empty">Không có hồ sơ đang chờ xử lý hoặc bị trả lại trong phạm vi phân công.</div><?php endif?>
+</section>
+</main></html>
