@@ -39,6 +39,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Hồ sơ');
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
         $add($items, 'users', 'Tài khoản & phân quyền', 'user_management.php', 'Hệ thống');
+        $add($items, 'disciplines', 'Danh mục bộ môn', 'index.php?page=disciplines', 'Hệ thống');
         $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Hệ thống');
         $add($items, 'onedrive', 'Kết nối OneDrive', 'index.php?page=onedrive', 'Hệ thống');
         return $items;
