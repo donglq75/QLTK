@@ -107,3 +107,13 @@ New pages: `user_management.php`, `project_structure.php`, and `document_review.
 - Mỗi thành phần gói lưu snapshot mã hồ sơ, tên, giai đoạn, bộ môn, phiên bản và liên kết OneDrive tại thời điểm lập gói. Quan hệ tham chiếu cũng lưu phiên bản cụ thể, không tự đổi khi hồ sơ gốc có phiên bản mới.
 - Gói có thông tin mục đích phát hành, bộ môn phát hành chính, giai đoạn thiết kế, phạm vi, cơ sở thiết kế và trạng thái triển khai thực tế (chưa phát hành, đấu thầu, ký hợp đồng, thi công, hoàn thành...).
 - Đây mới là migration nền dữ liệu; chưa có giao diện lập/duyệt/phát hành gói và chưa thay đổi quy tắc thu hồi GĐB. Chỉ triển khai migration cùng hướng dẫn ở bước tiếp theo khi giao diện và xử lý nghiệp vụ đã sẵn sàng.
+
+
+## Gói phát hành (bản thử nghiệm đầu tiên)
+
+- Trang: `release_packages.php`, gắn với Project và các trường WBS khu vực/công trình/giai đoạn.
+- Chủ nhiệm tạo gói, chọn bộ môn phát hành chính, mục đích, phạm vi, giai đoạn thiết kế và trạng thái triển khai.
+- Chuyên viên thuộc bộ môn phát hành chính bổ sung các phiên bản CURRENT đã được GĐB duyệt; có thể chọn nhiều hồ sơ bộ môn khác làm phiên bản tham chiếu.
+- CN duyệt gói phối hợp nội bộ là cấp cuối; các mục đích phát hành ra ngoài chuyển tiếp GĐB duyệt.
+- Sau khi được duyệt, CN xác nhận đã phát hành; gói chuyển trạng thái released và các thành phần không còn cho chỉnh sửa.
+- Bản thử nghiệm hiện chưa gửi thông báo, chưa xuất PDF/index phát hành và chưa khóa thao tác thu hồi hồ sơ GĐB. Các phần này sẽ được nối tiếp sau kiểm thử nghiệp vụ.
