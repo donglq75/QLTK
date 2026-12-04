@@ -150,9 +150,7 @@ require_once __DIR__.'/app_nav.php';
 $navRoles=qltk_nav_roles($db);
 if(empty($_SESSION['uid'])){ /* login form is rendered below */ }
 elseif(!$navRoles['admin']){
- if($navRoles['director']){header('Location: document_review.php');exit;}
- if($navRoles['project_lead']){header('Location: project_workspace.php');exit;}
- if($navRoles['specialist']){header('Location: document_library.php');exit;}
+ if($navRoles['director']||$navRoles['project_lead']||$navRoles['specialist']){header('Location: dashboard.php');exit;}
  http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');
 }
 $docNotice=$_SESSION['doc_notice']??'';unset($_SESSION['doc_notice']);
