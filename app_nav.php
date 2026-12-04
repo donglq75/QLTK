@@ -46,6 +46,7 @@ function qltk_nav_items(array $roles, string $active): array {
     }
 
     if ($roles['specialist']) {
+        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Dự án');
         $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
         $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Công việc của tôi');
         $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Công việc của tôi');
