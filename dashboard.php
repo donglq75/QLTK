@@ -21,6 +21,7 @@ function dash_status(string $s):string{
 $specialistDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.discipline_id=d.discipline_id AND r.active=1)";
 $leadDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.role_key='director' AND r.project_id IS NULL AND r.active=1)";
+$directorDocScope=$directorScope;
 $specialistPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.discipline_id=rp.issuing_discipline_id AND r.active=1)";
 $leadPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorPkgScope=$directorScope;
