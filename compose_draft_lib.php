@@ -7,6 +7,48 @@ function ucd_fail(string $message): void {
     throw new RuntimeException($message);
 }
 
+
+/** Store one small browser-uploaded chunk in a private temporary file. */
+function ucd_store_upload_chunk(int $userId, int $draftId, array $post, array $files): array {
+    $uploadId=trim((string)($post['chunk_upload_id']??''));
+    $index=(int)($post['chunk_index']??-1);
+    $offset=(int)($post['chunk_offset']??-1);
+    $total=(int)($post['chunk_total']??0);
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$uploadId)||$index<0||$total<1||$index>=$total||$offset<0) ucd_fail('Thông tin phần tải lên không hợp lệ.');
+    ucd_get_owned_draft_dummy_guard:
+    $file=$files['chunk_file']??[];
+    if((int)($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK) ucd_fail('Không nhận được phần dữ liệu PDF. Hãy thử lưu nháp lại.');
+    $tmp=(string)($file['tmp_name']??'');$size=(int)($file['size']??0);
+    if($size<1||$size>10*1024*1024||!is_uploaded_file($tmp)) ucd_fail('Mỗi phần tải lên phải có dung lượng từ 1 đến 10 MB.');
+    $path=sys_get_temp_dir().DIRECTORY_SEPARATOR.'qltk_compose_'.$userId.'_'.$draftId.'_'.strtolower($uploadId).'.part';
+    $current=is_file($path)?(int)filesize($path):0;
+    if($current!==$offset) ucd_fail('Thứ tự các phần tải lên không khớp. Hãy thử lưu nháp lại từ đầu.');
+    $in=@fopen($tmp,'rb');$out=@fopen($path,$index===0?'wb':'ab');
+    if(!$in||!$out){if($in)fclose($in);if($out)fclose($out);ucd_fail('Hosting không tạo/ghi được tệp tạm. Kiểm tra dung lượng ổ đĩa và quyền ghi.');}
+    try{if(stream_copy_to_stream($in,$out)!==$size)ucd_fail('Hosting chỉ ghi được một phần dữ liệu.');}
+    finally{fclose($in);fclose($out);}
+    return ['received_bytes'=>$current+$size,'chunk_index'=>$index,'chunk_total'=>$total,'complete'=>($index+1===$total)];
+}
+
+/** Resolve a completed chunk upload only within the current user's draft. */
+function ucd_chunked_file(int $userId,int $draftId,array $post,string $field='chunk_upload_id'): array {
+    $id=trim((string)($post[$field]??''));$name=basename((string)($post['chunk_file_name']??'PDF.pdf'));
+    $expected=(int)($post['chunk_file_size']??0);
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$id)||$expected<1||$expected>500*1024*1024) ucd_fail('Thiếu thông tin tệp PDF đã tải theo từng phần.');
+    $path=sys_get_temp_dir().DIRECTORY_SEPARATOR.'qltk_compose_'.$userId.'_'.$draftId.'_'.strtolower($id).'.part';
+    if(!is_file($path)||(int)filesize($path)!==$expected) ucd_fail('Tệp PDF tải theo từng phần chưa hoàn tất hoặc đã hết hạn. Hãy tải lại PDF.');
+    $fh=@fopen($path,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);
+    if($sig!=='%PDF-') ucd_fail('Tệp tải lên không có định dạng PDF hợp lệ.');
+    return ['error'=>UPLOAD_ERR_OK,'tmp_name'=>$path,'name'=>$name,'size'=>$expected,'chunked'=>true];
+}
+
+function ucd_remove_chunked_file(int $userId,int $draftId,array $post): void {
+    $id=trim((string)($post['chunk_upload_id']??''));
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$id))return;
+    $path=sys_get_temp_dir().DIRECTORY_SEPARATOR.'qltk_compose_'.$userId.'_'.$draftId.'_'.strtolower($id).'.part';
+    if(is_file($path))@unlink($path);
+}
+
 function ucd_get_owned_draft(PDO $db, int $draftId, int $userId): array {
     $q=$db->prepare("SELECT * FROM compose_drafts WHERE id=? AND user_id=? LIMIT 1");
     $q->execute([$draftId,$userId]);
@@ -80,7 +122,7 @@ function ucd_upload_input_file(array $file, string $kind, string $draftFolderId,
     }
     $tmp=(string)($file['tmp_name']??'');$size=(int)($file['size']??0);
     if($size<1||$size>500*1024*1024) ucd_fail($kind.' rỗng hoặc vượt giới hạn 500 MB.');
-    if(!is_uploaded_file($tmp)) ucd_fail('Tệp '.$kind.' không hợp lệ.');
+    if(empty($file['chunked'])&&!is_uploaded_file($tmp)) ucd_fail('Tệp '.$kind.' không hợp lệ.');
     return qltk_od_upload_to_folder($tmp,$targetName,$draftFolderId,$od);
 }
 
@@ -103,13 +145,26 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
     $pageId=(int)$page['id'];
     if(empty($page['page_onedrive_item_id'])){
-        $pageFile=$files['page_file']??['error'=>UPLOAD_ERR_NO_FILE];
+        $pageFile=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['page_file']??['error'=>UPLOAD_ERR_NO_FILE]);
         $tmp=(string)($pageFile['tmp_name']??'');
         $fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp trang không phải PDF hợp lệ.');
         $pageStored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$pageFile['name']));
         $pageUploaded=ucd_upload_input_file($pageFile,'PDF trang',(string)$draft['onedrive_folder_id'],$od,$pageStored);
+        $pageSha=hash_file('sha256',$tmp)?:'';
         $db->prepare('UPDATE compose_draft_pages SET page_file_name=?,page_file_size=?,page_file_sha256=?,page_onedrive_item_id=?,page_onedrive_url=? WHERE id=?')
-           ->execute([(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),hash_file('sha256',$tmp)?:'',(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??''),$pageId]);
+           ->execute([(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),$pageSha,(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??''),$pageId]);
+        if($isWholePdf){
+            $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');
+            $sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
+            if($sourceId){
+                $db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?')
+                    ->execute([$sourceName?:$pageFile['name'],$pageCount,(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),$pageSha,(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??''),$sourceId]);
+            }else{
+                $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')
+                    ->execute([$draftId,$group,$sourceName?:$pageFile['name'],$pageCount,(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),$pageSha,(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??'')]);
+            }
+        }
+        if(!empty($post['chunk_upload_id']))ucd_remove_chunked_file($userId,$draftId,$post);
     }
     $q=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$q->execute([$pageId]);$editableCount=(int)$q->fetchColumn();
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
@@ -139,8 +194,8 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
     if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
     $q=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetch();
     if($existing&&!empty($existing['onedrive_item_id']))return ['saved'=>true,'already_saved'=>true];
-    if(empty($files['source_pdf'])||(int)($files['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF nguồn.');
-    $file=$files['source_pdf'];$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp nguồn không phải PDF hợp lệ.');
+    $file=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['source_pdf']??['error'=>UPLOAD_ERR_NO_FILE]);
+    if((int)($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF nguồn.');$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp nguồn không phải PDF hợp lệ.');
     $original=basename((string)$file['name']);$stored='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
     $uploaded=ucd_upload_input_file($file,'PDF nguồn',(string)$draft['onedrive_folder_id'],$od,$stored);
     if($existing){
@@ -150,6 +205,7 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
         $ins=$db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)');
         $ins->execute([$draftId,$group,$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
     }
+    if(!empty($post['chunk_upload_id']))ucd_remove_chunked_file($userId,$draftId,$post);
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
     return ['saved'=>true];
 }
