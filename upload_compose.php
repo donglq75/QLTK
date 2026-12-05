@@ -31,7 +31,7 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_source','delete_draft','submit_draft_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
@@ -84,6 +84,12 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
   if($action==='list_drafts'){
    $drafts=ucd_list_drafts($db,$userId,(int)($_POST['project_id']??0));
    uc_json(['ok'=>true,'drafts'=>$drafts]);
+  }
+  if($action==='verify_draft_ready'){
+   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+   if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
+   $q=$db->prepare("SELECT p.id,p.source_group_key,(p.page_onedrive_item_id IS NOT NULL AND p.page_onedrive_item_id<>'') AS page_saved,(s.onedrive_item_id IS NOT NULL AND s.onedrive_item_id<>'') AS source_saved FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.id");$q->execute([$draftId]);
+   uc_json(['ok'=>true,'pages'=>$q->fetchAll()]);
   }
   if($action==='verify_draft_source'){
    $result=ucd_verify_source($db,$userId,$isAdmin,(int)($_POST['draft_id']??0),$_POST,$_FILES);
@@ -416,7 +422,7 @@ if($projectId){
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta){
       // Recovered browser flags can be stale. If a source PDF is present, ensure it is persisted.
-      if(p.sourceMeta.sourceFile&&!sourceGroupsEnsured.has(p.bundleKey)){
+      if(p.sourceMeta.sourceFile&&!p.sourceMeta.draftSourceSaved&&!sourceGroupsEnsured.has(p.bundleKey)){
        draftState.textContent='Đang xác nhận PDF gốc '+p.sourceName+' trên OneDrive…';
        if(p.wholePdf){p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='same-as-page';}
        else{const sourceFile=p.sourceMeta.sourceFile;const sourceUploadId=await uploadPdfInChunks(sourceFile,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF nguồn '+p.sourceName+': '+n+'/'+total+' phần… '+(retry||'');});
@@ -679,21 +685,23 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   }
   // Always stage the batch as a draft first. This routes PDF page bytes through
   // browser-to-OneDrive upload sessions instead of the legacy PHP multipart endpoint.
+  let stagedInThisClick=false;
   if(!activeDraftId){
    send.disabled=true;overall.textContent='Đang chuẩn bị bản nháp và tải PDF trực tiếp lên OneDrive…';
    const staged=await saveDraftAll();
    if(!staged){overall.textContent='Chưa gửi duyệt: có PDF chưa lưu được lên OneDrive. Hãy xử lý các dòng báo lỗi rồi thử lại.';refreshOverall();return;}
+   stagedInThisClick=true;
   }
-  // Draft mode: verify every page/source is persisted before submitting.
-  if(activeDraftId){
+  // Existing drafts may need saving; a fresh batch was already staged above.
+  if(activeDraftId&&!stagedInThisClick){
    send.disabled=true;overall.textContent='Đang lưu các trang bổ sung và file editable trước khi gửi duyệt…';
    const saved=await saveDraftAll();
    if(!saved){overall.textContent='Chưa gửi duyệt: còn trang hoặc file chưa lưu được vào bản nháp. Hãy xử lý các dòng báo lỗi rồi thử lại.';refreshOverall();return;}
    // Re-read persisted source links; browser-side flags may be stale after draft recovery.
    try{
-    const check=new FormData();check.append('action','load_draft');check.append('csrf',csrf);check.append('draft_id',activeDraftId);
+    const check=new FormData();check.append('action','verify_draft_ready');check.append('csrf',csrf);check.append('draft_id',activeDraftId);
     const persisted=await postCompose(check),sourceStatus={};
-    (persisted.pages||[]).forEach(page=>{sourceStatus[page.source_group_key]=!!page.source_item_id;});
+    (persisted.pages||[]).forEach(page=>{sourceStatus[page.source_group_key]=!!Number(page.source_saved);});
     Object.keys(sourceStatus).forEach(groupKey=>{
      pages.forEach(p=>{if(p.sourceMeta&&p.bundleKey===groupKey){p.sourceMeta.draftSourceSaved=sourceStatus[groupKey];if(sourceStatus[groupKey])p.sourceMeta.sourceItemId='saved';}});
     });
