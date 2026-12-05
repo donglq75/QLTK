@@ -357,7 +357,7 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
     if($itemId===''||$folderId==='')ucd_fail('Thiếu mã tệp nguồn hoặc thư mục đích khi sao chép OneDrive.');
     $token=qltk_od_token($od);
     $auth='Authorization: Bearer '.$token['access_token'];
-    $folderUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).'?\$select=id,parentReference';
+    $folderUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).'?$select=id,parentReference';
     $folder=qltk_od_http($folderUrl,[$auth],null,'GET')['json'];
     $driveId=(string)($folder['parentReference']['driveId']??'');
     if($driveId==='')ucd_fail('Không xác định được OneDrive driveId của thư mục nhận bản sao.');
@@ -403,7 +403,7 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
     if(strtolower((string)($operation['status']??''))!=='completed'||empty($operation['resourceId'])){
         ucd_fail('Quá thời gian chờ Microsoft sao chép PDF nguồn. Bản nháp vẫn được giữ nguyên; hãy thử gửi lại sau.');
     }
-    $copyUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$operation['resourceId']).'?\$select=id,name,size,webUrl,parentReference';
+    $copyUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$operation['resourceId']).'?$select=id,name,size,webUrl,parentReference';
     $copy=qltk_od_http($copyUrl,[$auth],null,'GET')['json'];
     if((string)($copy['parentReference']['id']??'')!==$folderId)ucd_fail('Bản sao PDF chưa nằm trong thư mục chờ duyệt.');
     return ['id'=>(string)$copy['id'],'name'=>(string)($copy['name']??$name),'size'=>(int)($copy['size']??0),'webUrl'=>(string)($copy['webUrl']??'')];
