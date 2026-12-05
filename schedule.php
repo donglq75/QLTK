@@ -636,7 +636,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
       if(!start.value||!finish.value)return;
       var a=new Date(start.value).getTime(), b=new Date(finish.value).getTime();
       if(!isFinite(a)||!isFinite(b)||b<a)return;
-      duration.value=((b-a)/86400000).toFixed(2).replace(/\.0+$|(?<=\.[0-9])0+$/,'').replace(/\.$/,'');
+      duration.value=String(Number(((b-a)/86400000).toFixed(2)));
     }
     function updateFinish(){
       if(!start.value||duration.value==='')return;
