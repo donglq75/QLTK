@@ -313,7 +313,7 @@ if($projectId){
    if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác (HTTP '+response.status+').');
    return result;
   }catch(err){
-   if(err&&err.name==='AbortError')throw new Error('Máy chủ phản hồi quá 60 giây; kết nối có thể bị gián đoạn.');
+   if(err&&err.name==='AbortError')throw new Error('Quá thời gian chờ 14 phút khi lưu PDF lên OneDrive; máy chủ hoặc kết nối có thể bị gián đoạn.');
    throw err;
   }finally{if(timer)clearTimeout(timer);}
  }
@@ -356,7 +356,7 @@ if($projectId){
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     try{
      if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
-   const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
+   const result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta){
       // Recovered browser flags can be stale. If a source PDF is present, ensure it is persisted.
