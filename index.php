@@ -46,6 +46,25 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $_SESSION['od_notice']='Đã lưu cấu hình bảo mật OneDrive trên hosting.';
    header('Location: index.php?page=onedrive');exit;
   }
+  elseif($action==='onedrive_storage_save'){
+   $od=qltk_od_read();
+   $limit=(float)($_POST['storage_limit_gb']??0);
+   $threshold=(int)($_POST['storage_alert_percent']??95);
+   if($limit<1||$limit>100000)throw new RuntimeException('Giới hạn lưu trữ phải từ 1 đến 100.000 GB.');
+   if($threshold<50||$threshold>100)throw new RuntimeException('Ngưỡng cảnh báo phải từ 50% đến 100%.');
+   $od['storage_limit_gb']=$limit;
+   $od['storage_alert_percent']=$threshold;
+   qltk_od_write($od);
+   $_SESSION['od_notice']='Đã lưu giới hạn dung lượng QLTK và ngưỡng cảnh báo.';
+   header('Location: index.php?page=onedrive');exit;
+  }
+  elseif($action==='onedrive_storage_refresh'){
+   $od=qltk_od_read();
+   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi cập nhật dung lượng.');
+   $usage=qltk_od_storage_usage($od,true);
+   $_SESSION['od_notice']='Đã cập nhật dung lượng QLTK trên OneDrive.';
+   header('Location: index.php?page=onedrive');exit;
+  }
   elseif($action==='onedrive_upload'){
    $od=qltk_od_read();
    if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi tải tệp.');
@@ -177,6 +196,9 @@ $docNotice=$_SESSION['doc_notice']??'';unset($_SESSION['doc_notice']);
 if($page==='onedrive' && !$navRoles['admin']){http_response_code(403);exit('Chỉ Admin hệ thống được cấu hình OneDrive.');}
 $odPageData=qltk_od_read();
 $odConnected=!empty($odPageData['access_token']);
+$odStorageUsage=null;$odStorageError='';
+if($page==='onedrive'&&$odConnected){try{$odStorageUsage=qltk_od_storage_usage($odPageData,false);}catch(Throwable $storageError){$odStorageError=$storageError->getMessage();}}
+$odStorageLimit=(float)($odPageData['storage_limit_gb']??250);$odStorageAlert=(int)($odPageData['storage_alert_percent']??95);
 $odNotice=$_SESSION['od_notice']??'';unset($_SESSION['od_notice']);
 $odLastUpload=$_SESSION['od_last_upload']??null;unset($_SESSION['od_last_upload']);
 if(empty($_SESSION['uid'])){?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập QLTK</title><style>body{font:16px Arial;background:#f3f6fb;color:#17304e}.box{max-width:420px;margin:10vh auto;background:#fff;padding:30px;border-radius:16px;box-shadow:0 8px 32px #17375e18}input{box-sizing:border-box;width:100%;padding:12px;margin:7px 0 16px;border:1px solid #c9d5e5;border-radius:8px}button{background:#1458a6;color:white;border:0;padding:12px 18px;border-radius:8px;font-weight:bold}.err{color:#9b1c1c}</style><div class="box"><h1><?=h($cfg['app_name'])?></h1><p>Đăng nhập để quản lý hồ sơ dự án.</p><?php if($error):?><p class="err"><?=h($error)?></p><?php endif?><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><label>Email</label><input type="email" name="email" required><label>Mật khẩu</label><input type="password" name="password" required><button name="login" value="1">Đăng nhập</button></form><p><a href="forgot_password.php">Quên mật khẩu?</a></p></div></html><?php exit;}
@@ -228,7 +250,29 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 </div>
 </section>
 <section class="card">
-<h2>3. Thử tải tệp lên thư mục QLTK_test</h2>
+<h2>3. Dung lượng lưu trữ dành riêng cho QLTK</h2>
+<p class="muted">Chỉ tính dữ liệu bên trong thư mục <b>QLTK_test</b>; không tính tệp cá nhân hoặc dữ liệu khác trong OneDrive.</p>
+<form method="post" class="cols" style="align-items:end">
+<input type="hidden" name="csrf" value="<?=h(csrf())?>">
+<input type="hidden" name="action" value="onedrive_storage_save">
+<label>Giới hạn QLTK (GB)<input type="number" name="storage_limit_gb" min="1" max="100000" step="1" value="<?=h($odStorageLimit)?>" required></label>
+<label>Cảnh báo khi sử dụng đạt (%)<input type="number" name="storage_alert_percent" min="50" max="100" step="1" value="<?=h($odStorageAlert)?>" required></label>
+<div><button type="submit">Lưu giới hạn</button></div>
+</form>
+<?php if($odConnected):?>
+<?php if($odStorageUsage):$usedBytes=(int)$odStorageUsage['used_bytes'];$limitBytes=max(1,(int)round($odStorageUsage['limit_gb']*1073741824));$usedPercent=100*$usedBytes/$limitBytes;$isStorageAlert=$usedPercent>=$odStorageUsage['alert_percent'];?>
+<div style="margin-top:14px;padding:14px;border:1px solid <?=$isStorageAlert?'#d97706':'#dbe4ef'?>;border-radius:10px">
+<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Đã sử dụng</b><b><?=h(number_format($usedBytes/1073741824,2))?> GB / <?=h(number_format($odStorageUsage['limit_gb'],0))?> GB (<?=h(number_format($usedPercent,1))?>%)</b></div>
+<div style="height:12px;background:#e8edf4;border-radius:20px;overflow:hidden;margin:10px 0"><div style="height:100%;width:<?=h(min(100,$usedPercent))?>%;background:<?=$isStorageAlert?'#d97706':'#16845b'?>"></div></div>
+<?php if($isStorageAlert):?><p class="error"><b>Cảnh báo dung lượng:</b> QLTK đã sử dụng <?=h(number_format($usedPercent,1))?>%, đạt/vượt ngưỡng <?=h($odStorageUsage['alert_percent'])?>%. Cần tăng hạn mức hoặc dọn dữ liệu trong thư mục QLTK.</p><?php else:?><p class="muted">Còn <?=h(number_format(max(0,$limitBytes-$usedBytes)/1073741824,2))?> GB trước khi chạm giới hạn. Ngưỡng cảnh báo: <?=h($odStorageUsage['alert_percent'])?>%.</p><?php endif?>
+<p class="muted">Cập nhật lúc <?=h(date('d/m/Y H:i:s',(int)$odStorageUsage['checked_at']))?>.</p>
+</div>
+<?php elseif($odStorageError):?><p class="error">Không đọc được dung lượng: <?=h($odStorageError)?></p><?php endif?>
+<form method="post" style="margin-top:10px"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_storage_refresh"><button class="secondary" type="submit">Cập nhật dung lượng ngay</button></form>
+<?php else:?><p class="muted">Kết nối OneDrive để xem dung lượng đã sử dụng.</p><?php endif?>
+</section>
+<section class="card">
+<h2>4. Thử tải tệp lên thư mục QLTK_test</h2>
 <?php if($odConnected):?>
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="csrf" value="<?=h(csrf())?>">
@@ -243,7 +287,7 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <?php endif?>
 </section>
 <section class="card">
-<h2>4. Cấu trúc thư mục OneDrive theo dự án</h2>
+<h2>5. Cấu trúc thư mục OneDrive theo dự án</h2>
 <p class="muted">Tạo thư mục theo cùng logic QLTK: dự án → hồ sơ thiết kế → giai đoạn → bộ môn; tách riêng hồ sơ trình duyệt và bộ phát hành. Tên thư mục có số thứ tự và tên tiếng Việt không dấu để dễ nhận biết khi mở OneDrive trực tiếp.</p>
 <div class="notice"><b>QLTK_test / 01_DU_AN / MÃ DỰ ÁN - TÊN DỰ ÁN</b><br>
 &nbsp;&nbsp;1. HS thiết kế / Giai đoạn / Bộ môn / BY TVTK · PENDING_REVIEW · CURRENT · ARCHIVE<br>
