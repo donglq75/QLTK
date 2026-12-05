@@ -308,7 +308,7 @@ if($projectId){
   if(draftBusy||!pages.length)return;
   const scope=selectedScope();if(!scope.discipline_id||!scope.stage_id||!scope.consultant_id){draftState.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   draftBusy=true;saveDraftButton.disabled=true;send.disabled=true;addButton.disabled=true;draftState.textContent='Đang lưu bản nháp lên OneDrive…';
-  let saved=0,failed=0;
+  let saved=0,failed=0;const sourceGroupsEnsured=new Set();
   try{
    if(!activeDraftId){
     const fd=new FormData();fd.append('action','create_draft');fd.append('csrf',csrf);fd.append('draft_client_key',draftClientKey);Object.keys(scope).forEach(k=>fd.append(k,scope[k]));
@@ -324,10 +324,10 @@ if($projectId){
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta){
       // Recovered browser flags can be stale. If a source PDF is present, ensure it is persisted.
-      if(p.sourceMeta.sourceFile){
+      if(p.sourceMeta.sourceFile&&!sourceGroupsEnsured.has(p.bundleKey)){
        draftState.textContent='Đang xác nhận PDF gốc '+p.sourceName+' trên OneDrive…';
        const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
-       await postCompose(sf);p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='saved';
+       await postCompose(sf);sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='saved';
        if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index="'+i+'"] .source-pdf-recover');if(recover)recover.disabled=true;}
       }else if(!p.sourceMeta.draftSourceSaved){
        throw new Error('Cần bổ sung PDF gốc của nhóm này trước khi lưu nháp hoàn chỉnh.');
