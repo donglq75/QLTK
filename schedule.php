@@ -498,10 +498,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                         $beforeQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
                         $beforeQ->execute([$newScheduleId,$uid]); $before = $beforeQ->fetchAll();
+                        $existingLagQ = $db->prepare('SELECT lag_value FROM project_schedule_links WHERE schedule_id=? AND predecessor_uid=? AND successor_uid=? LIMIT 1');
+                        $existingLagQ->execute([$newScheduleId,$predUid,$uid]);
+                        $existingLag = $existingLagQ->fetchColumn();
+                        $lagValue = $existingLag === false ? 0 : (int)$existingLag;
                         $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND predecessor_uid=? AND successor_uid=?')
                             ->execute([$newScheduleId,$predUid,$uid]);
-                        $db->prepare('INSERT INTO project_schedule_links(schedule_id,predecessor_uid,successor_uid,link_type,lag_value) VALUES(?,?,?,?,0)')
-                            ->execute([$newScheduleId,$predUid,$uid,$type]);
+                        $db->prepare('INSERT INTO project_schedule_links(schedule_id,predecessor_uid,successor_uid,link_type,lag_value) VALUES(?,?,?,?,?)')
+                            ->execute([$newScheduleId,$predUid,$uid,$type,$lagValue]);
                         $afterQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
                         $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
                         $notice = 'Đã cập nhật quan hệ trước–sau trong phiên MPP mới. Ngày kế hoạch không tự dịch chuyển.';
