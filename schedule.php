@@ -62,6 +62,36 @@ function schedule_clone_version(PDO $db, int $sourceScheduleId, int $projectId, 
     return $newId;
 }
 
+function schedule_duration_text(float $days): string {
+    $value = rtrim(rtrim(number_format(round($days, 2), 2, '.', ''), '0'), '.');
+    return $value . ' days';
+}
+function schedule_duration_days($startAt, $finishAt): string {
+    if (!$startAt || !$finishAt) return '';
+    $seconds = strtotime((string)$finishAt) - strtotime((string)$startAt);
+    if ($seconds < 0) return '';
+    return rtrim(rtrim(number_format($seconds / 86400, 2, '.', ''), '0'), '.');
+}
+function schedule_resolve_dates(?string $startAt, ?string $finishAt, string $durationInput): array {
+    $durationInput = trim($durationInput);
+    $days = null;
+    if ($durationInput !== '') {
+        if (!is_numeric($durationInput) || (float)$durationInput < 0 || (float)$durationInput > 36500) {
+            throw new RuntimeException('Thời lượng phải là số ngày lịch từ 0 đến 36.500.');
+        }
+        $days = (float)$durationInput;
+    }
+    if ($startAt && $finishAt) {
+        $seconds = strtotime($finishAt) - strtotime($startAt);
+        if ($seconds < 0) throw new RuntimeException('Ngày kết thúc không được trước ngày bắt đầu.');
+        $days = $seconds / 86400;
+    } elseif ($startAt && $days !== null) {
+        $finishAt = date('Y-m-d H:i:s', strtotime($startAt) + (int)round($days * 86400));
+    }
+    $durationText = $days !== null ? schedule_duration_text($days) : '';
+    return [$startAt, $finishAt, $durationText];
+}
+
 function schedule_refresh_version_meta(PDO $db, int $scheduleId): void {
     $q = $db->prepare('SELECT COUNT(*) task_count,MIN(start_at) source_start,MAX(finish_at) source_finish FROM project_schedule_tasks WHERE schedule_id=?');
     $q->execute([$scheduleId]);
@@ -157,8 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException('XML không có danh sách công việc Microsoft Project.');
                 $diagStage = 'tasks_detected';
                 $diagLog($diagStage, ['task_nodes' => count($taskNodes)]);
-                $read = function($node, $field) use ($ns) {
-                    $children = $node->children($ns);
+                $read = function($node, $field) use ($ns) {                    $children = $node->children($ns);
                     return isset($children->{$field}) ? trim((string)$children->{$field}) : '';
                 };
                 $sourceTitle = $read($xml, 'Title');
@@ -281,7 +310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sourceTask = $sourceTaskQ->fetch();
                     if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần thao tác trong phiên MPP đã chọn.');
                 } elseif ($action === 'add_task' && (int)($_POST['parent_task_id'] ?? 0) > 0) {
-                    $sourceParentQ = $db->prepare('SELECT external_uid FROM project_schedule_tasks WHERE id=? AND schedule_id=? AND is_summary=1');
+                    $sourceParentQ = $db->prepare('SELECT external_uid FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                     $sourceParentQ->execute([(int)$_POST['parent_task_id'],$scheduleId]);
                     $sourceParentUid = (string)$sourceParentQ->fetchColumn();
                     if ($sourceParentUid === '') throw new RuntimeException('WBS cha không hợp lệ hoặc không thuộc phiên MPP mới nhất.');
@@ -302,34 +331,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $task = $q->fetch();
                     if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần sửa.');
                     $name = trim((string)($_POST['task_name'] ?? ''));
-                    $duration = trim((string)($_POST['duration_text'] ?? ''));
+                    $durationInput = trim((string)($_POST['duration_days'] ?? ''));
                     $percent = filter_var($_POST['percent_complete'] ?? null,FILTER_VALIDATE_FLOAT);
                     if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
                     if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
-                    if (mb_strlen($duration,'UTF-8') > 80) throw new RuntimeException('Thời lượng tối đa 80 ký tự.');
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
-                    if ($startAt && $finishAt && strtotime($finishAt) < strtotime($startAt)) throw new RuntimeException('Ngày kết thúc không được trước ngày bắt đầu.');
+                    [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
+                    $reason = trim((string)($_POST['change_reason'] ?? ''));
+                    if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do điều chỉnh (tối đa 2.000 ký tự).');
+                    $before = ['task_name'=>$task['task_name'],'start_at'=>$task['start_at'],'finish_at'=>$task['finish_at'],'duration_text'=>$task['duration_text'],'percent_complete'=>(float)$task['percent_complete']];
+                    $after = ['task_name'=>$name,'start_at'=>$startAt,'finish_at'=>$finishAt,'duration_text'=>$duration,'percent_complete'=>(float)$percent];
                     $db->prepare('UPDATE project_schedule_tasks SET task_name=?,start_at=?,finish_at=?,duration_text=?,percent_complete=? WHERE id=? AND schedule_id=?')
                         ->execute([$name,$startAt,$finishAt,$duration,$percent,(int)$task['id'],$newScheduleId]);
-                    $notice = 'Đã lưu chỉnh sửa thành phiên MPP mới. Phiên trước vẫn được giữ nguyên.';
+                    $db->prepare('INSERT INTO project_schedule_change_log(project_id,schedule_id,source_schedule_id,task_uid,task_name,changed_by,change_reason,before_json,after_json) VALUES(?,?,?,?,?,?,?,?,?)')
+                        ->execute([$projectId,$newScheduleId,$scheduleId,(string)$task['external_uid'],$name,(int)$_SESSION['uid'],$reason,json_encode($before,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($after,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
+                    $notice = 'Đã lưu chỉnh sửa thành phiên MPP mới và ghi nhật ký lý do điều chỉnh. Phiên trước vẫn được giữ nguyên.';
                 } elseif ($action === 'add_task') {
                     $name = trim((string)($_POST['task_name'] ?? ''));
                     $parentId = (int)($_POST['parent_task_id'] ?? 0);
-                    $duration = trim((string)($_POST['duration_text'] ?? ''));
-                    $percent = filter_var($_POST['percent_complete'] ?? '0',FILTER_VALIDATE_FLOAT);
-                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
+                    $durationInput = trim((string)($_POST['duration_days'] ?? ''));
+                    $percent = filter_var($_POST['percent_complete'] ?? '0',FILTER_VALIDATE_FLOAT);                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
                     if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
-                    if (mb_strlen($duration,'UTF-8') > 80) throw new RuntimeException('Thời lượng tối đa 80 ký tự.');
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
-                    if ($startAt && $finishAt && strtotime($finishAt) < strtotime($startAt)) throw new RuntimeException('Ngày kết thúc không được trước ngày bắt đầu.');
+                    [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
 
                     if ($parentId > 0) {
-                        $pq = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=? AND is_summary=1');
+                        $pq = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                         $pq->execute([$sourceParentUid,$newScheduleId]);
                         $parent = $pq->fetch();
-                        if (!$parent) throw new RuntimeException('WBS cha phải là một dòng nhóm thuộc phiên MPP này.');
+                        if (!$parent) throw new RuntimeException('Không tìm thấy WBS cha trong phiên MPP mới.');
+                        if ((int)$parent['is_summary'] !== 1) {
+                            $packageCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_packages WHERE schedule_task_id=?');
+                            $packageCheck->execute([(int)$parent['id']]);
+                            if ((int)$packageCheck->fetchColumn() > 0) throw new RuntimeException('Không thể chuyển đầu việc đã gắn gói phát hành thành WBS cha. Hãy chọn đầu việc khác.');
+                            $db->prepare('UPDATE project_schedule_tasks SET is_summary=1 WHERE id=? AND schedule_id=?')->execute([(int)$parent['id'],$newScheduleId]);
+                            $parent['is_summary'] = 1;
+                        }
                         $level = (int)$parent['outline_level'] + 1;
                         $prefix = (string)$parent['outline_number'] . '.';
                         $q = $db->prepare('SELECT outline_number FROM project_schedule_tasks WHERE schedule_id=? AND outline_level=? AND outline_number LIKE ?');
@@ -450,7 +489,7 @@ if ($project) {
 $scheduleId = (int)($_GET['schedule_id'] ?? ($schedules[0]['id'] ?? 0));
 $schedule = null;
 foreach ($schedules as $s) if ((int)$s['id'] === $scheduleId) $schedule = $s;
-$tasks = []; $linksBySuccessor = []; $linkTypeCounts = []; $taskPackages = []; $releasePackages = [];
+$tasks = []; $linksBySuccessor = []; $linkTypeCounts = []; $taskPackages = []; $releasePackages = []; $changeLogsByUid = [];
 if ($schedule) {
     $q = $db->prepare('SELECT t.* FROM project_schedule_tasks t WHERE t.schedule_id=? ORDER BY t.sort_order');
     $q->execute([$scheduleId]); $tasks = $q->fetchAll();
@@ -468,6 +507,9 @@ if ($schedule) {
     foreach ($q->fetchAll() as $link) $linksBySuccessor[$link['successor_uid']][] = $link;
     $q = $db->prepare('SELECT link_type,COUNT(*) AS total FROM project_schedule_links WHERE schedule_id=? GROUP BY link_type ORDER BY link_type');
     $q->execute([$scheduleId]); $linkTypeCounts = $q->fetchAll();
+    $q = $db->prepare('SELECT task_uid,task_name,changed_at,change_reason,before_json,after_json FROM project_schedule_change_log WHERE project_id=? ORDER BY changed_at DESC,id DESC LIMIT 200');
+    $q->execute([$projectId]);
+    foreach ($q->fetchAll() as $log) $changeLogsByUid[(string)$log['task_uid']][] = $log;
 }
 $scheduleDiff = null;
 if ($schedule && count($schedules) > 1) {
@@ -477,8 +519,7 @@ if ($schedule && count($schedules) > 1) {
         $previousScheduleId = (int)$schedules[$currentIndex + 1]['id'];
         $q = $db->prepare('SELECT external_uid,outline_number,task_name,is_summary,start_at,finish_at,duration_text FROM project_schedule_tasks WHERE schedule_id=?');
         $q->execute([$previousScheduleId]); $previousTasks = $q->fetchAll();
-        $q->execute([$scheduleId]); $currentTasks = $q->fetchAll();
-        $previousMap = []; foreach ($previousTasks as $row) $previousMap[(string)$row['external_uid']] = $row;
+        $q->execute([$scheduleId]); $currentTasks = $q->fetchAll();        $previousMap = []; foreach ($previousTasks as $row) $previousMap[(string)$row['external_uid']] = $row;
         $currentMap = []; foreach ($currentTasks as $row) $currentMap[(string)$row['external_uid']] = $row;
         $added = 0; $changed = 0; $removed = 0;
         foreach ($currentMap as $uid => $row) {
@@ -545,9 +586,9 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <form method="post" class="row" style="margin-top:10px;align-items:end">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>">
 <div style="flex:2"><label>Tên đầu việc mới</label><input name="task_name" maxlength="500" required placeholder="Ví dụ: Triển khai bản vẽ mặt bằng tầng 1"></div>
-<div><label>WBS cha</label><select name="parent_task_id"><option value="0">Đầu việc cấp cao nhất</option><?php foreach($tasks as $pt):if((int)$pt['is_summary']===1):?><option value="<?=sh($pt['id'])?>"><?=sh($pt['outline_number'].' · '.$pt['task_name'])?></option><?php endif;endforeach?></select></div>
+<div><label>WBS cha</label><select name="parent_task_id"><option value="0">Đầu việc cấp cao nhất</option><?php foreach($tasks as $pt):if(empty($taskPackages[(int)$pt['id']])):?><option value="<?=sh($pt['id'])?>"><?=sh($pt['outline_number'].' · '.$pt['task_name'])?><?=((int)$pt['is_summary']===1?' · Nhóm':' · Chuyển thành nhóm khi thêm con')?></option><?php endif;endforeach?></select></div>
 <div><label>Bắt đầu</label><input type="datetime-local" name="start_at"></div><div><label>Kết thúc</label><input type="datetime-local" name="finish_at"></div>
-<div><label>Thời lượng</label><input name="duration_text" maxlength="80" placeholder="Ví dụ: 10 days"></div><div><label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="0"></div>
+<div><label>Thời lượng (ngày lịch)</label><input type="number" name="duration_days" min="0" max="36500" step="0.01" placeholder="Ví dụ: 10"></div><div><label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="0"></div>
 <div style="flex:0 0 auto"><button type="submit">+ Thêm đầu việc</button></div>
 </form></div>
 <?php endif?>
@@ -559,12 +600,14 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <label>Tên đầu việc</label><input name="task_name" maxlength="500" required value="<?=sh($t['task_name'])?>">
 <label>Bắt đầu</label><input type="datetime-local" name="start_at" value="<?=sh($t['start_at']?date('Y-m-d\TH:i',strtotime($t['start_at'])):'')?>">
 <label>Kết thúc</label><input type="datetime-local" name="finish_at" value="<?=sh($t['finish_at']?date('Y-m-d\TH:i',strtotime($t['finish_at'])):'')?>">
-<label>Thời lượng</label><input name="duration_text" maxlength="80" value="<?=sh($t['duration_text'])?>">
+<label>Thời lượng (ngày lịch)</label><input type="number" name="duration_days" min="0" max="36500" step="0.01" value="<?=sh(schedule_duration_days($t['start_at'],$t['finish_at']))?>">
 <label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="<?=sh($t['percent_complete'])?>">
+<label>Lý do điều chỉnh</label><textarea name="change_reason" rows="2" maxlength="2000" required style="width:100%;padding:9px;border:1px solid #cbd6e4;border-radius:8px" placeholder="Ví dụ: Chậm thanh toán nên phải điều chỉnh tiến độ..."></textarea>
 <button type="submit">Lưu phiên mới</button></form></details>
 <form method="post" onsubmit="return confirm('Xóa đầu việc này trong phiên MPP mới? Quan hệ predecessor/successor của nó cũng bị gỡ trong phiên mới; các phiên bản cũ vẫn được giữ.');" style="margin-top:6px">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="delete_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>">
 <button type="submit" class="secondary">Xóa đầu việc</button></form>
+<?php $taskLogs=$changeLogsByUid[(string)$t['external_uid']]??[];if($taskLogs):?><details><summary>Lịch sử điều chỉnh (<?=count($taskLogs)?>)</summary><?php foreach($taskLogs as $log):?><div class="small" style="padding:5px 0;border-top:1px solid #edf1f6"><b><?=sh(date('d/m/Y H:i',strtotime($log['changed_at'])))?></b> — <?=sh($log['change_reason'])?><div>Trước: <?=sh($log['before_json'])?></div><div>Sau: <?=sh($log['after_json'])?></div></div><?php endforeach?></details><?php endif?>
 <?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y H:i',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y H:i',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?=sh(number_format((float)$t['percent_complete'],0))?>%</td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_uid'])?> · <?=sh($ln['predecessor_name']??'UID ngoài')?> <span class="tag"><?=sh($ln['link_type'])?></span></div><?php endforeach;endif?></td><td>
 <?php $linkedPackages=$taskPackages[(int)$t['id']]??[];?>
 <?php if($t['is_summary']):?><span class="small">Nhóm tiến độ</span>
@@ -576,4 +619,33 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 </tbody></table></div>
 <p class="small">MPP liên kết ở cấp gói phát hành, không liên kết trực tiếp từng bản vẽ. Nhấn mã/tên gói để mở trang chi tiết; một đầu việc có thể gắn nhiều gói và một gói có thể gắn nhiều đầu việc.</p>
 <?php endif?></section>
-</main></body></html>
+</main>
+<script>
+(function(){
+  function bindScheduleDates(form){
+    var start=form.querySelector('[name="start_at"]');
+    var finish=form.querySelector('[name="finish_at"]');
+    var duration=form.querySelector('[name="duration_days"]');
+    if(!start||!finish||!duration)return;
+    function updateDuration(){
+      if(!start.value||!finish.value)return;
+      var a=new Date(start.value).getTime(), b=new Date(finish.value).getTime();
+      if(!isFinite(a)||!isFinite(b)||b<a)return;
+      duration.value=((b-a)/86400000).toFixed(2).replace(/\\.?0+$/,'');
+    }
+    function updateFinish(){
+      if(!start.value||duration.value==='')return;
+      var a=new Date(start.value).getTime(), days=Number(duration.value);
+      if(!isFinite(a)||!isFinite(days)||days<0)return;
+      var d=new Date(a+days*86400000);
+      var pad=function(v){return String(v).padStart(2,'0');};
+      finish.value=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+    }
+    start.addEventListener('change',function(){if(finish.value)updateDuration();else updateFinish();});
+    finish.addEventListener('change',updateDuration);
+    duration.addEventListener('input',updateFinish);
+  }
+  document.querySelectorAll('form').forEach(bindScheduleDates);
+})();
+</script>
+</body></html>
