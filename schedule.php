@@ -337,7 +337,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
-                    if (!$startAt && !$finishAt && $durationInput === '') {
+                    if ($durationInput === '' && (!$startAt || !$finishAt)) {
                         $duration = (string)$task['duration_text'];
                     } else {
                         [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
@@ -370,7 +370,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ((int)$parent['is_summary'] !== 1) {
                             $packageCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_packages WHERE schedule_task_id=?');
                             $packageCheck->execute([(int)$parent['id']]);
-                            if ((int)$packageCheck->fetchColumn() > 0) throw new RuntimeException('Không thể chuyển đầu việc đã gắn gói phát hành thành WBS cha. Hãy chọn đầu việc khác.');
+                            if ((int)$packageCheck->fetchColumn() > 0 || !empty($parent['document_id'])) throw new RuntimeException('Không thể chuyển đầu việc đã gắn hồ sơ hoặc gói phát hành thành WBS cha. Hãy chọn đầu việc khác.');
+                            $docCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_documents WHERE schedule_task_id=?');
+                            $docCheck->execute([(int)$parent['id']]);
+                            if ((int)$docCheck->fetchColumn() > 0) throw new RuntimeException('Không thể chuyển đầu việc đã liên kết hồ sơ thành WBS cha. Hãy chọn đầu việc khác.');
                             $db->prepare('UPDATE project_schedule_tasks SET is_summary=1 WHERE id=? AND schedule_id=?')->execute([(int)$parent['id'],$newScheduleId]);
                             $parent['is_summary'] = 1;
                         }
@@ -591,7 +594,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <form method="post" class="row" style="margin-top:10px;align-items:end">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>">
 <div style="flex:2"><label>Tên đầu việc mới</label><input name="task_name" maxlength="500" required placeholder="Ví dụ: Triển khai bản vẽ mặt bằng tầng 1"></div>
-<div><label>WBS cha</label><select name="parent_task_id"><option value="0">Đầu việc cấp cao nhất</option><?php foreach($tasks as $pt):if(empty($taskPackages[(int)$pt['id']])):?><option value="<?=sh($pt['id'])?>"><?=sh($pt['outline_number'].' · '.$pt['task_name'])?><?=((int)$pt['is_summary']===1?' · Nhóm':' · Chuyển thành nhóm khi thêm con')?></option><?php endif;endforeach?></select></div>
+<div><label>WBS cha</label><select name="parent_task_id"><option value="0">Đầu việc cấp cao nhất</option><?php foreach($tasks as $pt):if(empty($taskPackages[(int)$pt['id']]) && empty($pt['document_id'])):?><option value="<?=sh($pt['id'])?>"><?=sh($pt['outline_number'].' · '.$pt['task_name'])?><?=((int)$pt['is_summary']===1?' · Nhóm':' · Chuyển thành nhóm khi thêm con')?></option><?php endif;endforeach?></select></div>
 <div><label>Bắt đầu</label><input type="datetime-local" name="start_at"></div><div><label>Kết thúc</label><input type="datetime-local" name="finish_at"></div>
 <div><label>Thời lượng (ngày lịch)</label><input type="number" name="duration_days" min="0" max="36500" step="0.01" placeholder="Ví dụ: 10"></div><div><label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="0"></div>
 <div style="flex:0 0 auto"><button type="submit">+ Thêm đầu việc</button></div>
