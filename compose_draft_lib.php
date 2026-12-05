@@ -155,7 +155,6 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
     $pageId=(int)$page['id'];
     if(!empty($post['direct_prepare_only'])){
-        if(!$isWholePdf)ucd_fail('Tải trực tiếp hiện chỉ áp dụng cho PDF nguyên bộ.');
         return ['draft_page_id'=>$pageId,'page_file_saved'=>false,'direct_upload_ready'=>true];
     }
     if(empty($page['page_onedrive_item_id'])){
@@ -205,7 +204,7 @@ function ucd_finalize_direct_page(PDO $db,int $userId,bool $isAdmin,int $draftId
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE id=? AND draft_id=? LIMIT 1');$q->execute([$pageId,$draftId]);$page=$q->fetch();
-    if(!$page||empty($page['is_whole_pdf']))ucd_fail('Không tìm thấy trang PDF nguyên bộ trong bản nháp.');
+    if(!$page)ucd_fail('Không tìm thấy trang PDF trong bản nháp.');
     if(!empty($page['page_onedrive_item_id'])&&(string)$page['page_onedrive_item_id']!==(string)$item['id'])ucd_fail('Trang nháp đã liên kết với một tệp OneDrive khác.');
     $name=(string)($item['name']??$page['original_page_name']);$size=(int)($item['size']??0);$id=(string)($item['id']??'');$web=(string)($item['webUrl']??'');
     if($id===''||$size<1||$web==='')ucd_fail('Thông tin tệp OneDrive hoàn tất chưa đầy đủ.');
