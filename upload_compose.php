@@ -355,7 +355,8 @@ if($projectId){
    if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác (HTTP '+response.status+').');
    return result;
   }catch(err){
-   if(err&&err.name==='AbortError')throw new Error('Quá thời gian chờ 14 phút khi lưu PDF lên OneDrive; máy chủ hoặc kết nối có thể bị gián đoạn.');
+   if(err&&err.name==='AbortError')throw new Error('Quá thời gian chờ khi máy chủ xử lý yêu cầu. PDF chưa được xác nhận lưu; hãy kiểm tra trạng thái bản nháp trước khi gửi lại.');
+   if(err instanceof TypeError)throw new Error('Mất kết nối khi gọi hosting (Failed to fetch). Có thể phiên đăng nhập/WebView hoặc kết nối mạng bị gián đoạn. Hãy mở lại bản nháp để kiểm tra file đã lưu, tránh gửi trùng.');
    throw err;
   }finally{if(timer)clearTimeout(timer);}
  }
@@ -676,8 +677,14 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    if(seenSourcePages.has(sourcePage)){overall.textContent='Đã dừng: PDF nguồn có số trang bị lặp trong danh sách. Chưa có hồ sơ nào được gửi.';return;}
    seenSourcePages.add(sourcePage);
   }
-  // Draft mode: persist recovered/missing pages and editable files before submitting.
-  // Never fall through to the legacy upload_page path for a draft page.
+  // Always stage the batch as a draft first. This routes PDF page bytes through
+  // browser-to-OneDrive upload sessions instead of the legacy PHP multipart endpoint.
+  if(!activeDraftId){
+   send.disabled=true;overall.textContent='Đang chuẩn bị bản nháp và tải PDF trực tiếp lên OneDrive…';
+   const staged=await saveDraftAll();
+   if(!staged){overall.textContent='Chưa gửi duyệt: có PDF chưa lưu được lên OneDrive. Hãy xử lý các dòng báo lỗi rồi thử lại.';refreshOverall();return;}
+  }
+  // Draft mode: verify every page/source is persisted before submitting.
   if(activeDraftId){
    send.disabled=true;overall.textContent='Đang lưu các trang bổ sung và file editable trước khi gửi duyệt…';
    const saved=await saveDraftAll();
