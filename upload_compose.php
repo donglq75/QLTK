@@ -699,7 +699,20 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
   }
   try{
-   const result=await postCompose(fd,840000);
+   let result=null,lastError=null;
+   // Graph may return a transient 303 after completing or rolling back part
+   // of the operation. The server-side submit handler is idempotent for an
+   // already-submitted draft page, so retry this page once without user action.
+   for(let attempt=1;attempt<=2;attempt++){
+    try{result=await postCompose(fd,840000);lastError=null;break;}
+    catch(e){
+     lastError=e;
+     if(attempt>=2||!/HTTP 303\\b/.test(String(e&&e.message||'')))break;
+     state.textContent='Microsoft Graph chuyển hướng tạm thời · đang tự thử lại lần 2…';
+     await new Promise(resolve=>setTimeout(resolve,900));
+    }
+   }
+   if(lastError)throw lastError;
    state.textContent='Đã gửi '+result.revision+' · '+result.file_name+(result.editable_count?' · '+result.editable_count+' file nguồn':'');state.className='page-state success';p.uploaded=true;p.failed=false;if(p.sourceMeta)p.sourceMeta.sourceUploaded=true;
    row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);
   }catch(e){
