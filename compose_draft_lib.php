@@ -154,6 +154,10 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
     if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
     $pageId=(int)$page['id'];
+    if(!empty($post['direct_prepare_only'])){
+        if(!$isWholePdf)ucd_fail('Tải trực tiếp hiện chỉ áp dụng cho PDF nguyên bộ.');
+        return ['draft_page_id'=>$pageId,'page_file_saved'=>false,'direct_upload_ready'=>true];
+    }
     if(empty($page['page_onedrive_item_id'])){
         $pageFile=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['page_file']??['error'=>UPLOAD_ERR_NO_FILE]);
         $tmp=(string)($pageFile['tmp_name']??'');
@@ -193,6 +197,27 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     $q=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$q->execute([$pageId]);$editableCount=(int)$q->fetchColumn();
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
     return ['draft_page_id'=>$pageId,'editable_count'=>$editableCount,'page_file_saved'=>!empty($page['page_onedrive_item_id'])||!empty($pageUploaded['id']),'saved'=>true];
+}
+
+
+/** Attach a verified direct-to-OneDrive upload to a whole-PDF draft page. */
+function ucd_finalize_direct_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $item): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE id=? AND draft_id=? LIMIT 1');$q->execute([$pageId,$draftId]);$page=$q->fetch();
+    if(!$page||empty($page['is_whole_pdf']))ucd_fail('Không tìm thấy trang PDF nguyên bộ trong bản nháp.');
+    if(!empty($page['page_onedrive_item_id'])&&(string)$page['page_onedrive_item_id']!==(string)$item['id'])ucd_fail('Trang nháp đã liên kết với một tệp OneDrive khác.');
+    $name=(string)($item['name']??$page['original_page_name']);$size=(int)($item['size']??0);$id=(string)($item['id']??'');$web=(string)($item['webUrl']??'');
+    if($id===''||$size<1||$web==='')ucd_fail('Thông tin tệp OneDrive hoàn tất chưa đầy đủ.');
+    $db->prepare('UPDATE compose_draft_pages SET page_file_name=?,page_file_size=?,page_file_sha256=?,page_onedrive_item_id=?,page_onedrive_url=?,updated_at=NOW() WHERE id=?')
+       ->execute([$name,$size,'',(string)$id,$web,$pageId]);
+    $sourceName=(string)$page['source_pdf_name'];$group=(string)$page['source_group_key'];$pageCount=(int)$page['source_page_count'];
+    $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
+    $vals=[$sourceName,$pageCount,$name,$size,'',$id,$web];
+    if($sourceId)$db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?')->execute(array_merge($vals,[$sourceId]));
+    else $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')->execute(array_merge([$draftId,$group],$vals));
+    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+    return ['draft_page_id'=>$pageId,'page_file_saved'=>true,'saved'=>true,'file_name'=>$name,'file_size'=>$size,'onedrive_item_id'=>$id];
 }
 
 function ucd_verify_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $post,array $files): array {
