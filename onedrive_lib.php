@@ -96,10 +96,85 @@ function qltk_od_token(array $data): array {
     qltk_od_write($data);
     return $data;
 }
+
+
+/** Calculate bytes used by files below the dedicated QLTK root folder. */
+function qltk_od_storage_usage(array $data, bool $forceRefresh = false): array {
+    $limitGb = max(1, min(100000, (float)($data['storage_limit_gb'] ?? 250)));
+    $threshold = max(1, min(100, (int)($data['storage_alert_percent'] ?? 95)));
+    $cached = $data['storage_usage_cache'] ?? [];
+    if (!$forceRefresh && is_array($cached)
+        && (int)($cached['checked_at'] ?? 0) > time() - 900
+        && isset($cached['used_bytes'])) {
+        return [
+            'used_bytes' => (int)$cached['used_bytes'],
+            'checked_at' => (int)$cached['checked_at'],
+            'limit_gb' => $limitGb,
+            'alert_percent' => $threshold,
+        ];
+    }
+
+    $data = qltk_od_token($data);
+    $root = qltk_od_http(
+        'https://graph.microsoft.com/v1.0/me/drive/root:/' . rawurlencode(QLTK_ONEDRIVE_FOLDER) . '?$select=id,name,folder',
+        ['Authorization: Bearer ' . $data['access_token']]
+    )['json'];
+    $rootId = (string)($root['id'] ?? '');
+    if ($rootId === '' || empty($root['folder'])) {
+        throw new RuntimeException('Không tìm thấy thư mục gốc ' . QLTK_ONEDRIVE_FOLDER . ' trên OneDrive.');
+    }
+
+    $queue = [$rootId];
+    $used = 0;
+    $visited = 0;
+    while ($queue) {
+        $folderId = array_pop($queue);
+        $url = 'https://graph.microsoft.com/v1.0/me/drive/items/' . rawurlencode($folderId) . '/children?$select=id,name,size,folder';
+        do {
+            $page = qltk_od_http($url, ['Authorization: Bearer ' . $data['access_token']])['json'];
+            foreach (($page['value'] ?? []) as $item) {
+                $visited++;
+                if ($visited > 100000) throw new RuntimeException('Thư mục QLTK có quá nhiều mục để thống kê trong một lượt. Hãy thử lại sau.');
+                if (isset($item['folder'])) {
+                    $queue[] = (string)$item['id'];
+                } else {
+                    $used += max(0, (int)($item['size'] ?? 0));
+                }
+            }
+            $url = (string)($page['@odata.nextLink'] ?? '');
+        } while ($url !== '');
+    }
+
+    $checkedAt = time();
+    $data['storage_usage_cache'] = ['used_bytes' => $used, 'checked_at' => $checkedAt];
+    qltk_od_write($data);
+    return [
+        'used_bytes' => $used,
+        'checked_at' => $checkedAt,
+        'limit_gb' => $limitGb,
+        'alert_percent' => $threshold,
+    ];
+}
+
+/** Prevent QLTK uploads from exceeding its own configured storage allowance. */
+function qltk_od_assert_storage_capacity(array $data, int $incomingBytes): void {
+    $usage = qltk_od_storage_usage($data, true);
+    $limitBytes = (int)round($usage['limit_gb'] * 1024 * 1024 * 1024);
+    if ($usage['used_bytes'] + max(0, $incomingBytes) > $limitBytes) {
+        $usedGb = $usage['used_bytes'] / 1073741824;
+        throw new RuntimeException(
+            'Không thể tải lên: dung lượng QLTK đã dùng ' . number_format($usedGb, 2) .
+            ' GB; giới hạn ' . number_format($usage['limit_gb'], 0) .
+            ' GB. Hãy tăng giới hạn hoặc dọn bớt dữ liệu trong thư mục QLTK trên OneDrive.'
+        );
+    }
+}
+
 function qltk_od_upload(string $localPath, string $fileName, array $data): array {
     $data = qltk_od_token($data);
     $size = @filesize($localPath);
     if ($size === false || $size > 4194304) throw new RuntimeException('Bản thử nghiệm chỉ nhận tệp tối đa 4 MB.');
+    qltk_od_assert_storage_capacity($data, (int)$size);
     $safeName = preg_replace('/[^A-Za-z0-9._-]+/', '_', $fileName);
     $safeName = trim((string)$safeName, '._');
     if ($safeName === '') $safeName = 'tep_tai_len';
@@ -294,6 +369,7 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
     $data = qltk_od_token($data);
     $size = @filesize($localPath);
     if ($size === false || $size < 1) throw new RuntimeException('Tệp tải lên rỗng hoặc không đọc được.');
+    qltk_od_assert_storage_capacity($data, (int)$size);
     $baseName = basename($originalName);
     $safeName = qltk_od_folder_name($baseName);
     $safeName = str_replace(' ', '_', $safeName);
