@@ -391,7 +391,7 @@ if($projectId){
       meta.sourceFile=file;meta.draftSourceSaved=true;meta.sourceItemId='saved';
       if(!meta.splitPages){
        const wholeIndex=pages.findIndex(p=>p.bundleKey===groupKey&&p.wholePdf);
-       if(wholeIndex>=0){const wholePage=pages[wholeIndex];wholePage.file=file;wholePage.originalPageName=file.name;wholePage.draftSaved=false;wholePage.draftDirty=true;wholePage.sourceMeta.sourceFile=file;wholePage.sourceMeta.draftSourceSaved=true;const wholeRow=rows.querySelector('[data-index="'+wholeIndex+'"]');wholeRow.querySelector('.page-state').textContent='Đã đối chiếu PDF nguyên bộ · nhấn Lưu bản nháp để lưu lại PDF';}
+       if(wholeIndex>=0){const wholePage=pages[wholeIndex];wholePage.file=file;wholePage.originalPageName=file.name;if(!wholePage.draftSaved)wholePage.draftDirty=true;wholePage.sourceMeta.sourceFile=file;wholePage.sourceMeta.draftSourceSaved=true;const wholeRow=rows.querySelector('[data-index="'+wholeIndex+'"]');wholeRow.querySelector('.page-state').textContent='Đã đối chiếu PDF nguyên bộ · nhấn Lưu bản nháp để lưu lại PDF';}
        draftState.textContent='Đã đối chiếu PDF nguyên bộ ('+count+' trang). Nhấn Lưu bản nháp để lưu lại PDF nếu cần.';saveDraftButton.disabled=false;refreshOverall();return;
       }
       // Add missing page rows before attempting optional PDF.js thumbnails.
