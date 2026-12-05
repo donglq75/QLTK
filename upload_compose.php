@@ -47,6 +47,9 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_json(['ok'=>true]+$result);
   }
   if($action==='save_draft_page'){
+   // A large PDF is already staged locally; allow time for Graph Upload Session forwarding.
+   @set_time_limit(840);
+   @ignore_user_abort(true);
    $draftId=(int)($_POST['draft_id']??0);
    $result=ucd_save_page($db,$userId,$isAdmin,$draftId,$_POST,$_FILES,$od);
    uc_json(['ok'=>true]+$result);
