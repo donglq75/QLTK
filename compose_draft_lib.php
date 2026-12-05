@@ -78,14 +78,14 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft') ucd_fail('Bản nháp này đã được phát hành hoặc không còn ở trạng thái chỉnh sửa.');
     $group=trim((string)($post['source_group_key']??''));
-    $pageNo=(int)($post['page_no']??0);$pageCount=(int)($post['page_count']??0);
+    $pageNo=(int)($post['page_no']??0);$pageCount=(int)($post['page_count']??0);$isWholePdf=!empty($post['is_whole_pdf']);
     $sourceName=basename((string)($post['source_name']??''));$pageOriginalName=basename((string)($post['page_original_name']??''));
     $title=trim((string)($post['short_title']??''));$description=trim((string)($post['description']??''));$change=trim((string)($post['change_note']??''));
-    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageNo<1||$pageCount<1||$pageNo>$pageCount||$pageCount>200)ucd_fail('Thông tin nhóm PDF/trang không hợp lệ.');
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageNo<1||$pageCount<1||$pageNo>$pageCount||$pageCount>200||($isWholePdf&&$pageNo!==1))ucd_fail('Thông tin nhóm PDF/trang không hợp lệ.');
     if(function_exists('mb_strlen')&&mb_strlen($title,'UTF-8')>80)ucd_fail('Tên bản vẽ tối đa 80 ký tự.');
     $existingPageQ=$db->prepare('SELECT status FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');$existingPageQ->execute([$draftId,$group,$pageNo]);if((string)$existingPageQ->fetchColumn()==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
-    $db->prepare("INSERT INTO compose_draft_pages(draft_id,source_group_key,source_pdf_name,source_page_no,source_page_count,original_page_name,short_title,description,change_note,status) VALUES(?,?,?,?,?,?,?,?,?,'draft') ON DUPLICATE KEY UPDATE source_pdf_name=VALUES(source_pdf_name),source_page_count=VALUES(source_page_count),original_page_name=VALUES(original_page_name),short_title=VALUES(short_title),description=VALUES(description),change_note=VALUES(change_note),updated_at=NOW()")
-       ->execute([$draftId,$group,$sourceName,$pageNo,$pageCount,($pageOriginalName!==''?$pageOriginalName:$sourceName),$title,$description,$change]);
+    $db->prepare("INSERT INTO compose_draft_pages(draft_id,source_group_key,source_pdf_name,source_page_no,source_page_count,original_page_name,short_title,description,change_note,is_whole_pdf,status) VALUES(?,?,?,?,?,?,?,?,?,?, 'draft') ON DUPLICATE KEY UPDATE source_pdf_name=VALUES(source_pdf_name),source_page_count=VALUES(source_page_count),original_page_name=VALUES(original_page_name),short_title=VALUES(short_title),description=VALUES(description),change_note=VALUES(change_note),is_whole_pdf=VALUES(is_whole_pdf),updated_at=NOW()")
+       ->execute([$draftId,$group,$sourceName,$pageNo,$pageCount,($pageOriginalName!==''?$pageOriginalName:$sourceName),$title,$description,$change,$isWholePdf?1:0]);
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');
     $q->execute([$draftId,$group,$pageNo]);$page=$q->fetch();
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
@@ -295,7 +295,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
             $ei->execute([$fileId,(string)($editableMoved['name']??$editableName),(string)$editable['original_filename'],(string)$editable['file_extension'],(int)$editable['file_size'],(string)$editable['mime_type'],(string)$editable['file_sha256'],(string)($editableMoved['id']??$editable['onedrive_item_id']),(string)($editableMoved['webUrl']??$editable['onedrive_url']),$byFolder,$officialFolder,$archiveFolder,$userId]);
         }
         $db->prepare('UPDATE documents SET last_sequence_no=?,short_title=?,description=? WHERE id=?')->execute([$sequence,$title,$description,$documentId]);
-        $details='Bản vẽ được phát hành từ Compose Draft #'.$draftId.'; PDF nguồn: '.(string)$source['source_name'].'. File editable: '.count($editables);
+        $details='Hồ sơ được phát hành từ Compose Draft #'.$draftId.'; PDF nguồn: '.(string)$source['source_name'].(!empty($page['is_whole_pdf'])?' (giữ nguyên toàn bộ PDF, '.$page['source_page_count'].' trang)':' (đã tách trang)').'. File editable: '.count($editables);
         $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'uploaded','', 'pending_lead', ?, ?)")->execute([$fileId,$userId,$details]);
         $db->prepare("UPDATE compose_draft_pages SET status='submitted',document_file_id=? WHERE id=?")->execute([$fileId,$pageId]);
         $remaining=$db->prepare("SELECT COUNT(*) FROM compose_draft_pages WHERE draft_id=? AND status<>'submitted'");$remaining->execute([$draftId]);
