@@ -410,6 +410,7 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
 }
 
 function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $od): array {
+    @set_time_limit(840);@ignore_user_abort(true);
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này đã được phát hành hoặc không còn hiệu lực.');
     $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
