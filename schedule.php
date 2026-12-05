@@ -337,7 +337,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
-                    [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
+                    if (!$startAt && !$finishAt && $durationInput === '') {
+                        $duration = (string)$task['duration_text'];
+                    } else {
+                        [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
+                    }
                     $reason = trim((string)($_POST['change_reason'] ?? ''));
                     if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do điều chỉnh (tối đa 2.000 ký tự).');
                     $before = ['task_name'=>$task['task_name'],'start_at'=>$task['start_at'],'finish_at'=>$task['finish_at'],'duration_text'=>$task['duration_text'],'percent_complete'=>(float)$task['percent_complete']];
@@ -351,7 +355,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $name = trim((string)($_POST['task_name'] ?? ''));
                     $parentId = (int)($_POST['parent_task_id'] ?? 0);
                     $durationInput = trim((string)($_POST['duration_days'] ?? ''));
-                    $percent = filter_var($_POST['percent_complete'] ?? '0',FILTER_VALIDATE_FLOAT);                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
+                    $percent = filter_var($_POST['percent_complete'] ?? '0',FILTER_VALIDATE_FLOAT);
+                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
                     if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
@@ -631,7 +636,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
       if(!start.value||!finish.value)return;
       var a=new Date(start.value).getTime(), b=new Date(finish.value).getTime();
       if(!isFinite(a)||!isFinite(b)||b<a)return;
-      duration.value=((b-a)/86400000).toFixed(2).replace(/\\.?0+$/,'');
+      duration.value=((b-a)/86400000).toFixed(2).replace(/\.0+$|(?<=\.[0-9])0+$/,'').replace(/\.$/,'');
     }
     function updateFinish(){
       if(!start.value||duration.value==='')return;
