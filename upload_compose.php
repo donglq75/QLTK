@@ -212,6 +212,35 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);throw $e;}
  }catch(Throwable $e){uc_json(['ok'=>false,'message'=>$e->getMessage()],400);}
 }
+if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='withdraw_compose_submission'){
+ try{
+  if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền thu hồi bản trình.');
+  $draftId=(int)($_POST['draft_id']??0);$reason=trim((string)($_POST['withdraw_reason']??''));
+  if($draftId<1||$reason==='')throw new RuntimeException('Hãy nhập lý do thu hồi bản trình.');
+  $reasonLength=function_exists('mb_strlen')?mb_strlen($reason,'UTF-8'):strlen($reason);
+  if($reasonLength>1000)throw new RuntimeException('Lý do thu hồi tối đa 1.000 ký tự.');
+  $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+  $db->beginTransaction();
+  $lockDraft=$db->prepare('SELECT status,project_id FROM compose_drafts WHERE id=? AND user_id=? FOR UPDATE');
+  $lockDraft->execute([$draftId,$userId]);$lockedDraft=$lockDraft->fetch();
+  if(!$lockedDraft||(string)$lockedDraft['status']!=='submitted')throw new RuntimeException('Chỉ bản trình đã gửi đầy đủ và còn chờ Chủ nhiệm mới được thu hồi.');
+  $remaining=$db->prepare("SELECT COUNT(*) FROM compose_draft_pages WHERE draft_id=? AND status<>'submitted'");$remaining->execute([$draftId]);
+  if((int)$remaining->fetchColumn()>0)throw new RuntimeException('Bản trình chưa gửi đủ các trang; hãy hoàn tất hoặc kiểm tra trạng thái trước khi thu hồi.');
+  $filesQ=$db->prepare("SELECT p.id AS page_id,p.document_file_id,f.id AS file_id,f.document_id,f.revision,f.file_name,f.review_status,f.uploaded_by,d.title,d.doc_code FROM compose_draft_pages p JOIN document_files f ON f.id=p.document_file_id JOIN documents d ON d.id=f.document_id WHERE p.draft_id=? AND p.status='submitted' FOR UPDATE");
+  $filesQ->execute([$draftId]);$submittedFiles=$filesQ->fetchAll();
+  if(!$submittedFiles)throw new RuntimeException('Không tìm thấy các hồ sơ thuộc bản trình này.');
+  foreach($submittedFiles as $sf){if((int)$sf['uploaded_by']!==$userId)throw new RuntimeException('Bản trình có hồ sơ không do tài khoản hiện tại gửi; không thể thu hồi toàn bộ.');if((string)$sf['review_status']!=='pending_lead')throw new RuntimeException('Ít nhất một hồ sơ đã được Chủ nhiệm xử lý hoặc chuyển cấp. Không thể thu hồi một phần bản trình.');}
+  $updateFile=$db->prepare("UPDATE document_files SET review_status='withdrawn_specialist',review_note=? WHERE id=? AND review_status='pending_lead'");
+  $event=$db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_specialist','pending_lead','withdrawn_specialist',?,?)");$summary=[];
+  foreach($submittedFiles as $sf){$detail='Chuyên viên thu hồi toàn bộ bản trình Compose Draft #'.$draftId.'. Lý do: '.$reason;$updateFile->execute([$detail,(int)$sf['file_id']]);if($updateFile->rowCount()!==1)throw new RuntimeException('Trạng thái hồ sơ vừa thay đổi; không thể hoàn tất thu hồi an toàn.');$event->execute([(int)$sf['file_id'],$userId,$detail]);$summary[]=(string)$sf['doc_code'].' · '.(string)$sf['title'].' · '.(string)$sf['revision'];}
+  $db->prepare("UPDATE compose_drafts SET status='withdrawn',updated_at=NOW() WHERE id=? AND user_id=? AND status='submitted'")->execute([$draftId,$userId]);
+  $db->commit();
+  $leadQ=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");$leadQ->execute([(int)$lockedDraft['project_id'],$userId]);$leadIds=array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN));
+  if($leadIds){$mailBody='Bản trình Compose Draft #'.$draftId.' đã được Chuyên viên thu hồi. Số hồ sơ: '.count($submittedFiles)."\nLý do: ".$reason."\n\nDanh sách hồ sơ:\n- ".implode("\n- ",$summary);try{qltk_notify_users($db,$leadIds,'QLTK: Chuyên viên đã thu hồi bản trình PDF',$mailBody);}catch(Throwable $notifyError){error_log('QLTK compose withdrawal notification: '.$notifyError->getMessage());}}
+  header('Location: upload_compose.php?project_id='.(int)$lockedDraft['project_id'].'&submission_withdrawn=1');exit;
+ }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
+}
 if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='add_consultant'){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
@@ -225,6 +254,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='add_
  }catch(Throwable $e){$error=$e->getMessage();}
 }
 if(isset($_GET['consultant_added']))$notice='Đã thêm đơn vị TVTK vào danh mục của Project.';
+if(isset($_GET['submission_withdrawn']))$notice='Đã thu hồi toàn bộ bản trình. Các tệp và lịch sử vẫn được giữ nguyên; bạn có thể tạo bản nháp mới để chỉnh sửa và trình lại.';
 if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
 else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
 $projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
