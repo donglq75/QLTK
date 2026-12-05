@@ -175,7 +175,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <?php qltk_render_app_nav($db,'products',(string)($cfg['app_name']??'QLTK')); ?>
 <main>
 <h1>Sản phẩm phát hành</h1>
-<p class="muted">Danh mục chính thức chỉ gồm các gói đã được GĐB phê duyệt. Nội dung sản phẩm được xem ở chế độ chỉ đọc; trạng thái triển khai thực tế vẫn được theo dõi riêng trong hồ sơ gói.</p>
+<p class="muted">Danh mục gồm các gói đã phát hành: gói phối hợp nội bộ do CN phê duyệt và gói phát hành cho đơn vị bên ngoài do GĐB phê duyệt. Nội dung sản phẩm được xem ở chế độ chỉ đọc; trạng thái triển khai thực tế vẫn được theo dõi riêng trong hồ sơ gói.</p>
 <form class="card" method="get"><div class="row"><div class="grow"><label for="project_id">Project</label><select id="project_id" name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=rphx($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=rphx($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button class="btn secondary" type="submit">Mở Project</button></div></form>
 
 <?php if(!$projects):?>
@@ -208,7 +208,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <div><span>Mục đích</span><b><?=rphx($purposeLabels[$product['purpose']]??$product['purpose'])?></b></div>
 <div><span>Giai đoạn thiết kế</span><b><?=rphx($product['design_stage']?:'Chưa khai báo')?></b></div>
 <div><span>Ngày phát hành</span><b><?=rphx($product['released_at']?:'')?></b></div>
-<div><span>Người phê duyệt phát hành</span><b><?=rphx($product['released_by_name']?:'')?></b></div>
+<div><span>Người duyệt cuối / phát hành</span><b><?=rphx($product['released_by_name']?:'')?></b></div>
 <div><span>Trạng thái triển khai (theo dõi riêng)</span><b><?=rphx($implementationLabels[$product['implementation_status']]??$product['implementation_status'])?></b></div>
 <div><span>Khu vực</span><b><?=rphx($product['area_label']?:'Toàn Project')?></b></div>
 <div><span>Công trình</span><b><?=rphx($product['building_label']?:'Không giới hạn')?></b></div>
@@ -244,7 +244,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <?php foreach($events as $ev):?><tr><td class="small"><?=rphx($ev['created_at'])?></td><td><?=rphx($ev['event_key'])?></td><td><?=rphx($ev['actor_name']?:'')?></td><td><?=nl2br(rphx($ev['details']?:''))?></td></tr><?php endforeach?>
 </tbody></table>
 </div>
-<div class="notice"><b>Lưu ý về tính toàn vẹn:</b> Trang này trình bày đúng snapshot hồ sơ đã được GĐB duyệt và không cung cấp thao tác sửa nội dung. Việc tạo bản sao phát hành độc lập trên OneDrive, lưu mã băm SHA-256 và cấp link bên ngoài không hết hạn sẽ được triển khai ở phần phân phối; chưa coi liên kết OneDrive hiện tại là bản lưu trữ bất biến.</div>
+<div class="notice"><b>Lưu ý về tính toàn vẹn:</b> Trang này trình bày đúng snapshot hồ sơ đã được cấp có thẩm quyền duyệt và không cung cấp thao tác sửa nội dung. Việc tạo bản sao phát hành độc lập trên OneDrive, lưu mã băm SHA-256 và cấp link bên ngoài không hết hạn sẽ được triển khai ở phần phân phối; chưa coi liên kết OneDrive hiện tại là bản lưu trữ bất biến.</div>
 <?php endif?>
 </section>
 </div>
