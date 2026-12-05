@@ -15,12 +15,13 @@ function ucd_store_upload_chunk(int $userId, int $draftId, array $post, array $f
     $offset=(int)($post['chunk_offset']??-1);
     $total=(int)($post['chunk_total']??0);
     if(!preg_match('/^[a-f0-9-]{36}$/i',$uploadId)||$index<0||$total<1||$index>=$total||$offset<0) ucd_fail('Thông tin phần tải lên không hợp lệ.');
-    ucd_get_owned_draft_dummy_guard:
     $file=$files['chunk_file']??[];
     if((int)($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK) ucd_fail('Không nhận được phần dữ liệu PDF. Hãy thử lưu nháp lại.');
     $tmp=(string)($file['tmp_name']??'');$size=(int)($file['size']??0);
     if($size<1||$size>10*1024*1024||!is_uploaded_file($tmp)) ucd_fail('Mỗi phần tải lên phải có dung lượng từ 1 đến 10 MB.');
-    $path=sys_get_temp_dir().DIRECTORY_SEPARATOR.'qltk_compose_'.$userId.'_'.$draftId.'_'.strtolower($uploadId).'.part';
+    $prefix=sys_get_temp_dir().DIRECTORY_SEPARATOR.'qltk_compose_'.$userId.'_'.$draftId.'_';
+    foreach(glob($prefix.'*.part')?:[] as $stale){if(is_file($stale)&&filemtime($stale)<time()-86400)@unlink($stale);}
+    $path=$prefix.strtolower($uploadId).'.part';
     $current=is_file($path)?(int)filesize($path):0;
     if($current!==$offset) ucd_fail('Thứ tự các phần tải lên không khớp. Hãy thử lưu nháp lại từ đầu.');
     $in=@fopen($tmp,'rb');$out=@fopen($path,$index===0?'wb':'ab');
