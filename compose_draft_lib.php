@@ -362,6 +362,23 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
     $driveId=(string)($folder['parentReference']['driveId']??'');
     if($driveId==='')ucd_fail('Không xác định được OneDrive driveId của thư mục nhận bản sao.');
 
+    // Idempotency: a previous Graph copy may have completed even if the
+    // browser request timed out before the operation resourceId was recorded.
+    // Reuse that exact destination file on retry instead of creating a name conflict.
+    $sourceUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?\$select=id,name,size';
+    $sourceMeta=qltk_od_http($sourceUrl,[$auth],null,'GET')['json'];
+    $sourceSize=(int)($sourceMeta['size']??0);
+    if($sourceSize<1)ucd_fail('Không xác định được dung lượng PDF nguồn trước khi sao chép.');
+    $existingUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).':/'.rawurlencode($name). '?\$select=id,name,size,webUrl,parentReference';
+    $existingResult=qltk_od_http($existingUrl,[$auth],null,'GET',true);
+    if($existingResult['status']===200){
+        $existing=$existingResult['json'];
+        if((string)($existing['parentReference']['id']??'')!==$folderId)ucd_fail('Tìm thấy tệp trùng tên nhưng không thuộc đúng thư mục chờ duyệt.');
+        if((int)($existing['size']??0)!==$sourceSize)ucd_fail('Đã có PDF trùng tên trong PENDING_REVIEW nhưng dung lượng khác PDF nguồn. Mình dừng để tránh dùng nhầm bản vẽ.');
+        if(empty($existing['id'])||empty($existing['webUrl']))ucd_fail('PDF đã có trong PENDING_REVIEW nhưng thông tin OneDrive chưa đầy đủ.');
+        return ['id'=>(string)$existing['id'],'name'=>(string)($existing['name']??$name),'size'=>(int)$existing['size'],'webUrl'=>(string)$existing['webUrl'],'reused_existing'=>true];
+    }
+
     $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'/copy';
     $payload=json_encode(['parentReference'=>['driveId'=>$driveId,'id'=>$folderId],'name'=>$name],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
     $headers=['Location'=>''];
