@@ -31,7 +31,7 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_source','delete_draft','submit_draft_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_source','delete_draft','submit_draft_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
@@ -42,6 +42,25 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
   }
   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
   $action=(string)$_POST['action'];
+  if($action==='create_draft_page_upload_session'){
+   $draftId=(int)($_POST['draft_id']??0);
+   $_POST['direct_prepare_only']='1';
+   $prepared=ucd_save_page($db,$userId,$isAdmin,$draftId,$_POST,[],$od);
+   $draft=ucd_get_owned_draft($db,$draftId,$userId);
+   $pageId=(int)$prepared['draft_page_id'];
+   $original=basename((string)($_POST['page_original_name']??$_POST['source_name']??'concept.pdf'));
+   $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
+   $target='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_'.$safe;
+   $session=qltk_od_create_browser_upload_session((string)$draft['onedrive_folder_id'],$target,(int)($_POST['file_size']??0),$od);
+   uc_json(['ok'=>true,'draft_page_id'=>$pageId,'upload_url'=>$session['upload_url'],'upload_name'=>$session['name'],'expiration'=>$session['expiration']]);
+  }
+  if($action==='complete_direct_page_upload'){
+   $draftId=(int)($_POST['draft_id']??0);$pageId=(int)($_POST['draft_page_id']??0);$expectedSize=(int)($_POST['file_size']??0);
+   $draft=ucd_get_owned_draft($db,$draftId,$userId);
+   $item=qltk_od_verify_uploaded_item((string)($_POST['item_id']??''),(string)$draft['onedrive_folder_id'],$expectedSize,$od);
+   $result=ucd_finalize_direct_page($db,$userId,$isAdmin,$draftId,$pageId,$item);
+   uc_json(['ok'=>true]+$result);
+  }
   if($action==='create_draft'){
    $result=ucd_create_draft($db,$userId,$isAdmin,$_POST,$od);
    uc_json(['ok'=>true]+$result);
