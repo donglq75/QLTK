@@ -264,7 +264,7 @@ if($projectId){
 <h2>2. Chọn PDF TVTK đã nộp</h2>
 <p class="muted">Có thể chọn nhiều PDF. Chọn cách tiếp nhận phù hợp với từng đợt hồ sơ: tách từng trang để quản lý bản vẽ riêng, hoặc giữ nguyên PDF như một hồ sơ thống nhất (phù hợp với Concept).</p>
 <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" checked style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
-<input type="file" id="pdfInput" accept="application/pdf,.pdf" style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote">Bạn có thể thêm từng PDF nhiều lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote">Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
 <p class="scrollnote">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
 <div class="draft-panel"><h3>Bản nháp đang soạn</h3><p class="scrollnote">Lưu thông tin, PDF từng trang và file editable lên OneDrive trong khu vực 0. BẢN NHÁP. Có thể đóng màn hình và mở lại để tiếp tục.</p><button type="button" id="saveDraft" class="secondary" disabled>Lưu bản nháp</button><span id="draftState" class="muted"></span><div id="draftList" class="draft-list"></div><div id="draftRecovery" class="draft-recovery"></div></div><div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="uploadAll" disabled>Gửi các trang vào hàng chờ duyệt</button><span id="overallState" class="muted"></span></div>
@@ -398,7 +398,7 @@ if($projectId){
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     try{
      let result=null;
-     if(p.wholePdf&&p.file&&!p.draftSaved){
+     if(p.file&&!p.draftSaved){
       const sf=new FormData();for(const [key,value] of fd.entries())sf.append(key,value);
       sf.set('action','create_draft_page_upload_session');sf.append('direct_prepare_only','1');sf.append('file_size',p.file.size);
       draftState.textContent='Đang tạo phiên tải trực tiếp lên OneDrive…';
@@ -651,8 +651,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
   }
   try{
-   const response=await fetch('upload_compose.php',{method:'POST',body:fd,credentials:'same-origin'});const result=await response.json();
-   if(!response.ok||!result.ok)throw new Error(result.message||'Lỗi không xác định');
+   const result=await postCompose(fd,840000);
    state.textContent='Đã gửi '+result.revision+' · '+result.file_name+(result.editable_count?' · '+result.editable_count+' file nguồn':'');state.className='page-state success';p.uploaded=true;p.failed=false;if(p.sourceMeta)p.sourceMeta.sourceUploaded=true;
    row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);
   }catch(e){
