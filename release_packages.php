@@ -11,7 +11,23 @@ require_once __DIR__.'/app_nav.php';
 function rph($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rp_csrf():string{if(empty($_SESSION['release_package_csrf']))$_SESSION['release_package_csrf']=bin2hex(random_bytes(32));return $_SESSION['release_package_csrf'];}
 function rp_fail(string $message):void{throw new RuntimeException($message);}
-$userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
+$userId=(int)$_SESSION['uid'];
+// Chuẩn hóa các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ.
+$legacyInternalQ=$db->query("SELECT id,lead_reviewed_by FROM design_release_packages WHERE purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
+$legacyInternalPackages=$legacyInternalQ->fetchAll();
+if($legacyInternalPackages){
+ $db->beginTransaction();
+ try{
+  $migrate=$db->prepare("UPDATE design_release_packages SET status='released',released_by=COALESCE(lead_reviewed_by,released_by),released_at=COALESCE(lead_reviewed_at,released_at,NOW()),release_note=COALESCE(lead_comments,release_note) WHERE id=? AND purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
+  $event=$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'internal_coordination_release_migrated','pending_director','released',?,'Chuyển trạng thái theo quy trình: CN là cấp duyệt cuối cho gói phối hợp nội bộ.')");
+  foreach($legacyInternalPackages as $legacyPackage){
+   $migrate->execute([(int)$legacyPackage['id']]);
+   if($migrate->rowCount()>0)$event->execute([(int)$legacyPackage['id'],$legacyPackage['lead_reviewed_by']?(int)$legacyPackage['lead_reviewed_by']:null]);
+  }
+  $db->commit();
+ }catch(Throwable $migrationError){$db->rollBack();throw $migrationError;}
+}
+$isAdmin=(($_SESSION['role']??'')==='admin');
 $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1');$roleQ->execute([$userId]);$roleKeys=$roleQ->fetchAll(PDO::FETCH_COLUMN);
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);
 $directorQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$directorQ->execute([$userId]);$isDirector=(bool)$directorQ->fetchColumn();
@@ -173,6 +189,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $_SESSION['release_package_notice']=$decision==='rejected'?'CN yêu cầu Chuyên viên chỉnh sửa gói.':($isInternalCoordination?'CN đã duyệt cấp cuối; gói phối hợp nội bộ đã được phát hành.':'CN đã duyệt; gói phát hành cho đơn vị bên ngoài chuyển GĐB duyệt cuối.');header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='director_review'){
+   if($pkg['purpose']==='coordination_internal')rp_fail('Gói phối hợp nội bộ do Chủ nhiệm duyệt cấp cuối, không chuyển GĐB.');
    if(!$isDirector&&!$isAdmin)rp_fail('Chỉ GĐB được duyệt cấp cuối.');
    if($pkg['status']!=='pending_director')rp_fail('Gói không ở trạng thái chờ GĐB duyệt.');
    $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');
