@@ -441,6 +441,7 @@ if ($isSystemAdmin || $isDirector) {
 $projectId = (int)($_GET['project_id'] ?? ($projects[0]['id'] ?? 0));
 $project = null;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $project = $p;
+$canEditSchedule = $isSystemAdmin || ($projectId > 0 && in_array($projectId, $leadProjectIds, true));
 $schedules = [];
 if ($project) {
     $q = $db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');
@@ -539,7 +540,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <?php if($unlinkedTasks):?><details><summary><b>Đầu việc chưa gắn gói phát hành (rà soát)</b></summary><?php foreach($unlinkedTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a> — <?=sh($a['finish_at']?date('d/m/Y',strtotime($a['finish_at'])):'chưa có hạn')?></div><?php endforeach?></details><?php endif?></div>
 <?php if($scheduleDiff):?><div class="notice"><b>So sánh với lần nhập trước:</b> <?=sh($scheduleDiff['previous'])?><div class="stats"><div class="stat"><b><?=sh($scheduleDiff['added'])?></b> đầu việc mới</div><div class="stat"><b><?=sh($scheduleDiff['changed'])?></b> đầu việc thay đổi</div><div class="stat"><b><?=sh($scheduleDiff['removed'])?></b> đầu việc không còn trong bản mới</div></div><span class="small">Đây là đối chiếu theo UID của Microsoft Project. QLTK vẫn giữ nguyên các phiên bản MPP cũ và không tự xóa cấu trúc/hồ sơ đã xác nhận.</span></div><?php endif?>
 
-<?php if($canManageProject && $schedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
+<?php if($canEditSchedule && $schedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
 <div class="notice"><b>Chỉnh sửa trực tiếp trong QLTK</b><div class="small">Mỗi lần lưu sẽ tạo một phiên MPP mới; phiên cũ không bị ghi đè. UID, ánh xạ WBS và liên kết gói phát hành được kế thừa.</div>
 <form method="post" class="row" style="margin-top:10px;align-items:end">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>">
@@ -552,7 +553,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <?php endif?>
 <div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>MPP (%)</th><th>Quan hệ predecessor</th><th>Gói phát hành thiết kế liên kết</th></tr></thead><tbody>
 <?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag">Nhóm</span><?php endif?>
-<?php if($canManageProject && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
+<?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
 <details><summary>Sửa đầu việc</summary><form method="post" style="min-width:250px">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="edit_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>">
 <label>Tên đầu việc</label><input name="task_name" maxlength="500" required value="<?=sh($t['task_name'])?>">
@@ -561,7 +562,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <label>Thời lượng</label><input name="duration_text" maxlength="80" value="<?=sh($t['duration_text'])?>">
 <label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="<?=sh($t['percent_complete'])?>">
 <button type="submit">Lưu phiên mới</button></form></details>
-<form method="post" onsubmit="return confirm('Xóa đầu việc này trong phiên MPP mới? Các phiên bản cũ vẫn được giữ.');" style="margin-top:6px">
+<form method="post" onsubmit="return confirm('Xóa đầu việc này trong phiên MPP mới? Quan hệ predecessor/successor của nó cũng bị gỡ trong phiên mới; các phiên bản cũ vẫn được giữ.');" style="margin-top:6px">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="delete_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>">
 <button type="submit" class="secondary">Xóa đầu việc</button></form>
 <?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y H:i',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y H:i',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?=sh(number_format((float)$t['percent_complete'],0))?>%</td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_uid'])?> · <?=sh($ln['predecessor_name']??'UID ngoài')?> <span class="tag"><?=sh($ln['link_type'])?></span></div><?php endforeach;endif?></td><td>
