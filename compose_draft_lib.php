@@ -352,6 +352,63 @@ function ucd_delete_draft(PDO $db,int $userId,int $draftId,array $od): array {
     return ['deleted'=>true,'deleted_files'=>$deleted,'skipped_submitted_pages'=>$skipped];
 }
 
+/** Copy a OneDrive item and wait for Microsoft Graph's asynchronous copy operation. */
+function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od): array {
+    if($itemId===''||$folderId==='')ucd_fail('Thiếu mã tệp nguồn hoặc thư mục đích khi sao chép OneDrive.');
+    $token=qltk_od_token($od);
+    $auth='Authorization: Bearer '.$token['access_token'];
+    $folderUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).'?\$select=id,parentReference';
+    $folder=qltk_od_http($folderUrl,[$auth],null,'GET')['json'];
+    $driveId=(string)($folder['parentReference']['driveId']??'');
+    if($driveId==='')ucd_fail('Không xác định được OneDrive driveId của thư mục nhận bản sao.');
+
+    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'/copy';
+    $payload=json_encode(['parentReference'=>['driveId'=>$driveId,'id'=>$folderId],'name'=>$name],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    $headers=['Location'=>''];
+    $ch=curl_init($url);
+    curl_setopt_array($ch,[
+        CURLOPT_RETURNTRANSFER=>true,
+        CURLOPT_POST=>true,
+        CURLOPT_POSTFIELDS=>$payload,
+        CURLOPT_HTTPHEADER=>[$auth,'Content-Type: application/json'],
+        CURLOPT_CONNECTTIMEOUT=>20,
+        CURLOPT_TIMEOUT=>90,
+        CURLOPT_HEADERFUNCTION=>static function($curl,string $line)use(&$headers): int {
+            $length=strlen($line);$parts=explode(':',$line,2);
+            if(count($parts)===2&&strtolower(trim($parts[0]))==='location')$headers['Location']=trim($parts[1]);
+            return $length;
+        },
+    ]);
+    $response=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$error=curl_error($ch);curl_close($ch);
+    if($response===false)ucd_fail('Không thể yêu cầu Microsoft sao chép PDF nguồn: '.$error);
+    if($status!==202||$headers['Location']===''){
+        $decoded=json_decode((string)$response,true);$message=(string)($decoded['error']['message']??('HTTP '.$status));
+        ucd_fail('Microsoft không chấp nhận sao chép PDF nguồn: '.$message);
+    }
+    $monitor=$headers['Location'];
+    if(strpos($monitor,'https://')!==0)ucd_fail('Microsoft trả về địa chỉ theo dõi sao chép không hợp lệ.');
+
+    $operation=[];
+    for($attempt=0;$attempt<45;$attempt++){
+        if($attempt>0)usleep(700000);
+        $check=qltk_od_http($monitor,[$auth],null,'GET');
+        $operation=$check['json'];
+        $state=strtolower((string)($operation['status']??''));
+        if($state==='completed')break;
+        if($state==='failed'){
+            $reason=(string)($operation['error']['message']??'Không rõ nguyên nhân');
+            ucd_fail('Microsoft sao chép PDF nguồn thất bại: '.$reason);
+        }
+    }
+    if(strtolower((string)($operation['status']??''))!=='completed'||empty($operation['resourceId'])){
+        ucd_fail('Quá thời gian chờ Microsoft sao chép PDF nguồn. Bản nháp vẫn được giữ nguyên; hãy thử gửi lại sau.');
+    }
+    $copyUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$operation['resourceId']).'?\$select=id,name,size,webUrl,parentReference';
+    $copy=qltk_od_http($copyUrl,[$auth],null,'GET')['json'];
+    if((string)($copy['parentReference']['id']??'')!==$folderId)ucd_fail('Bản sao PDF chưa nằm trong thư mục chờ duyệt.');
+    return ['id'=>(string)$copy['id'],'name'=>(string)($copy['name']??$name),'size'=>(int)($copy['size']??0),'webUrl'=>(string)($copy['webUrl']??'')];
+}
+
 function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này đã được phát hành hoặc không còn hiệu lực.');
@@ -373,7 +430,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     $lockName='qltk_doc_'.substr($identity,0,48);
     $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
     if((int)$lockQ->fetchColumn()!==1)ucd_fail('Đang có người khác nộp cùng bản vẽ. Vui lòng thử lại sau ít phút.');
-    $moved=[];
+    $moved=[];$createdCopies=[];
     try{
         $db->beginTransaction();
         $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');
@@ -394,15 +451,27 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         $byFolder=(string)($folder['by_tvtk_folder_id']??'');$pendingFolder=(string)($folder['pending_folder_id']??'');$officialFolder=(string)($folder['official_folder_id']??'');$archiveFolder=(string)($folder['archive_folder_id']??'');
         if($byFolder===''||$pendingFolder===''||$officialFolder===''||$archiveFolder==='')ucd_fail('Không tạo đủ thư mục hồ sơ trên OneDrive.');
         $sourceCheck=$db->prepare('SELECT id FROM document_submission_sources WHERE submission_group_key=? LIMIT 1');$sourceCheck->execute([$group]);
-        if(!$sourceCheck->fetchColumn()){
+        $sourceAlreadyFiled=(bool)$sourceCheck->fetchColumn();
+        $sourceItemId=(string)$source['onedrive_item_id'];
+        $pageItemId=(string)$page['page_onedrive_item_id'];
+        $sameSourceAndPage=($sourceItemId!==''&&$sourceItemId===$pageItemId);
+        if(!$sourceAlreadyFiled){
             $sourceOldName=(string)$source['file_name'];$sourceNewName='TVTK_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$source['source_name']));
-            $sourceMoved=ucd_od_move_rename((string)$source['onedrive_item_id'],$byFolder,$sourceNewName,$od);
-            $moved[]=['id'=>(string)$source['onedrive_item_id'],'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$sourceOldName];
+            $sourceMoved=ucd_od_move_rename($sourceItemId,$byFolder,$sourceNewName,$od);
+            $moved[]=['id'=>$sourceItemId,'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$sourceOldName];
+            $sourceItemId=(string)($sourceMoved['id']??$sourceItemId);
             $si=$db->prepare('INSERT INTO document_submission_sources(submission_group_key,project_id,source_name,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url,onedrive_folder_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?)');
-            $si->execute([$group,(int)$draft['project_id'],(string)$source['source_name'],(string)($sourceMoved['name']??$sourceNewName),(int)$source['file_size'],(string)$source['file_sha256'],(string)($sourceMoved['id']??$source['onedrive_item_id']),(string)($sourceMoved['webUrl']??$source['onedrive_url']),$byFolder,$userId]);
+            $si->execute([$group,(int)$draft['project_id'],(string)$source['source_name'],(string)($sourceMoved['name']??$sourceNewName),(int)$source['file_size'],(string)$source['file_sha256'],$sourceItemId,(string)($sourceMoved['webUrl']??$source['onedrive_url']),$byFolder,$userId]);
         }
-        $pageOldName=(string)$page['page_file_name'];$pageMoved=ucd_od_move_rename((string)$page['page_onedrive_item_id'],$pendingFolder,$fileName,$od);
-        $moved[]=['id'=>(string)$page['page_onedrive_item_id'],'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$pageOldName];
+        if($sameSourceAndPage){
+            // Whole-PDF mode: keep the original in BY TVTK and submit a separate copy.
+            $pageMoved=ucd_od_copy_item($sourceItemId,$pendingFolder,$fileName,$od);
+            $createdCopies[]=(string)$pageMoved['id'];
+        }else{
+            $pageOldName=(string)$page['page_file_name'];
+            $pageMoved=ucd_od_move_rename($pageItemId,$pendingFolder,$fileName,$od);
+            $moved[]=['id'=>$pageItemId,'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$pageOldName];
+        }
         $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
         $ins->execute([$documentId,$revision,$sequence,(string)($pageMoved['name']??$fileName),(string)$page['original_page_name'],$title,$description,$changeNote,(int)$page['page_file_size'],'application/pdf',(string)$page['page_file_sha256'],(string)($pageMoved['id']??$page['page_onedrive_item_id']),(string)($pageMoved['webUrl']??$page['page_onedrive_url']),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
         $fileId=(int)$db->lastInsertId();
@@ -428,6 +497,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         return ['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>count($editables)];
     }catch(Throwable $e){
         if($db->inTransaction())$db->rollBack();
+        foreach(array_reverse($createdCopies) as $copyId){try{$token=qltk_od_token($od);qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($copyId),['Authorization: Bearer '.$token['access_token']],null,'DELETE',true);}catch(Throwable $copyRollbackError){error_log('QLTK draft copied PDF cleanup: '.$copyRollbackError->getMessage());}}
         foreach(array_reverse($moved) as $move){try{ucd_od_move_rename($move['id'],$move['folder'],$move['name'],$od);}catch(Throwable $rollbackError){error_log('QLTK draft OneDrive rollback: '.$rollbackError->getMessage());}}
         throw $e;
     }finally{
