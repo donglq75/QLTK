@@ -23,6 +23,7 @@ $leadDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r
 $directorScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.role_key='director' AND r.project_id IS NULL AND r.active=1)";
 $directorDocScope=$directorScope;
 $specialistPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.discipline_id=rp.issuing_discipline_id AND r.active=1)";
+$specialistRecipientPkgScope="EXISTS(SELECT 1 FROM design_release_recipients rr JOIN project_user_roles r ON r.discipline_id=rr.discipline_id AND r.project_id=rp.project_id WHERE rr.package_id=rp.id AND rr.recipient_kind='discipline' AND rp.purpose='coordination_internal' AND rp.status='released' AND r.user_id=? AND r.role_key='specialist' AND r.active=1)";
 $leadPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorPkgScope=$directorScope;
 
@@ -32,6 +33,7 @@ if($roles['specialist']){
  $sections[count($sections)-1]['cards']=[
   ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
   ['Gói đang trình duyệt',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),'Đang chờ CN hoặc GĐB','release_packages.php'],
+  ['Gói phối hợp được giao',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistRecipientPkgScope",[$userId]),'Gói nội bộ đã được CN phát hành; dùng làm cơ sở triển khai bộ môn','released_products.php'],
   ['Hồ sơ bị trả lại',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('rejected_lead','rejected_director') AND f.uploaded_by=?",[$userId,$userId]),'Cần xem ý kiến và nộp lại','resubmit_rejected.php'],
   ['Hồ sơ đang chờ duyệt',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('pending_lead','pending_director') AND f.uploaded_by=?",[$userId,$userId]),'Các phiên bản đã trình','document_library.php']
  ];
@@ -55,7 +57,7 @@ if($roles['director']){
 }
 
 $pkgScopes=[];$pkgParams=[];
-if($roles['specialist']){$pkgScopes[]=$specialistPkgScope;$pkgParams[]=$userId;}
+if($roles['specialist']){$pkgScopes[]=$specialistPkgScope;$pkgParams[]=$userId;$pkgScopes[]=$specialistRecipientPkgScope;$pkgParams[]=$userId;}
 if($roles['project_lead']){$pkgScopes[]=$leadPkgScope;$pkgParams[]=$userId;}
 if($roles['director']){$pkgScopes[]=$directorPkgScope;$pkgParams[]=$userId;}
 $packageRows=[];
@@ -100,8 +102,8 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 <?php foreach($section['cards'] as $card):?><a class="metric" href="<?=dash_h($card[3])?>"><span><?=dash_h($card[0])?></span><strong><?=number_format((int)$card[1])?></strong><span><?=dash_h($card[2])?></span></a><?php endforeach?>
 </div></section><?php endforeach?>
 <section class="panel"><h2>Gói phát hành gần đây / cần theo dõi</h2>
-<?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Trạng thái</th><th>Ngày tạo</th><th>Ý kiến / diễn biến gần nhất</th><th></th></tr>
-<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><?=dash_h($p['latest_event_details']??'')?></td><td><a href="release_packages.php?project_id=<?=dash_h($p['project_id'])?>&package_id=<?=dash_h($p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
+<?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Mục đích</th><th>Trạng thái</th><th>Ngày tạo</th><th>Ý kiến / diễn biến gần nhất</th><th></th></tr>
+<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><?=dash_h($p['purpose']==='coordination_internal'?'Phối hợp nội bộ':($p['purpose']==='coordination_external'?'Phối hợp bên ngoài':$p['purpose']))?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><?=dash_h($p['latest_event_details']??'')?></td><td><a href="release_packages.php?project_id=<?=dash_h($p['project_id'])?>&package_id=<?=dash_h($p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
 </section>
 <section class="panel"><h2>Hồ sơ cần theo dõi</h2>
 <?php if($docRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã / tên hồ sơ</th><th>Bộ môn / giai đoạn</th><th>Phiên bản</th><th>Trạng thái</th><th>Người tải</th><th>Ý kiến gần nhất</th></tr>
