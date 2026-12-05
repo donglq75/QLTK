@@ -276,25 +276,46 @@ if($projectId){
   rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
  }
  async function uploadPdfInChunks(file,draftId,onProgress){
-  const chunkSize=8*1024*1024,total=Math.ceil(file.size/chunkSize),uploadId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+  // Smaller chunks are more reliable on mobile networks and shared hosting.
+  const chunkSize=4*1024*1024,total=Math.ceil(file.size/chunkSize),uploadId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
   let offset=0;
   for(let index=0;index<total;index++){
    const chunk=file.slice(offset,Math.min(file.size,offset+chunkSize)),fd=new FormData();
    fd.append('action','chunk_upload');fd.append('csrf',csrf);fd.append('draft_id',draftId);fd.append('chunk_upload_id',uploadId);fd.append('chunk_index',index);fd.append('chunk_offset',offset);fd.append('chunk_total',total);fd.append('chunk_file',chunk,file.name+'.part');
-   await postCompose(fd);offset+=chunk.size;if(onProgress)onProgress(index+1,total);
+   let lastError=null,uploaded=false;
+   for(let attempt=1;attempt<=4;attempt++){
+    try{
+     await postCompose(fd,60000);uploaded=true;break;
+    }catch(err){
+     lastError=err;
+     if(/HTTP 4\\d\\d/.test(String(err.message||''))||attempt===4)break;
+     if(onProgress)onProgress(index+1,total,'Mạng chậm, đang thử lại lần '+attempt+'/3…');
+     await new Promise(resolve=>setTimeout(resolve,Math.min(1500*attempt,5000)));
+    }
+   }
+   if(!uploaded)throw new Error('Không tải được phần '+(index+1)+'/'+total+' sau 4 lần thử. '+(lastError?lastError.message:''));
+   offset+=chunk.size;if(onProgress)onProgress(index+1,total,'');
   }
   return uploadId;
  }
- async function postCompose(data){
-  const response=await fetch('upload_compose.php',{method:'POST',body:data,credentials:'same-origin'});
-  const raw=await response.text();
-  let result=null;
-  try{result=JSON.parse(raw);}catch(parseError){
-   const preview=raw.replace(/\s+/g,' ').slice(0,260);
-   throw new Error('Máy chủ không trả JSON (HTTP '+response.status+', '+(response.headers.get('content-type')||'không rõ kiểu dữ liệu')+', URL '+response.url+'). Nội dung đầu: '+preview);
-  }
-  if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác (HTTP '+response.status+').');
-  return result;
+ async function postCompose(data,timeoutMs=120000){
+  const controller=typeof AbortController!=='undefined'?new AbortController():null;
+  let timer=null;
+  try{
+   if(controller)timer=setTimeout(()=>controller.abort(),timeoutMs);
+   const response=await fetch('upload_compose.php',{method:'POST',body:data,credentials:'same-origin',signal:controller?controller.signal:undefined});
+   const raw=await response.text();
+   let result=null;
+   try{result=JSON.parse(raw);}catch(parseError){
+    const preview=raw.replace(/\\s+/g,' ').slice(0,260);
+    throw new Error('Máy chủ không trả JSON (HTTP '+response.status+', '+(response.headers.get('content-type')||'không rõ kiểu dữ liệu')+', URL '+response.url+'). Nội dung đầu: '+preview);
+   }
+   if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác (HTTP '+response.status+').');
+   return result;
+  }catch(err){
+   if(err&&err.name==='AbortError')throw new Error('Máy chủ phản hồi quá 60 giây; kết nối có thể bị gián đoạn.');
+   throw err;
+  }finally{if(timer)clearTimeout(timer);}
  }
  function selectedScope(){
   return {project_id:projectId,area_id:document.getElementById('area_id').value,building_id:document.getElementById('building_id').value,discipline_id:document.getElementById('discipline_id').value,stage_id:document.getElementById('stage_id').value,consultant_id:document.getElementById('consultant_id').value};
@@ -334,7 +355,7 @@ if($projectId){
     if(p.uploaded){saved++;continue;}
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     try{
-     if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần…';});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
+     if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
    const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta){
@@ -342,7 +363,7 @@ if($projectId){
       if(p.sourceMeta.sourceFile&&!sourceGroupsEnsured.has(p.bundleKey)){
        draftState.textContent='Đang xác nhận PDF gốc '+p.sourceName+' trên OneDrive…';
        if(p.wholePdf){p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='same-as-page';}
-       else{const sourceFile=p.sourceMeta.sourceFile;const sourceUploadId=await uploadPdfInChunks(sourceFile,activeDraftId,(n,total)=>{draftState.textContent='Đang tải PDF nguồn '+p.sourceName+': '+n+'/'+total+' phần…';});
+       else{const sourceFile=p.sourceMeta.sourceFile;const sourceUploadId=await uploadPdfInChunks(sourceFile,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF nguồn '+p.sourceName+': '+n+'/'+total+' phần… '+(retry||'');});
        const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('chunk_upload_id',sourceUploadId);sf.append('chunk_file_name',sourceFile.name);sf.append('chunk_file_size',sourceFile.size);
        await postCompose(sf);}
 sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='saved';
