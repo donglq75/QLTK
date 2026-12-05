@@ -66,7 +66,18 @@ function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, arr
 function ucd_upload_input_file(array $file, string $kind, string $draftFolderId, array $od, string $targetName): array {
     if($draftFolderId==='')ucd_fail('Thiếu thư mục OneDrive lưu bản nháp.');
     $error=(int)($file['error']??UPLOAD_ERR_NO_FILE);
-    if($error!==UPLOAD_ERR_OK) ucd_fail('Không nhận được '.$kind.'. Kiểm tra giới hạn upload của hosting.');
+    if($error!==UPLOAD_ERR_OK) {
+        $reason=[
+            UPLOAD_ERR_INI_SIZE=>'tệp vượt upload_max_filesize của hosting',
+            UPLOAD_ERR_FORM_SIZE=>'tệp vượt giới hạn dung lượng của biểu mẫu',
+            UPLOAD_ERR_PARTIAL=>'hosting chỉ nhận được một phần tệp',
+            UPLOAD_ERR_NO_FILE=>'trình duyệt không gửi tệp lên máy chủ',
+            UPLOAD_ERR_NO_TMP_DIR=>'hosting thiếu thư mục tạm để nhận tệp',
+            UPLOAD_ERR_CANT_WRITE=>'hosting không ghi được tệp tạm (kiểm tra dung lượng/quyền ghi)',
+            UPLOAD_ERR_EXTENSION=>'một tiện ích PHP đã chặn việc tải tệp'
+        ][$error]??('mã lỗi upload '.$error);
+        ucd_fail('Không nhận được '.$kind.': '.$reason.'.');
+    }
     $tmp=(string)($file['tmp_name']??'');$size=(int)($file['size']??0);
     if($size<1||$size>500*1024*1024) ucd_fail($kind.' rỗng hoặc vượt giới hạn 500 MB.');
     if(!is_uploaded_file($tmp)) ucd_fail('Tệp '.$kind.' không hợp lệ.');
@@ -91,8 +102,9 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
     if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể sửa nội dung nháp.');
     $pageId=(int)$page['id'];
-    if(empty($page['page_onedrive_item_id']) && !empty($files['page_file']) && (int)($files['page_file']['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_OK){
-        $pageFile=$files['page_file'];$tmp=(string)$pageFile['tmp_name'];
+    if(empty($page['page_onedrive_item_id'])){
+        $pageFile=$files['page_file']??['error'=>UPLOAD_ERR_NO_FILE];
+        $tmp=(string)($pageFile['tmp_name']??'');
         $fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp trang không phải PDF hợp lệ.');
         $pageStored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$pageFile['name']));
         $pageUploaded=ucd_upload_input_file($pageFile,'PDF trang',(string)$draft['onedrive_folder_id'],$od,$pageStored);
