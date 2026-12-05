@@ -406,7 +406,8 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
     $copyUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$operation['resourceId']).'?$select=id,name,size,webUrl,parentReference';
     $copy=qltk_od_http($copyUrl,[$auth],null,'GET')['json'];
     if((string)($copy['parentReference']['id']??'')!==$folderId)ucd_fail('Bản sao PDF chưa nằm trong thư mục chờ duyệt.');
-    return ['id'=>(string)$copy['id'],'name'=>(string)($copy['name']??$name),'size'=>(int)($copy['size']??0),'webUrl'=>(string)($copy['webUrl']??'')];
+    if(empty($copy['id'])||(int)($copy['size']??0)<1||empty($copy['webUrl']))ucd_fail('Bản sao PDF đã tạo nhưng thông tin tệp chưa đầy đủ.');
+    return ['id'=>(string)$copy['id'],'name'=>(string)($copy['name']??$name),'size'=>(int)$copy['size'],'webUrl'=>(string)$copy['webUrl']];
 }
 
 function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $od): array {
