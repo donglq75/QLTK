@@ -158,7 +158,9 @@ function qltk_od_storage_usage(array $data, bool $forceRefresh = false): array {
 
 /** Prevent QLTK uploads from exceeding its own configured storage allowance. */
 function qltk_od_assert_storage_capacity(array $data, int $incomingBytes): void {
-    $usage = qltk_od_storage_usage($data, true);
+    // Reuse the 15-minute usage cache during sequential uploads. A forced full
+    // OneDrive tree scan for every PDF makes batch upload latency grow sharply.
+    $usage = qltk_od_storage_usage($data, false);
     $limitBytes = (int)round($usage['limit_gb'] * 1024 * 1024 * 1024);
     if ($usage['used_bytes'] + max(0, $incomingBytes) > $limitBytes) {
         $usedGb = $usage['used_bytes'] / 1073741824;
