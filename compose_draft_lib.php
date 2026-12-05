@@ -166,6 +166,20 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
         }
         if(!empty($post['chunk_upload_id']))ucd_remove_chunked_file($userId,$draftId,$post);
     }
+    if($isWholePdf){
+        $savedQ=$db->prepare('SELECT page_file_name,page_file_size,page_file_sha256,page_onedrive_item_id,page_onedrive_url FROM compose_draft_pages WHERE id=?');
+        $savedQ->execute([$pageId]);$savedPage=$savedQ->fetch()?:[];
+        if(!empty($savedPage['page_onedrive_item_id'])){
+            $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');
+            $sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
+            $sourceValues=[$sourceName?:$pageOriginalName,$pageCount,(string)($savedPage['page_file_name']??''),(int)($savedPage['page_file_size']??0),(string)($savedPage['page_file_sha256']??''),(string)$savedPage['page_onedrive_item_id'],(string)($savedPage['page_onedrive_url']??'')];
+            if($sourceId){
+                $db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?')->execute(array_merge($sourceValues,[$sourceId]));
+            }else{
+                $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')->execute(array_merge([$draftId,$group],$sourceValues));
+            }
+        }
+    }
     $q=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$q->execute([$pageId]);$editableCount=(int)$q->fetchColumn();
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
     return ['draft_page_id'=>$pageId,'editable_count'=>$editableCount,'page_file_saved'=>!empty($page['page_onedrive_item_id'])||!empty($pageUploaded['id']),'saved'=>true];
