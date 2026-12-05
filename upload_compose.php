@@ -707,7 +707,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
     try{result=await postCompose(fd,840000);lastError=null;break;}
     catch(e){
      lastError=e;
-     if(attempt>=2||!/HTTP 303\\b/.test(String(e&&e.message||'')))break;
+     if(attempt>=2||!/HTTP 303\b/.test(String(e&&e.message||'')))break;
      state.textContent='Microsoft Graph chuyển hướng tạm thời · đang tự thử lại lần 2…';
      await new Promise(resolve=>setTimeout(resolve,900));
     }
