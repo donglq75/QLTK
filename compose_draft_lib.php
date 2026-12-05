@@ -23,6 +23,15 @@ function ucd_store_upload_chunk(int $userId, int $draftId, array $post, array $f
     foreach(glob($prefix.'*.part')?:[] as $stale){if(is_file($stale)&&filemtime($stale)<time()-86400)@unlink($stale);}
     $path=$prefix.strtolower($uploadId).'.part';
     $current=is_file($path)?(int)filesize($path):0;
+    // Idempotency: a prior request may have reached the server even if its response was lost.
+    if($current===$offset+$size){
+        $existing=@fopen($path,'rb');$incoming=@fopen($tmp,'rb');
+        if(!$existing||!$incoming){if($existing)fclose($existing);if($incoming)fclose($incoming);ucd_fail('Không thể xác minh phần tải lên đã nhận.');}
+        fseek($existing,$offset);$same=true;
+        while(!feof($incoming)){$a=fread($existing,1024*1024);$b=fread($incoming,1024*1024);if($a!==$b){$same=false;break;}}
+        fclose($existing);fclose($incoming);
+        if($same)return ['received_bytes'=>$current,'chunk_index'=>$index,'chunk_total'=>$total,'complete'=>($index+1===$total),'duplicate'=>true];
+    }
     if($current!==$offset) ucd_fail('Thứ tự các phần tải lên không khớp. Hãy thử lưu nháp lại từ đầu.');
     $in=@fopen($tmp,'rb');$out=@fopen($path,$index===0?'wb':'ab');
     if(!$in||!$out){if($in)fclose($in);if($out)fclose($out);ucd_fail('Hosting không tạo/ghi được tệp tạm. Kiểm tra dung lượng ổ đĩa và quyền ghi.');}
