@@ -35,8 +35,8 @@ function schedule_clone_version(PDO $db, int $sourceScheduleId, int $projectId, 
     $ins->execute([$projectId,substr($label,0,255),'Phiên chỉnh sửa trực tiếp từ MPP #'.$sourceScheduleId,$hash,$source['source_start'],$source['source_finish'],$source['task_count'],$source['link_count'],$userId]);
     $newId = (int)$db->lastInsertId();
 
-    $db->prepare('INSERT INTO project_schedule_tasks(schedule_id,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,document_id,sort_order)
-        SELECT ?,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,document_id,sort_order
+    $db->prepare('INSERT INTO project_schedule_tasks(schedule_id,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,actual_percent_complete,actual_progress_at,document_id,sort_order)
+        SELECT ?,external_uid,outline_number,outline_level,task_name,is_summary,start_at,finish_at,duration_text,percent_complete,actual_percent_complete,actual_progress_at,document_id,sort_order
         FROM project_schedule_tasks WHERE schedule_id=? ORDER BY sort_order')->execute([$newId,$sourceScheduleId]);
 
     $db->prepare('INSERT INTO project_wbs_mappings(schedule_task_id,project_id,target_type,target_id,target_code,target_name,parent_code,mapping_status,mapping_note,confirmed_by,confirmed_at)
@@ -432,6 +432,97 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db->commit();
                 header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.$newScheduleId.'&edited=1');
                 exit;
+            } elseif (in_array($action, ['add_predecessor','remove_predecessor','update_actual_progress'], true)) {
+                $scheduleId = (int)($_POST['schedule_id'] ?? 0);
+                $projectId = (int)($_POST['project_id'] ?? 0);
+                $taskId = (int)($_POST['task_id'] ?? 0);
+                $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
+                $scopeQ->execute([$scheduleId,$projectId]);
+                if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
+                if (!$isSystemAdmin && !in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Bạn không có quyền cập nhật MPP của dự án này.');
+                $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
+                $latestQ->execute([$projectId]);
+                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất.');
+                $sourceTaskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
+                $sourceTaskQ->execute([$taskId,$scheduleId]);
+                $sourceTask = $sourceTaskQ->fetch();
+                if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần cập nhật.');
+                $reason = trim((string)($_POST['change_reason'] ?? ''));
+                if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do cập nhật (tối đa 2.000 ký tự).');
+
+                $db->beginTransaction();
+                $newScheduleId = schedule_clone_version($db,$scheduleId,$projectId,(int)$_SESSION['uid']);
+                $uid = (string)$sourceTask['external_uid'];
+                $taskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE schedule_id=? AND external_uid=?');
+                $taskQ->execute([$newScheduleId,$uid]);
+                $task = $taskQ->fetch();
+                if (!$task) throw new RuntimeException('Không tìm thấy đầu việc trong phiên MPP mới.');
+
+                if ($action === 'update_actual_progress') {
+                    $actual = filter_var($_POST['actual_percent_complete'] ?? null,FILTER_VALIDATE_FLOAT);
+                    $asOfRaw = trim((string)($_POST['actual_progress_at'] ?? ''));
+                    $asOf = DateTime::createFromFormat('!Y-m-d',$asOfRaw);
+                    if ($actual === false || $actual < 0 || $actual > 100) throw new RuntimeException('Tiến độ thực tế phải nằm trong khoảng 0–100%.');
+                    if (!$asOf || $asOf->format('Y-m-d') !== $asOfRaw) throw new RuntimeException('Ngày chốt tiến độ thực tế không hợp lệ.');
+                    $before = ['actual_percent_complete'=>$task['actual_percent_complete'] === null ? null : (float)$task['actual_percent_complete'],'actual_progress_at'=>$task['actual_progress_at']];
+                    $after = ['actual_percent_complete'=>(float)$actual,'actual_progress_at'=>$asOfRaw];
+                    $db->prepare('UPDATE project_schedule_tasks SET actual_percent_complete=?,actual_progress_at=? WHERE id=? AND schedule_id=?')
+                        ->execute([$actual,$asOfRaw,(int)$task['id'],$newScheduleId]);
+                    $db->prepare('INSERT INTO project_schedule_change_log(project_id,schedule_id,source_schedule_id,task_uid,task_name,changed_by,change_reason,before_json,after_json) VALUES(?,?,?,?,?,?,?,?,?)')
+                        ->execute([$projectId,$newScheduleId,$scheduleId,$uid,(string)$task['task_name'],(int)$_SESSION['uid'],$reason,json_encode($before,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($after,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
+                    $notice = 'Đã cập nhật tiến độ thực tế và lưu lịch sử; % hoàn thành trong dữ liệu MPP gốc không bị ghi đè.';
+                } else {
+                    if ((int)$task['is_summary'] === 1) throw new RuntimeException('Chỉ khai báo quan hệ cho đầu việc chi tiết, không dùng dòng nhóm WBS.');
+                    $predUid = trim((string)($_POST['predecessor_uid'] ?? ''));
+                    $type = strtoupper(trim((string)($_POST['link_type'] ?? 'FS')));
+                    if ($action === 'add_predecessor') {
+                        if ($predUid === '' || $predUid === $uid) throw new RuntimeException('Hãy chọn một công việc tiền nhiệm khác công việc hiện tại.');
+                        if (!in_array($type,['FS','SS','FF','SF'],true)) throw new RuntimeException('Loại quan hệ không hợp lệ.');
+                        $predQ = $db->prepare('SELECT is_summary FROM project_schedule_tasks WHERE schedule_id=? AND external_uid=?');
+                        $predQ->execute([$newScheduleId,$predUid]);
+                        $predSummary = $predQ->fetchColumn();
+                        if ($predSummary === false) throw new RuntimeException('Công việc tiền nhiệm không thuộc phiên MPP này.');
+                        if ((int)$predSummary === 1) throw new RuntimeException('Không chọn dòng nhóm WBS làm công việc tiền nhiệm.');
+                        // A new edge predecessor -> successor is invalid if successor already reaches predecessor.
+                        $edgeQ = $db->prepare('SELECT predecessor_uid,successor_uid FROM project_schedule_links WHERE schedule_id=?');
+                        $edgeQ->execute([$newScheduleId]);
+                        $adj = [];
+                        foreach ($edgeQ->fetchAll() as $edge) $adj[(string)$edge['predecessor_uid']][] = (string)$edge['successor_uid'];
+                        $queue = [$uid]; $seen = [];
+                        while ($queue) {
+                            $current = array_shift($queue);
+                            if ($current === $predUid) throw new RuntimeException('Quan hệ này tạo vòng lặp predecessor. Hãy chọn công việc khác.');
+                            if (isset($seen[$current])) continue;
+                            $seen[$current] = true;
+                            foreach (($adj[$current] ?? []) as $nextUid) if (!isset($seen[$nextUid])) $queue[] = $nextUid;
+                        }
+                        $beforeQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
+                        $beforeQ->execute([$newScheduleId,$uid]); $before = $beforeQ->fetchAll();
+                        $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND predecessor_uid=? AND successor_uid=?')
+                            ->execute([$newScheduleId,$predUid,$uid]);
+                        $db->prepare('INSERT INTO project_schedule_links(schedule_id,predecessor_uid,successor_uid,link_type,lag_value) VALUES(?,?,?,?,0)')
+                            ->execute([$newScheduleId,$predUid,$uid,$type]);
+                        $afterQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
+                        $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
+                        $notice = 'Đã cập nhật quan hệ trước–sau trong phiên MPP mới. Ngày kế hoạch không tự dịch chuyển.';
+                    } else {
+                        if ($predUid === '') throw new RuntimeException('Thiếu công việc tiền nhiệm cần gỡ.');
+                        $beforeQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
+                        $beforeQ->execute([$newScheduleId,$uid]); $before = $beforeQ->fetchAll();
+                        $del = $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND predecessor_uid=? AND successor_uid=?');
+                        $del->execute([$newScheduleId,$predUid,$uid]);
+                        if ($del->rowCount() < 1) throw new RuntimeException('Quan hệ predecessor cần gỡ không còn tồn tại.');
+                        $afterQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
+                        $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
+                        $notice = 'Đã gỡ quan hệ trước–sau trong phiên MPP mới.';
+                    }
+                    $db->prepare('INSERT INTO project_schedule_change_log(project_id,schedule_id,source_schedule_id,task_uid,task_name,changed_by,change_reason,before_json,after_json) VALUES(?,?,?,?,?,?,?,?,?)')
+                        ->execute([$projectId,$newScheduleId,$scheduleId,$uid,(string)$task['task_name'],(int)$_SESSION['uid'],$reason,json_encode(['predecessors'=>$before],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode(['predecessors'=>$after],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
+                }
+                schedule_refresh_version_meta($db,$newScheduleId);
+                $db->commit();
+                header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.$newScheduleId.'&edited=1#task-'.$taskId);
+                exit;
             } elseif ($action === 'link_packages') {
                 $taskId = (int)($_POST['task_id'] ?? 0);
                 $packageIds = isset($_POST['package_ids']) && is_array($_POST['package_ids'])
@@ -541,14 +632,15 @@ if ($schedule && count($schedules) > 1) {
         $scheduleDiff = ['previous'=>$schedules[$currentIndex + 1]['source_filename'],'added'=>$added,'changed'=>$changed,'removed'=>$removed];
     }
 }
-$lateTasks = []; $upcomingTasks = []; $unlinkedTasks = [];
+$lateTasks = []; $upcomingTasks = []; $unlinkedTasks = []; $actualMissingTasks = []; $actualReportedTasks = 0;
 if ($schedule) {
     $today = date('Y-m-d');
     $soon = date('Y-m-d', strtotime('+14 days'));
     foreach ($tasks as $task) {
         if ((int)$task['is_summary'] === 1) continue;
         $finishDate = !empty($task['finish_at']) ? date('Y-m-d', strtotime($task['finish_at'])) : '';
-        $percent = (float)$task['percent_complete'];
+        $percent = $task['actual_percent_complete'] !== null ? (float)$task['actual_percent_complete'] : (float)$task['percent_complete'];
+        if ($task['actual_percent_complete'] !== null) $actualReportedTasks++; else $actualMissingTasks[] = $task;
         if ($finishDate !== '' && $finishDate < $today && $percent < 100) $lateTasks[] = $task;
         elseif ($finishDate !== '' && $finishDate >= $today && $finishDate <= $soon && $percent < 100) $upcomingTasks[] = $task;
         if (empty($taskPackages[(int)$task['id']])) $unlinkedTasks[] = $task;
@@ -582,11 +674,11 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <?php else:?>
 <div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
 <p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?> · Dữ liệu kế hoạch từ Microsoft Project.</p>
-<div class="notice"><b>Báo cáo cảnh báo tiến độ · lần nhập MPP đang xem</b><div class="stats"><div class="stat"><b><?=count($lateTasks)?></b> đầu việc quá hạn, MPP ghi nhận chưa hoàn thành</div><div class="stat"><b><?=count($upcomingTasks)?></b> đầu việc đến hạn trong 14 ngày</div><div class="stat"><b><?=count($unlinkedTasks)?></b> đầu việc chi tiết chưa gắn gói phát hành</div></div>
-<div class="small">Cảnh báo sử dụng ngày kết thúc và % hoàn thành nhập từ Microsoft Project. “Chưa gắn gói” là tín hiệu cần rà soát, không tự kết luận thiếu hồ sơ vì có thể đầu việc không yêu cầu phát hành riêng.</div>
+<div class="notice"><b>Báo cáo cảnh báo tiến độ · lần nhập MPP đang xem</b><div class="stats"><div class="stat"><b><?=count($lateTasks)?></b> đầu việc quá hạn, MPP ghi nhận chưa hoàn thành</div><div class="stat"><b><?=count($upcomingTasks)?></b> đầu việc đến hạn trong 14 ngày</div><div class="stat"><b><?=count($unlinkedTasks)?></b> đầu việc chi tiết chưa gắn gói phát hành</div><div class="stat"><b><?=$actualReportedTasks?></b> đầu việc đã có tiến độ thực tế</div></div>
+<div class="small">Cảnh báo quá hạn ưu tiên % thực tế đã cập nhật; nếu chưa có, tạm dùng % từ file MPP và cần xác nhận. “Chưa gắn gói” là tín hiệu rà soát, không tự kết luận thiếu hồ sơ.</div>
 <?php if($lateTasks):?><details open><summary><b>Đầu việc quá hạn</b></summary><?php foreach($lateTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — hạn <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
 <?php if($upcomingTasks):?><details><summary><b>Đầu việc sắp đến hạn</b></summary><?php foreach($upcomingTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — hạn <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
-<?php if($unlinkedTasks):?><details><summary><b>Đầu việc chưa gắn gói phát hành (rà soát)</b></summary><?php foreach($unlinkedTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a> — <?=sh($a['finish_at']?date('d/m/Y',strtotime($a['finish_at'])):'chưa có hạn')?></div><?php endforeach?></details><?php endif?></div>
+<?php if($unlinkedTasks):?><details><summary><b>Đầu việc chưa gắn gói phát hành (rà soát)</b></summary><?php foreach($unlinkedTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a> — <?=sh($a['finish_at']?date('d/m/Y',strtotime($a['finish_at'])):'chưa có hạn')?></div><?php endforeach?></details><?php endif?><?php if($actualMissingTasks):?><details><summary><b>Chưa cập nhật tiến độ thực tế (<?=count($actualMissingTasks)?>)</b></summary><?php foreach($actualMissingTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a></div><?php endforeach?></details><?php endif?></div>
 <?php if($scheduleDiff):?><div class="notice"><b>So sánh với lần nhập trước:</b> <?=sh($scheduleDiff['previous'])?><div class="stats"><div class="stat"><b><?=sh($scheduleDiff['added'])?></b> đầu việc mới</div><div class="stat"><b><?=sh($scheduleDiff['changed'])?></b> đầu việc thay đổi</div><div class="stat"><b><?=sh($scheduleDiff['removed'])?></b> đầu việc không còn trong bản mới</div></div><span class="small">Đây là đối chiếu theo UID của Microsoft Project. QLTK vẫn giữ nguyên các phiên bản MPP cũ và không tự xóa cấu trúc/hồ sơ đã xác nhận.</span></div><?php endif?>
 
 <?php if($canEditSchedule && $schedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
@@ -600,7 +692,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <div style="flex:0 0 auto"><button type="submit">+ Thêm đầu việc</button></div>
 </form></div>
 <?php endif?>
-<div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>MPP (%)</th><th>Quan hệ predecessor</th><th>Gói phát hành thiết kế liên kết</th></tr></thead><tbody>
+<div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>MPP nhập (%)</th><th>Thực tế (%)</th><th>Quan hệ predecessor</th><th>Gói phát hành thiết kế liên kết</th></tr></thead><tbody>
 <?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag">Nhóm</span><?php endif?>
 <?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
 <details><summary>Sửa đầu việc</summary><form method="post" style="min-width:250px">
@@ -616,7 +708,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="delete_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>">
 <button type="submit" class="secondary">Xóa đầu việc</button></form>
 <?php $taskLogs=$changeLogsByUid[(string)$t['external_uid']]??[];if($taskLogs):?><details><summary>Lịch sử điều chỉnh (<?=count($taskLogs)?>)</summary><?php foreach($taskLogs as $log):?><div class="small" style="padding:5px 0;border-top:1px solid #edf1f6"><b><?=sh(date('d/m/Y H:i',strtotime($log['changed_at'])))?></b> — <?=sh($log['change_reason'])?><div>Trước: <?=sh($log['before_json'])?></div><div>Sau: <?=sh($log['after_json'])?></div></div><?php endforeach?></details><?php endif?>
-<?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y H:i',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y H:i',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?=sh(number_format((float)$t['percent_complete'],0))?>%</td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_uid'])?> · <?=sh($ln['predecessor_name']??'UID ngoài')?> <span class="tag"><?=sh($ln['link_type'])?></span></div><?php endforeach;endif?></td><td>
+<?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y H:i',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y H:i',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?=sh(number_format((float)$t['percent_complete'],0))?>%</td><td><?php if($t['actual_percent_complete'] !== null):?><b><?=sh(number_format((float)$t['actual_percent_complete'],0))?>%</b><div class="small">Chốt <?=sh($t['actual_progress_at']?date('d/m/Y',strtotime($t['actual_progress_at'])):'—')?></div><?php else:?><span class="small">Chưa cập nhật</span><?php endif?><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0) && (int)$t['is_summary']===0):?><details><summary>Cập nhật thực tế</summary><form method="post" style="min-width:190px"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="update_actual_progress"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><label>Hoàn thành thực tế (%)</label><input type="number" name="actual_percent_complete" min="0" max="100" step="0.01" required value="<?=sh($t['actual_percent_complete'] !== null ? $t['actual_percent_complete'] : $t['percent_complete'])?>"><label>Ngày chốt</label><input type="date" name="actual_progress_at" required value="<?=sh($t['actual_progress_at'] ?: date('Y-m-d'))?>"><label>Lý do / ghi chú</label><textarea name="change_reason" rows="2" maxlength="2000" required style="width:100%;padding:8px;border:1px solid #cbd6e4;border-radius:8px" placeholder="Ví dụ: Đã hoàn thành hồ sơ TKCS bộ môn kiến trúc..."></textarea><button type="submit">Lưu tiến độ thực tế</button></form></details><?php endif?></td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_name']??$ln['predecessor_uid'])?> <span class="tag"><?=sh($ln['link_type'])?></span><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?><form method="post" style="display:inline" onsubmit="return confirm('Gỡ quan hệ predecessor này trong phiên MPP mới?')"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="remove_predecessor"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><input type="hidden" name="predecessor_uid" value="<?=sh($ln['predecessor_uid'])?>"><input type="hidden" name="change_reason" value="Gỡ quan hệ predecessor theo rà soát tiến độ"><button type="submit" class="secondary" style="padding:3px 6px;font-size:11px">Gỡ</button></form><?php endif?></div><?php endforeach;endif?><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0) && (int)$t['is_summary']===0):?><details><summary>Thêm / sửa predecessor</summary><form method="post" style="min-width:220px"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_predecessor"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><label>Công việc tiền nhiệm</label><select name="predecessor_uid" required><option value="">Chọn công việc</option><?php foreach($tasks as $candidate):if((int)$candidate['is_summary']===0 && (string)$candidate['external_uid']!==(string)$t['external_uid']):?><option value="<?=sh($candidate['external_uid'])?>"><?=sh($candidate['outline_number'].' · '.$candidate['task_name'])?></option><?php endif;endforeach?></select><label>Loại quan hệ</label><select name="link_type"><option value="FS">FS · Kết thúc – Bắt đầu</option><option value="SS">SS · Bắt đầu – Bắt đầu</option><option value="FF">FF · Kết thúc – Kết thúc</option><option value="SF">SF · Bắt đầu – Kết thúc</option></select><label>Lý do điều chỉnh</label><input name="change_reason" maxlength="2000" required placeholder="Ví dụ: Điều chỉnh trình tự triển khai"><button type="submit">Lưu quan hệ</button></form></details><?php endif?></td><td>
 <?php $linkedPackages=$taskPackages[(int)$t['id']]??[];?>
 <?php if($t['is_summary']):?><span class="small">Nhóm tiến độ</span>
 <?php else:?>
