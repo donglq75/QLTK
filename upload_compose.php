@@ -31,10 +31,15 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_source','delete_draft','submit_draft_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_source','delete_draft','submit_draft_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
+  if((string)($_POST['action']??'')==='chunk_upload'){
+   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
+   if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
+   $result=ucd_store_upload_chunk($userId,$draftId,$_POST,$_FILES);uc_json(['ok'=>true]+$result);
+  }
   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
   $action=(string)$_POST['action'];
   if($action==='create_draft'){
@@ -270,6 +275,16 @@ if($projectId){
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại bản vẽ này</button></div></div>';
   rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
  }
+ async function uploadPdfInChunks(file,draftId,onProgress){
+  const chunkSize=8*1024*1024,total=Math.ceil(file.size/chunkSize),uploadId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)});
+  let offset=0;
+  for(let index=0;index<total;index++){
+   const chunk=file.slice(offset,Math.min(file.size,offset+chunkSize)),fd=new FormData();
+   fd.append('action','chunk_upload');fd.append('csrf',csrf);fd.append('draft_id',draftId);fd.append('chunk_upload_id',uploadId);fd.append('chunk_index',index);fd.append('chunk_offset',offset);fd.append('chunk_total',total);fd.append('chunk_file',chunk,file.name+'.part');
+   await postCompose(fd);offset+=chunk.size;if(onProgress)onProgress(index+1,total);
+  }
+  return uploadId;
+ }
  async function postCompose(data){
   const response=await fetch('upload_compose.php',{method:'POST',body:data,credentials:'same-origin'});
   const raw=await response.text();
@@ -318,16 +333,19 @@ if($projectId){
     const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]');draftState.textContent='Đang lưu bản vẽ '+(i+1)+'/'+pages.length+' · '+p.sourceName+'…';
     if(p.uploaded){saved++;continue;}
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
-    if(p.file&&!p.draftSaved)fd.append('page_file',p.file,p.file.name);
     try{
-     const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
+     if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần…';});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
+   const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta){
       // Recovered browser flags can be stale. If a source PDF is present, ensure it is persisted.
       if(p.sourceMeta.sourceFile&&!sourceGroupsEnsured.has(p.bundleKey)){
        draftState.textContent='Đang xác nhận PDF gốc '+p.sourceName+' trên OneDrive…';
-       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
-       await postCompose(sf);sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='saved';
+       if(p.wholePdf){p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='same-as-page';}
+       else{const sourceFile=p.sourceMeta.sourceFile;const sourceUploadId=await uploadPdfInChunks(sourceFile,activeDraftId,(n,total)=>{draftState.textContent='Đang tải PDF nguồn '+p.sourceName+': '+n+'/'+total+' phần…';});
+       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('chunk_upload_id',sourceUploadId);sf.append('chunk_file_name',sourceFile.name);sf.append('chunk_file_size',sourceFile.size);
+       await postCompose(sf);}
+sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='saved';
        if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index="'+i+'"] .source-pdf-recover');if(recover)recover.disabled=true;}
       }else if(!p.sourceMeta.draftSourceSaved){
        throw new Error('Cần bổ sung PDF gốc của nhóm này trước khi lưu nháp hoàn chỉnh.');
