@@ -210,11 +210,16 @@ function ucd_finalize_direct_page(PDO $db,int $userId,bool $isAdmin,int $draftId
     if($id===''||$size<1||$web==='')ucd_fail('Thông tin tệp OneDrive hoàn tất chưa đầy đủ.');
     $db->prepare('UPDATE compose_draft_pages SET page_file_name=?,page_file_size=?,page_file_sha256=?,page_onedrive_item_id=?,page_onedrive_url=?,updated_at=NOW() WHERE id=?')
        ->execute([$name,$size,'',(string)$id,$web,$pageId]);
-    $sourceName=(string)$page['source_pdf_name'];$group=(string)$page['source_group_key'];$pageCount=(int)$page['source_page_count'];
-    $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
-    $vals=[$sourceName,$pageCount,$name,$size,'',$id,$web];
-    if($sourceId)$db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?')->execute(array_merge($vals,[$sourceId]));
-    else $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')->execute(array_merge([$draftId,$group],$vals));
+    // A whole-PDF page is itself the original source. For split PDFs, do not
+    // mark the first extracted page as the original PDF; save the real source
+    // separately through ucd_save_source after the page upload completes.
+    if(!empty($page['is_whole_pdf'])){
+        $sourceName=(string)$page['source_pdf_name'];$group=(string)$page['source_group_key'];$pageCount=(int)$page['source_page_count'];
+        $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
+        $vals=[$sourceName,$pageCount,$name,$size,'',$id,$web];
+        if($sourceId)$db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?')->execute(array_merge($vals,[$sourceId]));
+        else $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')->execute(array_merge([$draftId,$group],$vals));
+    }
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
     return ['draft_page_id'=>$pageId,'page_file_saved'=>true,'saved'=>true,'file_name'=>$name,'file_size'=>$size,'onedrive_item_id'=>$id];
 }
