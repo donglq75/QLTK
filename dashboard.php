@@ -12,6 +12,21 @@ $roles=qltk_nav_roles($db);
 if($roles['admin']){header('Location: index.php?page=home');exit;}
 if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');}
 $userId=(int)$_SESSION['uid'];
+// Chuyển các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ sang trạng thái phát hành cuối.
+$legacyInternalQ=$db->query("SELECT id,lead_reviewed_by,lead_comments FROM design_release_packages WHERE purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
+$legacyInternalPackages=$legacyInternalQ->fetchAll();
+if($legacyInternalPackages){
+ $db->beginTransaction();
+ try{
+  $migrate=$db->prepare("UPDATE design_release_packages SET status='released',released_by=COALESCE(lead_reviewed_by,released_by),released_at=COALESCE(lead_reviewed_at,released_at,NOW()),release_note=COALESCE(lead_comments,release_note) WHERE id=? AND purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
+  $event=$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'internal_coordination_release_migrated','pending_director','released',?,'Chuyển trạng thái theo quy trình: CN là cấp duyệt cuối cho gói phối hợp nội bộ.')");
+  foreach($legacyInternalPackages as $legacyPackage){
+   $migrate->execute([(int)$legacyPackage['id']]);
+   if($migrate->rowCount()>0)$event->execute([(int)$legacyPackage['id'],$legacyPackage['lead_reviewed_by']?(int)$legacyPackage['lead_reviewed_by']:null]);
+  }
+  $db->commit();
+ }catch(Throwable $migrationError){$db->rollBack();throw $migrationError;}
+}
 function dash_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function dash_count(PDO $db,string $sql,array $params=[]):int{$q=$db->prepare($sql);$q->execute($params);return (int)$q->fetchColumn();}
 function dash_status(string $s):string{
@@ -103,7 +118,7 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 </div></section><?php endforeach?>
 <section class="panel"><h2>Gói phát hành gần đây / cần theo dõi</h2>
 <?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Mục đích</th><th>Trạng thái</th><th>Ngày tạo</th><th>Ý kiến / diễn biến gần nhất</th><th></th></tr>
-<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><?=dash_h($p['purpose']==='coordination_internal'?'Phối hợp nội bộ':($p['purpose']==='coordination_external'?'Phối hợp bên ngoài':$p['purpose']))?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><?=dash_h($p['latest_event_details']??'')?></td><td><a href="release_packages.php?project_id=<?=dash_h($p['project_id'])?>&package_id=<?=dash_h($p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
+<?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><?=dash_h($p['purpose']==='coordination_internal'?'Phối hợp nội bộ':($p['purpose']==='coordination_external'?'Phối hợp bên ngoài':$p['purpose']))?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><?=dash_h($p['latest_event_details']??'')?></td><td><a href="<?=dash_h(($p['status']==='released'&&$p['purpose']==='coordination_internal'?'released_products.php':'release_packages.php').'?project_id='.$p['project_id'].'&package_id='.$p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
 </section>
 <section class="panel"><h2>Hồ sơ cần theo dõi</h2>
 <?php if($docRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã / tên hồ sơ</th><th>Bộ môn / giai đoạn</th><th>Phiên bản</th><th>Trạng thái</th><th>Người tải</th><th>Ý kiến gần nhất</th></tr>
