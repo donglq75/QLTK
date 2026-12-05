@@ -273,6 +273,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $latestQ->execute([$projectId]);
                 if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất. Hãy chọn phiên mới nhất trước.');
 
+                $sourceTask = null;
+                $sourceParentUid = '';
+                if (in_array($action,['edit_task','delete_task'],true)) {
+                    $sourceTaskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
+                    $sourceTaskQ->execute([(int)($_POST['task_id'] ?? 0),$scheduleId]);
+                    $sourceTask = $sourceTaskQ->fetch();
+                    if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần thao tác trong phiên MPP đã chọn.');
+                } elseif ($action === 'add_task' && (int)($_POST['parent_task_id'] ?? 0) > 0) {
+                    $sourceParentQ = $db->prepare('SELECT external_uid FROM project_schedule_tasks WHERE id=? AND schedule_id=? AND is_summary=1');
+                    $sourceParentQ->execute([(int)$_POST['parent_task_id'],$scheduleId]);
+                    $sourceParentUid = (string)$sourceParentQ->fetchColumn();
+                    if ($sourceParentUid === '') throw new RuntimeException('WBS cha không hợp lệ hoặc không thuộc phiên MPP mới nhất.');
+                }
+
                 $db->beginTransaction();
                 $newScheduleId = schedule_clone_version($db,$scheduleId,$projectId,(int)$_SESSION['uid']);
                 $toDateTime = function($value) {
@@ -283,9 +297,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 };
 
                 if ($action === 'edit_task') {
-                    $taskId = (int)($_POST['task_id'] ?? 0);
-                    $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
-                    $q->execute([$taskId,$newScheduleId]);
+                    $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
+                    $q->execute([$sourceTask['external_uid'],$newScheduleId]);
                     $task = $q->fetch();
                     if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần sửa.');
                     $name = trim((string)($_POST['task_name'] ?? ''));
@@ -313,8 +326,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($startAt && $finishAt && strtotime($finishAt) < strtotime($startAt)) throw new RuntimeException('Ngày kết thúc không được trước ngày bắt đầu.');
 
                     if ($parentId > 0) {
-                        $pq = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=? AND is_summary=1');
-                        $pq->execute([$parentId,$newScheduleId]);
+                        $pq = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=? AND is_summary=1');
+                        $pq->execute([$sourceParentUid,$newScheduleId]);
                         $parent = $pq->fetch();
                         if (!$parent) throw new RuntimeException('WBS cha phải là một dòng nhóm thuộc phiên MPP này.');
                         $level = (int)$parent['outline_level'] + 1;
@@ -353,9 +366,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ->execute([$newTaskId,$projectId]);
                     $notice = 'Đã thêm đầu việc mới vào WBS và tạo phiên MPP mới.';
                 } else {
-                    $taskId = (int)($_POST['task_id'] ?? 0);
-                    $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
-                    $q->execute([$taskId,$newScheduleId]);
+                    $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
+                    $q->execute([$sourceTask['external_uid'],$newScheduleId]);
                     $task = $q->fetch();
                     if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần xóa.');
                     $q = $db->prepare('SELECT COUNT(*) FROM project_schedule_tasks WHERE schedule_id=? AND outline_level>? AND outline_number LIKE ?');
