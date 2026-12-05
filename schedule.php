@@ -373,7 +373,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db->commit();
                 header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.$newScheduleId.'&edited=1');
                 exit;
- elseif ($action === 'link_packages') {
+            } elseif ($action === 'link_packages') {
                 $taskId = (int)($_POST['task_id'] ?? 0);
                 $packageIds = isset($_POST['package_ids']) && is_array($_POST['package_ids'])
                     ? array_values(array_unique(array_filter(array_map('intval', $_POST['package_ids']))))
