@@ -28,6 +28,25 @@ $roleQ = $db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? A
 $roleQ->execute([$userId]);
 $roles = array_map('strval', $roleQ->fetchAll(PDO::FETCH_COLUMN));
 $isDirector = in_array('director', $roles, true);
+$isLead = in_array('project_lead', $roles, true);
+$isSpecialist = in_array('specialist', $roles, true);
+$releaseVisibilityScope = '';
+$releaseVisibilityParams = [];
+if (!$isAdmin && !$isDirector && !$isLead && $isSpecialist) {
+    $releaseVisibilityScope = " AND (
+        EXISTS(SELECT 1 FROM project_user_roles issuer_role
+            WHERE issuer_role.user_id=? AND issuer_role.project_id=rp.project_id
+              AND issuer_role.role_key='specialist' AND issuer_role.discipline_id=rp.issuing_discipline_id
+              AND issuer_role.active=1)
+        OR EXISTS(SELECT 1 FROM design_release_recipients rr
+            JOIN project_user_roles recipient_role ON recipient_role.project_id=rp.project_id
+                AND recipient_role.user_id=? AND recipient_role.role_key='specialist'
+                AND recipient_role.discipline_id=rr.discipline_id AND recipient_role.active=1
+            WHERE rr.package_id=rp.id AND rr.recipient_kind='discipline'
+              AND rp.purpose='coordination_internal')
+    )";
+    $releaseVisibilityParams = [$userId, $userId];
+}
 
 if (!$isAdmin && !$isDirector && !in_array('project_lead', $roles, true) && !in_array('specialist', $roles, true)) {
     http_response_code(403);
@@ -80,9 +99,9 @@ if ($projectId) {
         LEFT JOIN project_areas a ON a.id=rp.project_area_id
         LEFT JOIN project_buildings b ON b.id=rp.project_building_id
         LEFT JOIN project_stages s ON s.id=rp.project_stage_id
-        WHERE rp.project_id=? AND rp.status='released'
+        WHERE rp.project_id=? AND rp.status='released'{$releaseVisibilityScope}
         ORDER BY rp.released_at DESC,rp.id DESC");
-    $q->execute([$projectId]);
+    $q->execute(array_merge([$projectId], $releaseVisibilityParams));
     $products = $q->fetchAll();
 
     if ($packageId) {
@@ -98,8 +117,8 @@ if ($projectId) {
             LEFT JOIN project_areas a ON a.id=rp.project_area_id
             LEFT JOIN project_buildings b ON b.id=rp.project_building_id
             LEFT JOIN project_stages s ON s.id=rp.project_stage_id
-            WHERE rp.id=? AND rp.project_id=? AND rp.status='released' LIMIT 1");
-        $q->execute([$packageId,$projectId]);
+            WHERE rp.id=? AND rp.project_id=? AND rp.status='released'{$releaseVisibilityScope} LIMIT 1");
+        $q->execute(array_merge([$packageId,$projectId], $releaseVisibilityParams));
         $product = $q->fetch() ?: null;
         if ($product) {
             $q = $db->prepare('SELECT * FROM design_release_package_items WHERE package_id=? ORDER BY id');
