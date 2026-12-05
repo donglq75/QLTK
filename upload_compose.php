@@ -308,7 +308,7 @@ if($projectId){
   if(draftBusy||!pages.length)return;
   const scope=selectedScope();if(!scope.discipline_id||!scope.stage_id||!scope.consultant_id){draftState.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   draftBusy=true;saveDraftButton.disabled=true;send.disabled=true;addButton.disabled=true;draftState.textContent='Đang lưu bản nháp lên OneDrive…';
-  let saved=0,failed=0;const sourceGroupsEnsured=new Set();
+  let saved=0,failed=0;const sourceGroupsEnsured=new Set(),saveErrors=[];
   try{
    if(!activeDraftId){
     const fd=new FormData();fd.append('action','create_draft');fd.append('csrf',csrf);fd.append('draft_client_key',draftClientKey);Object.keys(scope).forEach(k=>fd.append(k,scope[k]));
@@ -341,8 +341,8 @@ if($projectId){
      }
      if(newEditables.length)editableInput.value='';
      row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · PDF và file nguồn đã được đồng bộ';row.querySelector('.page-state').className='page-state success';saved++;
-    }catch(e){p.draftDirty=true;row.querySelector('.page-state').textContent='Lỗi lưu nháp: '+e.message;row.querySelector('.page-state').className='page-state fail';failed++;}
-    draftState.textContent='Đã lưu '+saved+'/'+pages.length+' trang'+(failed?' · lỗi '+failed:'')+'.';
+    }catch(e){p.draftDirty=true;const detail=(e&&e.message)?e.message:String(e||'Lỗi không xác định');row.querySelector('.page-state').textContent='Lỗi lưu nháp: '+detail;row.querySelector('.page-state').className='page-state fail';failed++;saveErrors.push('Trang '+(i+1)+': '+detail);}
+    draftState.textContent='Đã lưu '+saved+'/'+pages.length+' trang'+(failed?' · lỗi '+failed+' — '+saveErrors.join(' | '):'')+'.';
     await yieldToBrowser();
    }
    if(!failed)draftState.textContent='Đã lưu bản nháp #'+activeDraftId+' · '+saved+' trang. Bạn có thể đóng màn hình và tiếp tục sau.';
