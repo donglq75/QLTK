@@ -46,6 +46,7 @@ function qltk_od_ready(array $data): bool {
 function qltk_od_http(string $url, array $headers = [], ?string $body = null, string $method = 'GET', bool $allowNotFound = false): array {
     if (!function_exists('curl_init')) throw new RuntimeException('Hosting chưa bật PHP cURL.');
     $ch = curl_init($url);
+    $responseHeaders = ['location' => ''];
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CUSTOMREQUEST => $method,
@@ -53,6 +54,14 @@ function qltk_od_http(string $url, array $headers = [], ?string $body = null, st
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_CONNECTTIMEOUT => 20,
         CURLOPT_TIMEOUT => 90,
+        CURLOPT_HEADERFUNCTION => static function($curl, string $line) use (&$responseHeaders): int {
+            $length = strlen($line);
+            $parts = explode(':', $line, 2);
+            if (count($parts) === 2 && strtolower(trim($parts[0])) === 'location') {
+                $responseHeaders['location'] = trim($parts[1]);
+            }
+            return $length;
+        },
     ]);
     $response = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -63,6 +72,11 @@ function qltk_od_http(string $url, array $headers = [], ?string $body = null, st
     if ($allowNotFound && $status === 404) return ['status' => $status, 'json' => is_array($decoded) ? $decoded : [], 'body' => (string)$response];
     if ($status < 200 || $status >= 300) {
         $message = is_array($decoded) ? ($decoded['error_description'] ?? $decoded['error']['message'] ?? $decoded['error'] ?? 'HTTP ' . $status) : 'HTTP ' . $status;
+        if ($status >= 300 && $status < 400) {
+            $path = (string)(parse_url($url, PHP_URL_PATH) ?: $url);
+            $location = $responseHeaders['location'] !== '' ? ' Location: ' . $responseHeaders['location'] : '';
+            $message = 'HTTP ' . $status . ' tại ' . strtoupper($method) . ' ' . $path . '.' . $location;
+        }
         throw new RuntimeException('Microsoft Graph trả lỗi: ' . (is_string($message) ? $message : 'HTTP ' . $status));
     }
     return ['status' => $status, 'json' => is_array($decoded) ? $decoded : [], 'body' => (string)$response];
