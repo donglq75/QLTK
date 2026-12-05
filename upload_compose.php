@@ -697,16 +697,18 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    send.disabled=true;overall.textContent='Đang lưu các trang bổ sung và file editable trước khi gửi duyệt…';
    const saved=await saveDraftAll();
    if(!saved){overall.textContent='Chưa gửi duyệt: còn trang hoặc file chưa lưu được vào bản nháp. Hãy xử lý các dòng báo lỗi rồi thử lại.';refreshOverall();return;}
-   // Re-read persisted source links; browser-side flags may be stale after draft recovery.
+  }
+  // Verify database state for both fresh and previously saved drafts, without loading thumbnails.
+  if(activeDraftId){
    try{
     const check=new FormData();check.append('action','verify_draft_ready');check.append('csrf',csrf);check.append('draft_id',activeDraftId);
-    const persisted=await postCompose(check),sourceStatus={};
-    (persisted.pages||[]).forEach(page=>{sourceStatus[page.source_group_key]=!!Number(page.source_saved);});
+    const persisted=await postCompose(check),sourceStatus={},pageStatus={};
+    (persisted.pages||[]).forEach(page=>{sourceStatus[page.source_group_key]=!!Number(page.source_saved);pageStatus[Number(page.id)]=!!Number(page.page_saved)&&!!Number(page.source_saved);});
     Object.keys(sourceStatus).forEach(groupKey=>{
      pages.forEach(p=>{if(p.sourceMeta&&p.bundleKey===groupKey){p.sourceMeta.draftSourceSaved=sourceStatus[groupKey];if(sourceStatus[groupKey])p.sourceMeta.sourceItemId='saved';}});
     });
    }catch(checkError){overall.textContent='Không xác minh được PDF nguồn đã lưu trên máy chủ: '+checkError.message+'. Chưa gửi duyệt.';refreshOverall();return;}
-   const notReady=selected.find(row=>{const p=pages[Number(row.dataset.index)];return !p.draftPageId||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
+   const notReady=selected.find(row=>{const p=pages[Number(row.dataset.index)];return !p.draftPageId||!pageStatus[Number(p.draftPageId)]||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
    if(notReady){notReady.querySelector('.page-state').textContent='Chưa đủ PDF trang/PDF nguồn trên OneDrive; chưa gửi duyệt.';notReady.querySelector('.page-state').className='page-state fail';overall.textContent='Đã dừng trước khi gửi để tránh tạo hồ sơ Pending thiếu file.';refreshOverall();return;}
   }
   batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;send.textContent='Đang tải lên…';overall.textContent='Đang gửi các bản vẽ đã lưu đầy đủ…';
