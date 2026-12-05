@@ -365,6 +365,35 @@ function qltk_od_ensure_child_folder(string $parentId, string $name, array $data
  * Upload a file to OneDrive. Files up to 4 MiB use simple upload; larger
  * files use Microsoft Graph upload sessions in 5 MiB (320 KiB aligned) chunks.
  */
+
+/** Create a pre-authenticated OneDrive upload session for direct browser-to-OneDrive transfer. */
+function qltk_od_create_browser_upload_session(string $folderId,string $fileName,int $size,array $data): array {
+    if($folderId===''||$size<1||$size>500*1024*1024)throw new RuntimeException('Thiếu thư mục đích hoặc tệp vượt giới hạn 500 MB.');
+    $data=qltk_od_token($data);
+    qltk_od_assert_storage_capacity($data,$size);
+    $safeName=qltk_od_folder_name(basename($fileName));
+    if($safeName==='')$safeName='ho_so.pdf';
+    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).':/'.rawurlencode($safeName).':/createUploadSession';
+    $payload=json_encode(['item'=>['@microsoft.graph.conflictBehavior'=>'rename','name'=>$safeName]],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+    $result=qltk_od_http($url,['Authorization: Bearer '.$data['access_token'],'Content-Type: application/json'],$payload,'POST');
+    $uploadUrl=(string)($result['json']['uploadUrl']??'');
+    if($uploadUrl===''||strpos($uploadUrl,'https://')!==0)throw new RuntimeException('Microsoft không trả về URL upload session hợp lệ.');
+    return ['upload_url'=>$uploadUrl,'expiration'=>$result['json']['expirationDateTime']??'','name'=>$safeName];
+}
+
+/** Verify a completed browser upload belongs to the intended QLTK draft folder. */
+function qltk_od_verify_uploaded_item(string $itemId,string $folderId,int $expectedSize,array $data): array {
+    if($itemId===''||$folderId===''||$expectedSize<1)throw new RuntimeException('Thiếu thông tin tệp OneDrive để xác minh.');
+    $data=qltk_od_token($data);
+    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,webUrl,parentReference,file';
+    $result=qltk_od_http($url,['Authorization: Bearer '.$data['access_token']],null,'GET');
+    $item=$result['json'];
+    if((int)($item['size']??0)!==$expectedSize)throw new RuntimeException('Dung lượng tệp trên OneDrive không khớp PDF đã chọn.');
+    if((string)($item['parentReference']['id']??'')!==$folderId)throw new RuntimeException('Tệp vừa tải không nằm trong thư mục bản nháp QLTK.');
+    if(empty($item['file']))throw new RuntimeException('Đối tượng OneDrive vừa tải không phải tệp.');
+    return ['id'=>(string)$item['id'],'name'=>(string)($item['name']??''),'size'=>(int)$item['size'],'webUrl'=>(string)($item['webUrl']??''),'quickXorHash'=>(string)($item['file']['hashes']['quickXorHash']??'')];
+}
+
 function qltk_od_upload_to_folder(string $localPath, string $originalName, string $folderId, array $data): array {
     $data = qltk_od_token($data);
     $size = @filesize($localPath);
