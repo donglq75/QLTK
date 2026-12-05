@@ -322,11 +322,16 @@ if($projectId){
     try{
      const result=await postCompose(fd);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
-     if(p.sourceMeta&&!p.sourceMeta.draftSourceSaved){
-      draftState.textContent='Đang tải PDF gốc '+p.sourceName+' lên OneDrive…';
-      if(!p.sourceMeta.sourceFile)throw new Error('Cần bổ sung PDF gốc của nhóm này trước khi lưu nháp hoàn chỉnh.');
-      const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
-      await postCompose(sf);p.sourceMeta.draftSourceSaved=true;if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index=\"'+i+'\"] .source-pdf-recover');if(recover)recover.disabled=true;}
+     if(p.sourceMeta){
+      // Recovered browser flags can be stale. If a source PDF is present, ensure it is persisted.
+      if(p.sourceMeta.sourceFile){
+       draftState.textContent='Đang xác nhận PDF gốc '+p.sourceName+' trên OneDrive…';
+       const sf=new FormData();sf.append('action','save_draft_source');sf.append('csrf',csrf);sf.append('draft_id',activeDraftId);sf.append('source_group_key',p.bundleKey);sf.append('source_name',p.sourceName);sf.append('page_count',p.pageCount);sf.append('source_pdf',p.sourceMeta.sourceFile,p.sourceMeta.sourceFile.name);
+       await postCompose(sf);p.sourceMeta.draftSourceSaved=true;p.sourceMeta.sourceItemId='saved';
+       if(p.sourceMeta.recoveryInputAdded){const recover=rows.querySelector('[data-index="'+i+'"] .source-pdf-recover');if(recover)recover.disabled=true;}
+      }else if(!p.sourceMeta.draftSourceSaved){
+       throw new Error('Cần bổ sung PDF gốc của nhóm này trước khi lưu nháp hoàn chỉnh.');
+      }
      }
      const editableInput=row.querySelector('.editable-input'),newEditables=Array.from(editableInput.files||[]);
      for(let ei=0;ei<newEditables.length;ei++){
@@ -584,6 +589,15 @@ if($projectId){
    send.disabled=true;overall.textContent='Đang lưu các trang bổ sung và file editable trước khi gửi duyệt…';
    const saved=await saveDraftAll();
    if(!saved){overall.textContent='Chưa gửi duyệt: còn trang hoặc file chưa lưu được vào bản nháp. Hãy xử lý các dòng báo lỗi rồi thử lại.';refreshOverall();return;}
+   // Re-read persisted source links; browser-side flags may be stale after draft recovery.
+   try{
+    const check=new FormData();check.append('action','load_draft');check.append('csrf',csrf);check.append('draft_id',activeDraftId);
+    const persisted=await postCompose(check),sourceStatus={};
+    (persisted.pages||[]).forEach(page=>{sourceStatus[page.source_group_key]=!!page.source_item_id;});
+    Object.keys(sourceStatus).forEach(groupKey=>{
+     pages.forEach(p=>{if(p.sourceMeta&&p.bundleKey===groupKey){p.sourceMeta.draftSourceSaved=sourceStatus[groupKey];if(sourceStatus[groupKey])p.sourceMeta.sourceItemId='saved';}});
+    });
+   }catch(checkError){overall.textContent='Không xác minh được PDF nguồn đã lưu trên máy chủ: '+checkError.message+'. Chưa gửi duyệt.';refreshOverall();return;}
    const notReady=selected.find(row=>{const p=pages[Number(row.dataset.index)];return !p.draftPageId||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
    if(notReady){notReady.querySelector('.page-state').textContent='Chưa đủ PDF trang/PDF nguồn trên OneDrive; chưa gửi duyệt.';notReady.querySelector('.page-state').className='page-state fail';overall.textContent='Đã dừng trước khi gửi để tránh tạo hồ sơ Pending thiếu file.';refreshOverall();return;}
   }
