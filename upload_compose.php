@@ -320,6 +320,26 @@ if($projectId){
   }
   return uploadId;
  }
+ async function uploadDirectToOneDrive(file,uploadUrl,onProgress){
+  // 10 MiB is an exact multiple of Microsoft's 320 KiB upload quantum.
+  const chunkSize=10*1024*1024,total=Math.ceil(file.size/chunkSize);let offset=0,lastItem=null;
+  for(let index=0;index<total;index++){
+   const end=Math.min(file.size,offset+chunkSize),blob=file.slice(offset,end);let response=null,lastError=null;
+   for(let attempt=1;attempt<=4;attempt++){
+    try{
+     response=await fetch(uploadUrl,{method:'PUT',headers:{'Content-Range':'bytes '+offset+'-'+(end-1)+'/'+file.size,'Content-Type':'application/octet-stream'},body:blob});
+     if(!response.ok&&response.status!==202)throw new Error('OneDrive HTTP '+response.status+' khi gửi phần '+(index+1)+'/'+total+'.');
+     const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{};}catch(_){}
+     if(response.status===200||response.status===201)lastItem=data;
+     lastError=null;break;
+    }catch(err){lastError=err;if(attempt<4)await new Promise(resolve=>setTimeout(resolve,Math.min(1500*attempt,6000)));}
+   }
+   if(lastError)throw new Error('Không kết nối trực tiếp được tới OneDrive ở phần '+(index+1)+'/'+total+'. '+lastError.message+' Có thể trình duyệt/WebView không cho phép CORS tới URL upload của Microsoft.');
+   offset=end;if(onProgress)onProgress(index+1,total);
+  }
+  if(!lastItem||!lastItem.id)throw new Error('OneDrive chưa trả thông tin tệp sau khi nhận đủ dữ liệu.');
+  return lastItem;
+ }
  async function postCompose(data,timeoutMs=120000){
   const controller=typeof AbortController!=='undefined'?new AbortController():null;
   let timer=null;
@@ -377,8 +397,21 @@ if($projectId){
     if(p.uploaded){saved++;continue;}
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     try{
-     if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
-   const result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;p.draftDirty=false;
+     let result=null;
+     if(p.wholePdf&&p.file&&!p.draftSaved){
+      const sf=new FormData();for(const [key,value] of fd.entries())sf.append(key,value);
+      sf.set('action','create_draft_page_upload_session');sf.append('direct_prepare_only','1');sf.append('file_size',p.file.size);
+      draftState.textContent='Đang tạo phiên tải trực tiếp lên OneDrive…';
+      const session=await postCompose(sf);p.draftPageId=Number(session.draft_page_id);
+      draftState.textContent='Đang tải trực tiếp PDF lên OneDrive…';
+      const item=await uploadDirectToOneDrive(p.file,session.upload_url,(n,total)=>{draftState.textContent='Đang tải trực tiếp OneDrive: '+n+'/'+total+' phần ('+Math.round(n/total*100)+'%)…';});
+      const done=new FormData();done.append('action','complete_direct_page_upload');done.append('csrf',csrf);done.append('draft_id',activeDraftId);done.append('draft_page_id',p.draftPageId);done.append('file_size',p.file.size);done.append('item_id',item.id);
+      result=await postCompose(done);p.draftSaved=!!result.page_file_saved;
+     }else{
+      if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
+      result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;
+     }
+     p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
      if(p.sourceMeta){
       // Recovered browser flags can be stale. If a source PDF is present, ensure it is persisted.
