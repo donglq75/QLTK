@@ -1,5 +1,9 @@
 <?php
 declare(strict_types=1);
+// API responses must remain valid JSON even when PHP emits a Notice/Warning.
+// Keep diagnostics in the hosting PHP error log instead of the response body.
+@ini_set('display_errors', '0');
+@ini_set('log_errors', '1');
 $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
@@ -110,6 +114,10 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
  }catch(Throwable $e){uc_json(['ok'=>false,'message'=>$e->getMessage()],400);}
 }
 if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='upload_page'){
+ // This route may forward large PDFs and ZIP/CAD packages to Microsoft Graph.
+ // Keep the request alive while the server processes the current file.
+ @set_time_limit(840);
+ @ignore_user_abort(true);
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền nộp phiên bản hồ sơ.');
@@ -149,7 +157,19 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
     $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,submission_group_key,submission_source_name,submission_page_no,submission_page_count,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,?,?,?,0)");
     $ins->execute([$projectId,$docCode,$title,(string)$stage['stage_name'],(string)$discipline['name'],(string)$consultant['consultant_name'],$areaId?:null,$buildingId?:null,$stageId,$disciplineId,$consultantId,$identity,$bundleKey,$sourceName,$pageNo,$pageCount,$title,$description]);
     $documentId=(int)$db->lastInsertId();$lastSequence=0;
-   }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
+   }else{
+    $documentId=(int)$doc['id'];
+    $lastSequence=(int)$doc['last_sequence_no'];
+    // The document may already exist because an earlier page in this PDF
+    // created it, or a previous upload reached the database before the client
+    // timed out. Always reuse its stable code; never leave $docCode undefined.
+    $docCode=trim((string)($doc['doc_code']??''));
+    if($docCode===''){
+     $baseParts=[uc_segment((string)$project['code']),uc_segment((string)($area['code']??'')),uc_segment((string)($building['code']??'')),uc_segment((string)$discipline['code']),uc_segment((string)$stage['stage_code']),uc_segment((string)$consultant['consultant_code']),uc_segment($title)];
+     $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));
+     $docCode=substr(implode('_',$baseParts),0,100);
+    }
+   }
    $sequence=$lastSequence+1;$revision='v'.$sequence;
    $baseParts=[uc_segment((string)$project['code']),uc_segment((string)($area['code']??'')),uc_segment((string)($building['code']??'')),uc_segment((string)$discipline['code']),uc_segment((string)$stage['stage_code']),uc_segment((string)$consultant['consultant_code']),uc_segment($title)];
    $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
