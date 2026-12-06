@@ -38,7 +38,7 @@ $leadDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r
 $directorScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.role_key='director' AND r.project_id IS NULL AND r.active=1)";
 $directorDocScope=$directorScope;
 $specialistPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.discipline_id=rp.issuing_discipline_id AND r.active=1)";
-$specialistRecipientPkgScope="EXISTS(SELECT 1 FROM design_release_recipients rr JOIN project_user_roles r ON r.discipline_id=rr.discipline_id AND r.project_id=rp.project_id WHERE rr.package_id=rp.id AND rr.recipient_kind='discipline' AND rp.purpose='coordination_internal' AND rp.status='released' AND r.user_id=? AND r.role_key='specialist' AND r.active=1)";
+$specialistRecipientPkgScope="EXISTS(SELECT 1 FROM design_release_recipients rr JOIN project_user_roles r ON r.discipline_id=rr.discipline_id WHERE rr.package_id=rp.id AND rr.recipient_kind='discipline' AND rp.purpose='coordination_internal' AND rp.status='released' AND r.project_id=rp.project_id AND r.user_id=? AND r.role_key='specialist' AND r.active=1)";
 $leadPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorPkgScope=$directorScope;
 
