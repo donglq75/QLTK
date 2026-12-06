@@ -39,10 +39,10 @@ if (!$isAdmin && !$isDirector && !$isLead && $isSpecialist) {
               AND issuer_role.role_key='specialist' AND issuer_role.discipline_id=rp.issuing_discipline_id
               AND issuer_role.active=1)
         OR EXISTS(SELECT 1 FROM design_release_recipients rr
-            JOIN project_user_roles recipient_role ON recipient_role.project_id=rp.project_id
-                AND recipient_role.user_id=? AND recipient_role.role_key='specialist'
-                AND recipient_role.discipline_id=rr.discipline_id AND recipient_role.active=1
+            JOIN project_user_roles recipient_role ON recipient_role.discipline_id=rr.discipline_id
             WHERE rr.package_id=rp.id AND rr.recipient_kind='discipline'
+              AND recipient_role.project_id=rp.project_id AND recipient_role.user_id=?
+              AND recipient_role.role_key='specialist' AND recipient_role.active=1
               AND rp.purpose='coordination_internal')
     )";
     $releaseVisibilityParams = [$userId, $userId];
