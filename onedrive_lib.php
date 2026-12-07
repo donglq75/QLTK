@@ -268,6 +268,29 @@ function qltk_od_ensure_folder(array $segments, array $data): array {
     return $item;
 }
 
+
+/**
+ * Create the shared consultant company folder outside all project folders.
+ * Company profile files are versioned in 00_TVTK/<code - name>/01. COMPANY PROFILE.
+ */
+function qltk_od_create_consultant_company_folder(array $company, array $data): array {
+    $code = trim((string)($company['company_code'] ?? ''));
+    $name = trim((string)($company['company_name'] ?? ''));
+    if ($code === '' || $name === '') throw new RuntimeException('Thiếu mã hoặc tên TVTK để tạo thư mục OneDrive.');
+    $companyFolder = qltk_od_folder_name($code . ' - ' . $name);
+    $root = qltk_od_ensure_folder([QLTK_ONEDRIVE_FOLDER, '00_TVTK'], $data);
+    $folder = qltk_od_ensure_folder([QLTK_ONEDRIVE_FOLDER, '00_TVTK', $companyFolder], $data);
+    $profile = qltk_od_ensure_folder([QLTK_ONEDRIVE_FOLDER, '00_TVTK', $companyFolder, '01. COMPANY PROFILE'], $data);
+    return [
+        'root_id' => (string)($root['id'] ?? ''),
+        'folder_id' => (string)($folder['id'] ?? ''),
+        'folder_url' => (string)($folder['webUrl'] ?? ''),
+        'profile_folder_id' => (string)($profile['id'] ?? ''),
+        'profile_folder_url' => (string)($profile['webUrl'] ?? ''),
+        'folder_name' => $companyFolder,
+    ];
+}
+
 /**
  * Create the standard folder tree for a project.
  * Folder names deliberately include numbers and readable Vietnamese labels so
