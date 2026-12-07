@@ -310,7 +310,7 @@ if($canUpload){
 <label>Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>"><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
 </div>
 <?php if(!$consultants):?><p class="error">Project chưa có danh mục TVTK. Chủ nhiệm cần khai báo mã và tên TVTK trước khi Chuyên viên tiếp nhận.</p><?php endif?>
-<?php if($isAdmin||$isLead):?><p class="muted"><a href="consultant_catalog.php?project_id=<?=uch($projectId)?>">Quản lý danh mục TVTK của Project</a></p><?php endif?>
+<?php if($isAdmin||$isLead):?><p class="muted"><a href="consultant_catalog.php">Mở danh bạ TVTK dùng chung</a></p><?php endif?>
 <?php else:?><p class="muted">Chọn Project được phân công để hiển thị cấu trúc đã xác nhận từ MPP.</p><?php endif?>
 </section>
 <?php if($canUpload&&$projectId):?>
