@@ -6,6 +6,7 @@
 > - Hồ sơ bị trả được nộp lại tại `resubmit_rejected.php`; hồ sơ đã duyệt hoặc đang chờ duyệt không được ghi đè.
 > - Danh bạ TVTK là dữ liệu dùng chung toàn hệ thống tại `consultant_catalog.php`; hồ sơ không còn được tạo mới như một danh mục riêng biệt cho từng Project.
 > - Migration v25 tạo `consultant_companies`, liên kết `project_consultants` với hồ sơ công ty dùng chung và lưu lịch sử Company Profile tại `consultant_company_profiles`.
+- Migration v26 bổ sung `document_files.submission_request_key` với unique index để chống tạo phiên bản trùng khi cùng một yêu cầu upload bị gửi lại. Cần chạy migration v26 trước khi thay `upload_compose.php` và `compose_draft_lib.php`.
 > - OneDrive dùng nhánh riêng `QLTK_test/00_TVTK/<Mã - Tên TVTK>/01. COMPANY PROFILE`, ngang cấp `01_DU_AN`; upload Company Profile hiện nhận PDF tối đa 100 MB và tạo phiên bản mới thay vì ghi đè.
 > - Admin tạo hồ sơ TVTK và upload/cập nhật Company Profile; Chủ nhiệm liên kết TVTK dùng chung vào Project được phân công; các vai trò đã đăng nhập có thể tra cứu danh bạ.
 > - Các bản ghi TVTK cũ trong từng Project được bảo toàn và chuyển thành hồ sơ TVTK ban đầu riêng biệt trong migration v25. Việc hợp nhất các bản ghi trùng cùng pháp nhân có thể thực hiện sau, không tự suy đoán theo tên.
