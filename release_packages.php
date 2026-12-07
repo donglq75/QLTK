@@ -8,6 +8,7 @@ $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);ex
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
+require_once __DIR__.'/project_notifications_lib.php';
 function rph($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rp_csrf():string{if(empty($_SESSION['release_package_csrf']))$_SESSION['release_package_csrf']=bin2hex(random_bytes(32));return $_SESSION['release_package_csrf'];}
 function rp_fail(string $message):void{throw new RuntimeException($message);}
@@ -172,6 +173,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $countQ=$db->prepare('SELECT COUNT(*) FROM design_release_package_items WHERE package_id=?');$countQ->execute([$id]);if((int)$countQ->fetchColumn()<1)rp_fail('Gói chưa có hồ sơ nào.');
    $db->prepare("UPDATE design_release_packages SET status='pending_lead',submitted_by=? WHERE id=?")->execute([$userId,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'submitted',?,?,?,?)")->execute([$id,$pkg['status'],'pending_lead',$userId,'Chuyên viên gửi gói phát hành cho Chủ nhiệm duyệt']);
+   try {
+    $leadUsers=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");
+    $leadUsers->execute([$pid]);
+    qltk_create_project_notifications($db,$pid,'action_required','Gói phát hành cần Chủ nhiệm duyệt: '.$pkg['package_code'],
+     'Gói '.$pkg['package_code'].' · '.$pkg['title'].' đã được gửi trình Chủ nhiệm.','release_packages.php?project_id='.$pid.'&package_id='.$id,
+     array_map('intval',$leadUsers->fetchAll(PDO::FETCH_COLUMN)),'release_package',$id);
+   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_SUBMIT] '.$notifyError->getMessage()); }
    $_SESSION['release_package_notice']='Đã gửi gói phát hành cho Chủ nhiệm duyệt.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='lead_review'){
@@ -187,6 +195,27 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $db->prepare('UPDATE design_release_packages SET status=?,lead_reviewed_by=?,lead_reviewed_at=NOW(),lead_decision=?,lead_comments=? WHERE id=?')->execute([$next,$userId,$decision,$comments,$id]);
    }
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'lead_reviewed',?,?,?,?)")->execute([$id,$pkg['status'],$next,$userId,$comments]);
+   try {
+    if($decision==='rejected'){
+     qltk_create_project_notifications($db,$pid,'review_result','Gói bị yêu cầu chỉnh sửa: '.$pkg['package_code'],
+      'Chủ nhiệm đã trả lại gói '.$pkg['package_code'].' · '.$pkg['title'].'. Lý do: '.$comments,
+      'release_packages.php?project_id='.$pid.'&package_id='.$id,[(int)$pkg['created_by']],'release_package',$id);
+    } elseif($isInternalCoordination) {
+     $recipientUsers=$db->prepare("SELECT DISTINCT r.user_id FROM design_release_recipients rr JOIN project_user_roles r ON r.project_id=? AND r.discipline_id=rr.discipline_id AND r.role_key='specialist' AND r.active=1 WHERE rr.package_id=? AND rr.recipient_kind='discipline'");
+     $recipientUsers->execute([$pid,$id]);
+     qltk_create_project_notifications($db,$pid,'coordination_release','Gói phối hợp đã phát hành: '.$pkg['package_code'],
+      'Chủ nhiệm đã duyệt và phát hành gói phối hợp '.$pkg['package_code'].' · '.$pkg['title'].'. '.$comments,
+      'release_packages.php?project_id='.$pid.'&package_id='.$id,
+      array_map('intval',$recipientUsers->fetchAll(PDO::FETCH_COLUMN)),'release_package',$id);
+    } else {
+     $directorUsers=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");
+     $directorUsers->execute();
+     qltk_create_project_notifications($db,$pid,'action_required','Gói phát hành cần GĐB duyệt: '.$pkg['package_code'],
+      'Chủ nhiệm đã duyệt gói '.$pkg['package_code'].' · '.$pkg['title'].'; gói đang chờ GĐB duyệt cuối.',
+      'release_packages.php?project_id='.$pid.'&package_id='.$id,
+      array_map('intval',$directorUsers->fetchAll(PDO::FETCH_COLUMN)),'release_package',$id);
+    }
+   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_LEAD] '.$notifyError->getMessage()); }
    $_SESSION['release_package_notice']=$decision==='rejected'?'CN yêu cầu Chuyên viên chỉnh sửa gói.':($isInternalCoordination?'CN đã duyệt cấp cuối; gói phối hợp nội bộ đã được phát hành.':'CN đã duyệt; gói phát hành cho đơn vị bên ngoài chuyển GĐB duyệt cuối.');header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='director_review'){
@@ -197,6 +226,20 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $next=$decision==='approved'?'released':'returned_to_specialist';
    $db->prepare('UPDATE design_release_packages SET status=?,director_reviewed_by=?,director_reviewed_at=NOW(),director_decision=?,director_comments=?,released_by=IF(?=\'released\',?,released_by),released_at=IF(?=\'released\',NOW(),released_at),release_note=IF(?=\'released\',?,release_note) WHERE id=?')->execute([$next,$userId,$decision,$comments,$next,$userId,$next,$next,$comments,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'director_reviewed',?,?,?,?)")->execute([$id,$pkg['status'],$next,$userId,$comments]);
+   try {
+    if($decision==='approved'){
+     $projectUsers=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");
+     $projectUsers->execute([$pid]);
+     qltk_create_project_notifications($db,$pid,'external_release','Gói phát hành bên ngoài đã được GĐB duyệt: '.$pkg['package_code'],
+      'Gói '.$pkg['package_code'].' · '.$pkg['title'].' đã được GĐB phê duyệt và phát hành. '.$comments,
+      'release_packages.php?project_id='.$pid.'&package_id='.$id,
+      array_map('intval',$projectUsers->fetchAll(PDO::FETCH_COLUMN)),'release_package',$id);
+    } else {
+     qltk_create_project_notifications($db,$pid,'review_result','Gói bị GĐB yêu cầu chỉnh sửa: '.$pkg['package_code'],
+      'GĐB đã trả lại gói '.$pkg['package_code'].' · '.$pkg['title'].'. Lý do: '.$comments,
+      'release_packages.php?project_id='.$pid.'&package_id='.$id,[(int)$pkg['created_by']],'release_package',$id);
+    }
+   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
    $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và được khóa snapshot.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   rp_fail('Thao tác không hợp lệ.');
