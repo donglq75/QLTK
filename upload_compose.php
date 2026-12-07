@@ -118,6 +118,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
  // Keep the request alive while the server processes the current file.
  @set_time_limit(840);
  @ignore_user_abort(true);
+ $requestLockName='';$requestLockAcquired=false;
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền nộp phiên bản hồ sơ.');
@@ -142,6 +143,22 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   if($size<1)throw new RuntimeException('Tệp PDF rỗng.');
   if($size>50*1024*1024)throw new RuntimeException('Mỗi trang PDF hiện giới hạn 50 MB.');
   $fh=@fopen($tmp,'rb');$signature=$fh?fread($fh,5):'';if($fh)fclose($fh);if($signature!=='%PDF-')throw new RuntimeException('Tệp gửi lên không phải PDF hợp lệ.');
+  $pageSha=hash_file('sha256',$tmp)?:'';
+  if($pageSha==='')throw new RuntimeException('Không thể tạo mã kiểm tra nội dung PDF. Hãy thử lại.');
+  // The same PDF page keeps this key across browser/network retries. A new PDF selection gets a new bundle UUID.
+  $requestKey=hash('sha256','upload_page|'.$userId.'|'.$bundleKey.'|'.$pageNo);
+  $requestLockName='qltk_req_'.substr($requestKey,0,48);
+  $requestLockQ=$db->prepare('SELECT GET_LOCK(?,10)');$requestLockQ->execute([$requestLockName]);
+  if((int)$requestLockQ->fetchColumn()!==1)throw new RuntimeException('Trang bản vẽ này đang được tiếp nhận. Hãy đợi kết quả trước khi thử lại.');
+  $requestLockAcquired=true;
+  $existingRequestQ=$db->prepare('SELECT id,revision,file_name,file_sha256 FROM document_files WHERE submission_request_key=? LIMIT 1');
+  $existingRequestQ->execute([$requestKey]);$existingRequest=$existingRequestQ->fetch();
+  if($existingRequest){
+   if(!hash_equals((string)$existingRequest['file_sha256'],$pageSha))throw new RuntimeException('Mã gửi của trang này đã được dùng cho một tệp PDF khác. Hãy tải lại trang và tạo lượt tiếp nhận mới nếu đây là lần nộp mới.');
+   $countQ=$db->prepare('SELECT COUNT(*) FROM document_file_editables WHERE document_file_id=?');$countQ->execute([(int)$existingRequest['id']]);
+   $releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);$requestLockAcquired=false;
+   uc_json(['ok'=>true,'document_file_id'=>(int)$existingRequest['id'],'revision'=>(string)$existingRequest['revision'],'file_name'=>(string)$existingRequest['file_name'],'editable_count'=>(int)$countQ->fetchColumn(),'already_submitted'=>true,'message'=>'Trang này đã được tiếp nhận trước đó; QLTK trả lại kết quả cũ và không tạo phiên bản mới.']);
+  }
   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
   $titleKey=uc_normalize_title($title);
   $identity=hash('sha256',implode('|',[$projectId,$areaId,$buildingId,$stageId,$disciplineId,$consultantId,$titleKey]));
@@ -192,8 +209,8 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    $uploaded=qltk_od_upload_to_folder($tmp,$fileName,$pendingFolder,$od);
    $sha=hash_file('sha256',$tmp)?:'';
    $mime='application/pdf';
-   $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
-   $ins->execute([$documentId,$revision,$sequence,$uploaded['name']??$fileName,$originalName,$title,$description,$changeNote,(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
+   $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,submission_request_key,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
+   $ins->execute([$documentId,$revision,$sequence,$uploaded['name']??$fileName,$originalName,$title,$description,$changeNote,(int)($uploaded['size']??$size),$mime,$sha,$requestKey,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
    $fileId=(int)$db->lastInsertId();
    $editableCount=0;
    if(isset($_FILES['editable_files']) && is_array($_FILES['editable_files']['name']??null)){
@@ -228,9 +245,10 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    $notify->execute([$projectId,$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
    if($leadIds){try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}catch(Throwable $notifyError){error_log('QLTK upload notification: '.$notifyError->getMessage());}}
    $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
+   $releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);$requestLockAcquired=false;
    uc_json(['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>$editableCount,'message'=>'Đã gửi '.$revision.' vào hàng chờ Chủ nhiệm duyệt'.($editableCount?' kèm '.$editableCount.' file editable':'').'.']);
   }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);throw $e;}
- }catch(Throwable $e){uc_json(['ok'=>false,'message'=>$e->getMessage()],400);}
+ }catch(Throwable $e){if($requestLockAcquired&&$requestLockName!==''){try{$releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);}catch(Throwable $lockError){error_log('QLTK upload request lock release: '.$lockError->getMessage());}}uc_json(['ok'=>false,'message'=>$e->getMessage()],400);}
 }
 if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='withdraw_compose_submission'){
  try{
