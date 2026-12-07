@@ -106,6 +106,44 @@ function qltk_sync_pending_review_notifications(PDO $db, int $userId): int {
                 $created++;
             }
         }
+        // Reconcile legacy inbox rows against the user's current review responsibility.
+        // A CN no longer needs the "pending CN" alert once the file moves to GĐB;
+        // a GĐB no longer needs any actionable alert once the file leaves pending_director.
+        foreach ($roles as $role) {
+            if ($role['role_key'] === 'project_lead') {
+                $reconcile = $db->prepare("UPDATE project_notifications n
+                    JOIN document_files f ON f.id=n.source_id
+                    JOIN documents d ON d.id=f.document_id
+                    SET n.read_at=COALESCE(n.read_at,NOW())
+                    WHERE n.user_id=? AND d.project_id=?
+                      AND n.event_key='action_required'
+                      AND n.source_type IN ('document_file','pending_document_review')
+                      AND f.review_status<>'pending_lead'");
+                $reconcile->execute([$userId,(int)$role['project_id']]);
+                // Older builds sent the CN a result notice for the CN's own transition to GĐB.
+                $ownResult = $db->prepare("UPDATE project_notifications n
+                    JOIN document_files f ON f.id=n.source_id
+                    JOIN documents d ON d.id=f.document_id
+                    SET n.read_at=COALESCE(n.read_at,NOW())
+                    WHERE n.user_id=? AND d.project_id=? AND n.event_key='review_result'
+                      AND n.source_type='document_file' AND f.review_status='pending_director'");
+                $ownResult->execute([$userId,(int)$role['project_id']]);
+            } else {
+                $reconcile = $db->prepare("UPDATE project_notifications n
+                    JOIN document_files f ON f.id=n.source_id
+                    SET n.read_at=COALESCE(n.read_at,NOW())
+                    WHERE n.user_id=? AND n.event_key='action_required'
+                      AND n.source_type IN ('document_file','pending_document_review')
+                      AND f.review_status<>'pending_director'");
+                $reconcile->execute([$userId]);
+                // The director is the final action owner; legacy "review_result" rows
+                // were duplicates of the actionable alert sent at the CN approval step.
+                $ownResult = $db->prepare("UPDATE project_notifications
+                    SET read_at=COALESCE(read_at,NOW())
+                    WHERE user_id=? AND event_key='review_result' AND source_type='document_file'");
+                $ownResult->execute([$userId]);
+            }
+        }
         return $created;
     } catch (Throwable $e) {
         error_log('[QLTK_PENDING_NOTIFICATION_SYNC] '.$e->getMessage());
