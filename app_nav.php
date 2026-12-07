@@ -73,6 +73,22 @@ function qltk_nav_items(array $roles, string $active): array {
     return $items;
 }
 
+
+function qltk_render_document_tabs(string $active): void {
+    $tabs = [
+        ['upload','Nộp hồ sơ','upload_compose.php'],
+        ['resubmit','Bị trả lại · nộp lại','resubmit_rejected.php'],
+        ['library','Lịch sử','document_library.php'],
+    ];
+    echo '<style>.qltk-doc-tabs{display:flex;gap:7px;overflow-x:auto;margin:14px auto 18px;padding:4px 0;border-bottom:1px solid #dce4ee}.qltk-doc-tab{white-space:nowrap;padding:10px 14px;border-radius:9px 9px 0 0;text-decoration:none;color:#52657c;font-size:13px;font-weight:700;border:1px solid transparent}.qltk-doc-tab:hover{background:#f1f5fa}.qltk-doc-tab.active{color:#1556a2;background:#eaf2fc;border-color:#d7e5f7;border-bottom-color:#eaf2fc}</style>';
+    echo '<nav class="qltk-doc-tabs" aria-label="Quản lý hồ sơ">';
+    foreach ($tabs as $tab) {
+        $class = $tab[0] === $active ? 'qltk-doc-tab active' : 'qltk-doc-tab';
+        echo '<a class="'.$class.'" href="'.$tab[2].'"'.($tab[0] === $active ? ' aria-current="page"' : '').'>'.htmlspecialchars($tab[1],ENT_QUOTES,'UTF-8').'</a>';
+    }
+    echo '</nav>';
+}
+
 function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QLTK'): void {
     $roles = qltk_nav_roles($db);
     $items = qltk_nav_items($roles, $active);
