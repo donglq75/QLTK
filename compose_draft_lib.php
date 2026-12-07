@@ -446,12 +446,28 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     if(!$source||empty($source['onedrive_item_id']))ucd_fail('Không tìm thấy PDF nguồn của nhóm trang này trong bản nháp.');
     $title=trim((string)$page['short_title']);$description=(string)($page['description']??'');$changeNote=(string)($page['change_note']??'');
     $identity=hash('sha256',implode('|',[(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],uc_normalize_title($title)]));
+    $requestKey=hash('sha256','compose_draft_page|'.$userId.'|'.$draftId.'|'.$pageId);
+    $requestLockName='qltk_req_'.substr($requestKey,0,48);
+    $requestLockQ=$db->prepare('SELECT GET_LOCK(?,10)');$requestLockQ->execute([$requestLockName]);
+    if((int)$requestLockQ->fetchColumn()!==1)ucd_fail('Trang bản vẽ này đang được gửi. Hãy đợi kết quả trước khi thử lại.');
     $lockName='qltk_doc_'.substr($identity,0,48);
-    $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
-    if((int)$lockQ->fetchColumn()!==1)ucd_fail('Đang có người khác nộp cùng bản vẽ. Vui lòng thử lại sau ít phút.');
+    try{$lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);}
+    catch(Throwable $lockError){$releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);throw $lockError;}
+    if((int)$lockQ->fetchColumn()!==1){$releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);ucd_fail('Đang có người khác nộp cùng bản vẽ. Vui lòng thử lại sau ít phút.');}
     $moved=[];$createdCopies=[];
     try{
+        $existingRequestQ=$db->prepare('SELECT id,revision,file_name FROM document_files WHERE submission_request_key=? LIMIT 1');
+        $existingRequestQ->execute([$requestKey]);$existingRequest=$existingRequestQ->fetch();
+        if($existingRequest){
+            $countQ=$db->prepare('SELECT COUNT(*) FROM document_file_editables WHERE document_file_id=?');$countQ->execute([(int)$existingRequest['id']]);
+            return ['ok'=>true,'document_file_id'=>(int)$existingRequest['id'],'revision'=>(string)$existingRequest['revision'],'file_name'=>(string)$existingRequest['file_name'],'editable_count'=>(int)$countQ->fetchColumn(),'already_submitted'=>true];
+        }
         $db->beginTransaction();
+        $pageLockQ=$db->prepare('SELECT status,document_file_id FROM compose_draft_pages WHERE id=? AND draft_id=? FOR UPDATE');
+        $pageLockQ->execute([$pageId,$draftId]);$lockedPage=$pageLockQ->fetch();
+        if(!$lockedPage)ucd_fail('Trang bản nháp không còn tồn tại.');
+        if((string)$lockedPage['status']==='submitted')ucd_fail('Trang này đã được gửi nhưng chưa tìm thấy bản ghi tiếp nhận tương ứng. Hãy liên hệ quản trị viên để kiểm tra, không gửi lại.');
+        if((string)$lockedPage['status']!=='draft')ucd_fail('Trang bản nháp không còn ở trạng thái có thể gửi.');
         $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');
         $q->execute([(int)$draft['project_id'],$identity]);$doc=$q->fetch();
         $baseParts=[uc_segment((string)$scope['project']['code']),uc_segment((string)($scope['area']['code']??'')),uc_segment((string)($scope['building']['code']??'')),uc_segment((string)$scope['discipline']['code']),uc_segment((string)$scope['stage']['stage_code']),uc_segment((string)$scope['consultant']['consultant_code']),uc_segment($title)];
@@ -491,8 +507,8 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
             $pageMoved=ucd_od_move_rename($pageItemId,$pendingFolder,$fileName,$od);
             $moved[]=['id'=>$pageItemId,'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$pageOldName];
         }
-        $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
-        $ins->execute([$documentId,$revision,$sequence,(string)($pageMoved['name']??$fileName),(string)$page['original_page_name'],$title,$description,$changeNote,(int)$page['page_file_size'],'application/pdf',(string)$page['page_file_sha256'],(string)($pageMoved['id']??$page['page_onedrive_item_id']),(string)($pageMoved['webUrl']??$page['page_onedrive_url']),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
+        $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,submission_request_key,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
+        $ins->execute([$documentId,$revision,$sequence,(string)($pageMoved['name']??$fileName),(string)$page['original_page_name'],$title,$description,$changeNote,(int)$page['page_file_size'],'application/pdf',(string)$page['page_file_sha256'],$requestKey,(string)($pageMoved['id']??$page['page_onedrive_item_id']),(string)($pageMoved['webUrl']??$page['page_onedrive_url']),$userId,$pendingFolder,$officialFolder,$archiveFolder]);
         $fileId=(int)$db->lastInsertId();
         $editQ=$db->prepare('SELECT * FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$editQ->execute([$pageId]);$editables=$editQ->fetchAll();
         foreach($editables as $editable){
@@ -521,5 +537,6 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         throw $e;
     }finally{
         $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
+        $releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);
     }
 }
