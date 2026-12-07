@@ -12,7 +12,7 @@ function cch($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
 $roleQ=$db->prepare("SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1");$roleQ->execute([$userId]);$roles=$roleQ->fetchAll(PDO::FETCH_COLUMN);
 $isLead=in_array('project_lead',$roles,true);
-if(!$isAdmin&&!$isLead){http_response_code(403);exit('Chức năng này dành cho Admin hoặc Chủ nhiệm Project.');}
+// All authenticated project roles may view the shared directory; write actions are role-gated below.
 if(empty($_SESSION['consultant_catalog_csrf']))$_SESSION['consultant_catalog_csrf']=bin2hex(random_bytes(32));
 $csrf=(string)$_SESSION['consultant_catalog_csrf'];$error='';$notice='';
 $selectedCompany=(int)($_GET['company_id']??($_POST['company_id']??0));
