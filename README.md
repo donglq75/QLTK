@@ -1,3 +1,18 @@
+> **Trạng thái mã nguồn hiện tại (12/2026):** README ban đầu bên dưới mô tả MVP và được giữ lại làm lịch sử phát triển; các hướng dẫn 4 MB, quy trình upload cũ và mô tả phân quyền MVP không còn là hướng dẫn vận hành hiện hành.
+>
+> - Tiếp nhận hồ sơ mới thực hiện tại **Tiếp nhận & quản lý hồ sơ** (`upload_compose.php`): chọn Project, khu vực/công trình, bộ môn, giai đoạn và TVTK; PDF có thể tách trang, lưu nháp, đính kèm file nguồn editable và gửi theo từng trang.
+> - PDF trang được giới hạn 50 MB; PDF nguồn tối đa 150 MB. Tải tệp lớn dùng OneDrive Upload Session/chunking, nhưng vẫn chịu giới hạn PHP và thời gian xử lý do hosting cấu hình.
+> - **Lịch sử hồ sơ** (`document_library.php`) chỉ để tra cứu lịch sử và thu hồi bản trình còn ở trạng thái chờ Chủ nhiệm. Đường upload cũ tại trang này đã bị ngừng; giới hạn 4 MB không còn áp dụng cho luồng tiếp nhận chính.
+> - Hồ sơ bị trả được nộp lại tại `resubmit_rejected.php`; hồ sơ đã duyệt hoặc đang chờ duyệt không được ghi đè.
+> - Danh mục TVTK được quản lý riêng tại `consultant_catalog.php` bởi Chủ nhiệm Project hoặc Admin.
+> - Menu dùng nhóm thống nhất: **Tổng quan → Dự án → Hồ sơ thiết kế → Cá nhân → Quản trị**. Quyền truy cập thực tế vẫn phải được kiểm tra tại từng trang/endpoint.
+> - Notification Center đã có migration v24; cấu hình thông báo theo thành viên nằm trong Project Directory. Email SMTP Gmail đã được kiểm tra riêng, nhưng cần phân biệt cấu hình SMTP với việc tích hợp toàn bộ sự kiện nghiệp vụ vào email.
+>
+> Khi triển khai, cập nhật các PHP liên quan cùng một commit/release branch. Không cần migration database cho đợt dọn menu và ngừng đường upload cũ này.
+>
+> ---
+>
+
 # QLTK thử nghiệm — gói cài đặt
 
 Bản MVP PHP 7.4 + MySQL cho một dự án thử nghiệm. Giao diện co giãn cho PC và Android. Ứng dụng lưu thông tin quản lý trong MySQL; hồ sơ/bản vẽ vẫn nằm trên OneDrive và được tham chiếu bằng liên kết.
