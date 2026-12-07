@@ -32,7 +32,14 @@ function qltk_create_project_notifications(PDO $db, int $projectId, string $even
     if (!$recipients) return 0;
     $insert = $db->prepare('INSERT INTO project_notifications(project_id,user_id,event_key,title,body,target_url,source_type,source_id) VALUES(?,?,?,?,?,?,?,?)');
     $count = 0;
+    $duplicate = $db->prepare("SELECT id FROM project_notifications
+        WHERE user_id=? AND event_key='action_required' AND source_id=?
+          AND source_type IN ('document_file','pending_document_review') LIMIT 1");
     foreach ($recipients as $recipientId) {
+        if ($eventKey === 'action_required' && $sourceType === 'document_file' && $sourceId !== null) {
+            $duplicate->execute([$recipientId, $sourceId]);
+            if ($duplicate->fetchColumn()) continue;
+        }
         $insert->execute([$projectId,$recipientId,$eventKey,mb_substr($title,0,220,'UTF-8'),$body,$targetUrl,$sourceType,$sourceId]);
         $count++;
     }
@@ -69,10 +76,10 @@ function qltk_sync_pending_review_notifications(PDO $db, int $userId): int {
             ORDER BY f.uploaded_at,f.id");
         $exists = $db->prepare("SELECT id FROM project_notifications
             WHERE user_id=? AND event_key='action_required'
-              AND source_type='pending_document_review' AND source_id=? LIMIT 1");
+              AND source_type IN ('document_file','pending_document_review') AND source_id=? LIMIT 1");
         $insert = $db->prepare("INSERT INTO project_notifications
             (project_id,user_id,event_key,title,body,target_url,source_type,source_id)
-            VALUES(?,?,'action_required',?,?,?,'pending_document_review',?)");
+            VALUES(?,?,'action_required',?,?,?,'document_file',?)");
         $created = 0;
         $seen = [];
         foreach ($roles as $role) {
@@ -103,6 +110,26 @@ function qltk_sync_pending_review_notifications(PDO $db, int $userId): int {
     } catch (Throwable $e) {
         error_log('[QLTK_PENDING_NOTIFICATION_SYNC] '.$e->getMessage());
         return 0;
+    }
+}
+
+/**
+ * Resolve actionable document-review alerts for the reviewer after a successful decision.
+ * This also clears legacy backfill alerts created before the canonical source key was used.
+ */
+function qltk_resolve_document_review_notifications(PDO $db, int $userId, int $fileId): void {
+    if ($userId < 1 || $fileId < 1) return;
+    try {
+        $q = $db->prepare("UPDATE project_notifications
+            SET read_at=COALESCE(read_at,NOW())
+            WHERE user_id=? AND source_id=?
+              AND (
+                (source_type='pending_document_review' AND event_key='action_required')
+                OR (source_type='document_file' AND event_key='action_required')
+              )");
+        $q->execute([$userId,$fileId]);
+    } catch (Throwable $e) {
+        error_log('[QLTK_RESOLVE_REVIEW_NOTIFICATION] '.$e->getMessage());
     }
 }
 
