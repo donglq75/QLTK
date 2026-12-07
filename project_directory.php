@@ -9,6 +9,36 @@ $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
 function pdh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function pd_notification_form(array $m,int $projectId,string $csrf,array $prefs,bool $isInternal):string{
+ $events=[
+  'coordination_release'=>'Gói phối hợp liên bộ môn được phát hành',
+  'document_update'=>'Bộ môn liên quan cập nhật hồ sơ',
+  'action_required'=>'Có hồ sơ/gói cần bạn xử lý hoặc phản hồi',
+  'review_result'=>'Kết quả duyệt hồ sơ (duyệt/từ chối)',
+  'external_release'=>'Gói hồ sơ phát hành ra ngoài Ban QLTK'
+ ];
+ ob_start();?>
+ <details class="edit"><summary>Cấu hình nhận thông báo</summary>
+ <form class="editbox" method="post" style="min-width:280px">
+  <input type="hidden" name="csrf" value="<?=pdh($csrf)?>">
+  <input type="hidden" name="project_id" value="<?=$projectId?>">
+  <input type="hidden" name="action" value="save_notification_preferences">
+  <input type="hidden" name="member_id" value="<?=$m['id']?>">
+  <b>Sự kiện muốn nhận</b>
+  <?php foreach($events as $key=>$label):?>
+   <label style="display:flex;gap:7px;align-items:flex-start;margin:9px 0;font-weight:normal"><input style="width:auto;margin:1px 0 0" type="checkbox" name="events[]" value="<?=pdh($key)?>" <?=!empty($prefs[$key])?'checked':''?>> <span><?=pdh($label)?></span></label>
+  <?php endforeach?>
+  <hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
+  <b>Kênh nhận</b>
+  <?php if($isInternal):?>
+   <label style="display:flex;gap:7px;align-items:center;margin:9px 0;font-weight:normal"><input style="width:auto" type="checkbox" name="channels[]" value="in_app" <?=!empty($prefs['_channel_in_app'])?'checked':''?>> Trong QLTK</label>
+  <?php endif?>
+  <label style="display:flex;gap:7px;align-items:center;margin:9px 0;font-weight:normal"><input style="width:auto" type="checkbox" name="channels[]" value="email" <?=!empty($prefs['_channel_email'])?'checked':''?>> Email</label>
+  <p class="hint">Cấu hình áp dụng riêng cho cán bộ này trong Project hiện tại. Không làm thay đổi quyền xem hoặc quyền xử lý hồ sơ.</p>
+  <button type="submit">Lưu cấu hình</button>
+ </form></details>
+ <?php return (string)ob_get_clean();
+}
 function pd_event(PDO $db,int $projectId,int $userId,string $key,string $detail):void{
  $q=$db->prepare('INSERT INTO project_directory_events(project_id,contact_id,event_key,actor_id,details) VALUES(?,NULL,?,?,?)');
  $q->execute([$projectId,$key,$userId,$detail]);
@@ -74,6 +104,31 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    pd_event($db,$projectId,$userId,'member_updated','Cập nhật số điện thoại thành viên Ban QLTK: '.$m['name']);
    $_SESSION['project_directory_notice']='Đã cập nhật số điện thoại.';header('Location: project_directory.php?project_id='.$projectId);exit;
   }
+  if($action==='save_notification_preferences'){
+   $memberId=(int)($_POST['member_id']??0);
+   $q=$db->prepare("SELECT m.id,m.user_id,m.email,m.display_name,u.unit_kind FROM project_directory_members m JOIN project_directory_units u ON u.id=m.unit_id AND u.project_id=m.project_id WHERE m.id=? AND m.project_id=? AND m.active=1 AND u.active=1");
+   $q->execute([$memberId,$projectId]);$member=$q->fetch();
+   if(!$member)throw new RuntimeException('Không tìm thấy cán bộ đang hoạt động trong Project này.');
+   $allowedEvents=['coordination_release','document_update','action_required','review_result','external_release'];
+   $events=array_values(array_unique(array_intersect($allowedEvents,array_map('strval',(array)($_POST['events']??[])))));
+   $allowedChannels=$member['user_id']!==null?['in_app','email']:['email'];
+   $channels=array_values(array_unique(array_intersect($allowedChannels,array_map('strval',(array)($_POST['channels']??[])))));
+   if(in_array('email',$channels,true)&&!filter_var((string)$member['email'],FILTER_VALIDATE_EMAIL)){
+    throw new RuntimeException('Cán bộ này chưa có email hợp lệ để nhận thông báo.');
+   }
+   $db->beginTransaction();
+   try{
+    $db->prepare('DELETE FROM project_notification_preferences WHERE project_id=? AND member_id=?')->execute([$projectId,$memberId]);
+    if($events&&$channels){
+     $ins=$db->prepare('INSERT INTO project_notification_preferences(project_id,member_id,event_key,channel_key,enabled,created_by,updated_by) VALUES(?,?,?,?,1,?,?)');
+     foreach($events as $event)foreach($channels as $channel)$ins->execute([$projectId,$memberId,$event,$channel,$userId,$userId]);
+    }
+    $db->commit();
+   }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+   pd_event($db,$projectId,$userId,'notification_preferences_updated','Cập nhật cấu hình thông báo cho '.$member['display_name']);
+   $_SESSION['project_directory_notice']='Đã lưu cấu hình thông báo cho '.$member['display_name'].'.';
+   header('Location: project_directory.php?project_id='.$projectId);exit;
+  }
   if($action==='deactivate_member'){
    $memberId=(int)($_POST['member_id']??0);
    $q=$db->prepare('SELECT display_name FROM project_directory_members WHERE id=? AND project_id=? AND user_id IS NULL');$q->execute([$memberId,$projectId]);$m=$q->fetch();
@@ -128,6 +183,17 @@ if($selectedProject){
   }
  }
 }
+$notificationPrefs=[];
+if($selectedProject){
+ $q=$db->prepare('SELECT member_id,event_key,channel_key FROM project_notification_preferences WHERE project_id=? AND enabled=1');
+ $q->execute([$projectId]);
+ foreach($q->fetchAll() as $pref){
+  $mid=(int)$pref['member_id'];
+  if(!isset($notificationPrefs[$mid]))$notificationPrefs[$mid]=[];
+  $notificationPrefs[$mid][$pref['event_key']]=true;
+  $notificationPrefs[$mid]['_channel_'.$pref['channel_key']]=true;
+ }
+}
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Directory · QLTK</title>
 <style>
 :root{--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb;--blue:#1556a2}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:var(--ink)}main{max-width:1320px;margin:22px auto;padding:0 16px}h1{margin:0 0 7px;font-size:25px}h2{font-size:18px;margin:0}.muted{color:var(--muted)}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px;margin:14px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:220px}label{display:block;font-size:12px;font-weight:bold;margin-bottom:6px;color:#40546d}input,select{width:100%;padding:9px;border:1px solid #cbd6e3;border-radius:7px;background:#fff;color:var(--ink);font:14px Arial}.field{min-width:160px;flex:1}.btn,button{display:inline-block;border:0;border-radius:7px;padding:9px 12px;background:var(--blue);color:#fff;text-decoration:none;font-weight:bold;font-size:12px;cursor:pointer}.btn.secondary{background:#edf3fa;color:var(--blue)}.btn.danger,button.danger{background:#8b3434}.notice,.error{padding:11px;border-radius:8px;margin:12px 0}.notice{background:#eef6ff;border:1px solid #d2e4fa}.error{background:#fff0f0;color:#8e2525}.unit{background:#fff;border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden}.unit-head{padding:13px 15px;background:#f8fafd;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}.unit-head h2{flex:1}.kind{font-size:11px;padding:4px 8px;border-radius:20px;background:#e9f1fb;color:#31577f;font-weight:bold}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:940px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid #e8edf3;vertical-align:middle}th{background:#fff;color:#5b6d82;font-size:11px;text-transform:uppercase;white-space:nowrap}td{font-size:13px}tr:last-child td{border-bottom:0}.person{font-weight:bold}.sub{font-size:11px;color:var(--muted);margin-top:4px}.pill{display:inline-block;padding:4px 7px;border-radius:15px;background:#eef3f8;color:#40546d;font-size:11px}.inactive{opacity:.55}.inline-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline-form input{min-width:130px}.empty{padding:22px;text-align:center;color:var(--muted)}details.edit{min-width:180px}details.edit summary{color:var(--blue);cursor:pointer;font-size:12px;font-weight:bold}.editbox{padding:10px;background:#f8fafd;border:1px solid var(--line);border-radius:8px;min-width:260px}.editbox .field{margin:8px 0}.hint{font-size:12px;line-height:1.5;color:var(--muted)}.top-grid{display:grid;grid-template-columns:minmax(240px,1fr) minmax(280px,1.5fr);gap:12px}@media(max-width:700px){main{padding:0 9px;margin:14px auto}.card{padding:12px}.top-grid{grid-template-columns:1fr}.unit-head{padding:11px}}
@@ -149,7 +215,7 @@ if($selectedProject){
 <div class="table-wrap"><table><thead><tr><th style="width:40px">STT</th><th>Chức vụ / vai trò</th><th>Họ tên</th><th>Điện thoại</th><th>Email</th><th>Bộ môn phụ trách</th><th>Thông báo</th><th>Thao tác</th></tr></thead><tbody>
 <?php foreach($unitMembers as $i=>$m):?><tr class="<?=$m['active']?'':'inactive'?>"><td><?=($i+1)?></td>
 <?php if($unit['unit_kind']==='internal'):?>
-<td><span class="pill"><?=pdh($m['role_text']?:'Chưa phân vai')?></span></td><td><div class="person"><?=pdh($m['display_name'])?></div></td><td><?=pdh($m['phone']?:'—')?></td><td><?=pdh($m['email'])?></td><td><?=pdh($m['discipline_text']?:'—')?></td><td><span class="pill">Cấu hình ở bước 2</span></td><td><details class="edit"><summary>Sửa điện thoại</summary><form class="editbox" method="post"><input type="hidden" name="csrf" value="<?=pdh($csrf)?>"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="action" value="save_internal_phone"><input type="hidden" name="member_id" value="<?=$m['id']?>"><div class="field"><label>Số điện thoại</label><input name="phone" value="<?=pdh($m['phone'])?>" maxlength="40" placeholder="09xxxxxxxx"></div><button type="submit">Lưu</button></form></details></td>
+<td><span class="pill"><?=pdh($m['role_text']?:'Chưa phân vai')?></span></td><td><div class="person"><?=pdh($m['display_name'])?></div></td><td><?=pdh($m['phone']?:'—')?></td><td><?=pdh($m['email'])?></td><td><?=pdh($m['discipline_text']?:'—')?></td><td><?=pd_notification_form($m,$projectId,$csrf,$notificationPrefs[(int)$m['id']]??[],$unit['unit_kind']==='internal')?></td><td><details class="edit"><summary>Sửa điện thoại</summary><form class="editbox" method="post"><input type="hidden" name="csrf" value="<?=pdh($csrf)?>"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="action" value="save_internal_phone"><input type="hidden" name="member_id" value="<?=$m['id']?>"><div class="field"><label>Số điện thoại</label><input name="phone" value="<?=pdh($m['phone'])?>" maxlength="40" placeholder="09xxxxxxxx"></div><button type="submit">Lưu</button></form></details></td>
 <?php else:?>
 <td><?=pdh($m['role_title']?:'—')?></td><td><div class="person"><?=pdh($m['display_name'])?></div></td><td><?=pdh($m['phone']?:'—')?></td><td><?=pdh($m['email'])?></td><td>—</td><td><span class="pill">Cấu hình ở bước 2</span></td><td><details class="edit"><summary>Sửa thông tin</summary><form class="editbox" method="post"><input type="hidden" name="csrf" value="<?=pdh($csrf)?>"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="action" value="save_external_member"><input type="hidden" name="unit_id" value="<?=$unit['id']?>"><input type="hidden" name="member_id" value="<?=$m['id']?>"><div class="field"><label>Họ tên</label><input name="display_name" required value="<?=pdh($m['display_name'])?>"></div><div class="field"><label>Chức vụ / vai trò</label><input name="role_title" value="<?=pdh($m['role_title'])?>"></div><div class="field"><label>Điện thoại</label><input name="phone" value="<?=pdh($m['phone'])?>"></div><div class="field"><label>Email</label><input type="email" name="email" required value="<?=pdh($m['email'])?>"></div><div class="field"><label>Ghi chú</label><input name="notes" value="<?=pdh($m['notes'])?>"></div><button type="submit">Lưu thay đổi</button></form></details>
 <?php if($m['active']):?><form method="post" style="margin-top:6px" onsubmit="return confirm('Ngừng sử dụng cán bộ này?')"><input type="hidden" name="csrf" value="<?=pdh($csrf)?>"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="action" value="deactivate_member"><input type="hidden" name="member_id" value="<?=$m['id']?>"><button class="danger" type="submit">Ngừng</button></form><?php else:?><span class="pill">Đã ngừng</span><?php endif?></td>
