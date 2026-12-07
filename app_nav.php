@@ -24,72 +24,52 @@ function qltk_nav_roles(PDO $db): array {
 
 function qltk_nav_items(array $roles, string $active): array {
     $items = [];
-    $add = static function (array &$items, string $key, string $label, string $url, string $group = '') use ($active): void {
-        $items[] = ['key' => $key, 'label' => $label, 'url' => $url, 'group' => $group, 'active' => $active === $key];
+    $add = static function (string $key, string $label, string $url, string $group) use (&$items, $active): void {
+        // One canonical entry per destination, regardless of how many roles a user holds.
+        foreach ($items as $existing) if ($existing['key'] === $key) return;
+        $items[] = ['key'=>$key,'label'=>$label,'url'=>$url,'group'=>$group,'active'=>$active===$key];
     };
 
+    // A single overview entry prevents multi-role users from seeing role-specific
+    // dashboard groups repeated in the drawer.
+    $add('dashboard','Tổng quan công việc','dashboard.php','Tổng quan');
+
+    if ($roles['admin'] || $roles['project_lead']) {
+        $add('workspace','Project được giao','project_workspace.php','Dự án');
+        $add('directory','Project Directory','project_directory.php','Dự án');
+        $add('schedule','Tiến độ MPP','schedule.php','Dự án');
+        $add('structure','Cấu trúc Project / WBS','project_structure.php','Dự án');
+    } elseif ($roles['specialist'] || $roles['director']) {
+        $add('schedule','Tiến độ MPP','schedule.php','Dự án');
+    }
+
+    if ($roles['admin'] || $roles['specialist']) {
+        $add('upload','Tiếp nhận & quản lý hồ sơ','upload_compose.php','Hồ sơ thiết kế');
+        $add('resubmit','Hồ sơ bị trả lại · nộp lại','resubmit_rejected.php','Hồ sơ thiết kế');
+        $add('library','Lịch sử hồ sơ','document_library.php','Hồ sơ thiết kế');
+    }
+    if ($roles['admin'] || $roles['project_lead'] || $roles['director']) {
+        $add('review','Hàng đợi duyệt hồ sơ','document_review.php','Hồ sơ thiết kế');
+        $add('releases','Gói phát hành','release_packages.php','Hồ sơ thiết kế');
+        $add('products','Sản phẩm phát hành','released_products.php','Hồ sơ thiết kế');
+    }
+
+    $add('notifications','Thông báo','notification_center.php','Cá nhân');
+    $add('profile','Tài khoản của tôi','profile.php','Cá nhân');
+
     if ($roles['admin']) {
-        $add($items, 'projects', 'Dự án', 'index.php?page=projects', 'Quản lý');
-        $add($items, 'directory', 'Project Directory', 'project_directory.php', 'Quản lý');
-        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Quản lý');
-        $add($items, 'structure', 'Cấu trúc Project', 'project_structure.php', 'Quản lý');
-        $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
-        $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Hồ sơ');
-        $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
-        $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Hồ sơ');
-        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
-        $add($items, 'users', 'Tài khoản & phân quyền', 'user_management.php', 'Hệ thống');
-        $add($items, 'disciplines', 'Danh mục bộ môn', 'index.php?page=disciplines', 'Hệ thống');
-        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Hệ thống');
-        $add($items, 'onedrive', 'Kết nối OneDrive', 'index.php?page=onedrive', 'Hệ thống');
-        $add($items, 'notifications', 'Thông báo', 'notification_center.php', 'Cá nhân');
-        return $items;
+        $add('users','Tài khoản & phân quyền','user_management.php','Quản trị');
+        $add('disciplines','Danh mục bộ môn','index.php?page=disciplines','Quản trị');
+        $add('onedrive','Kết nối OneDrive','index.php?page=onedrive','Quản trị');
+    } elseif ($roles['director']) {
+        $add('users','Tài khoản & phân vai','user_management.php','Quản trị');
     }
 
-    if ($roles['specialist']) {
-        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Dự án');
-        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
-        $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Công việc của tôi');
-        $add($items, 'upload', 'Tiếp nhận bản vẽ', 'upload_compose.php', 'Công việc của tôi');
-        $add($items, 'library', 'Lịch sử tệp', 'document_library.php', 'Công việc của tôi');
-        $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Công việc của tôi');
-        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Công việc của tôi');
+    if (count($items) === 2 && !$roles['admin'] && !$roles['specialist'] && !$roles['project_lead'] && !$roles['director']) {
+        $items = [];
+        $add('home','Tổng quan','index.php?page=home','Tổng quan');
     }
-    if ($roles['project_lead']) {
-        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
-        $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Điều hành Project');
-        $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
-        $add($items, 'directory', 'Project Directory', 'project_directory.php', 'Điều hành Project');
-        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Điều hành Project');
-        $add($items, 'structure', 'Cấu trúc WBS', 'project_structure.php', 'Điều hành Project');
-        $add($items, 'upload', 'Danh mục TVTK', 'upload_compose.php', 'Điều hành Project');
-        $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
-        $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
-        $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Hồ sơ');
-        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Hồ sơ');
-    }
-    if ($roles['director']) {
-        $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Cá nhân');
-        $add($items, 'users', 'Tài khoản & phân vai', 'user_management.php', 'Quản trị Ban');
-        $add($items, 'dashboard', 'Tổng quan công việc', 'dashboard.php', 'Giám sát');
-        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Giám sát');
-        $add($items, 'review', 'Duyệt cuối', 'document_review.php', 'Giám sát');
-        $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Giám sát');
-        $add($items, 'releases', 'Gói phát hành', 'release_packages.php', 'Giám sát');
-        $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Giám sát');
-    }
-
-    $add($items, 'notifications', 'Thông báo', 'notification_center.php', 'Cá nhân');
-    if (!$items) {
-        $add($items, 'home', 'Tổng quan', 'index.php?page=home', 'QLTK');
-    }
-    // De-duplicate links when a user has more than one project role.
-    $seen = [];
-    return array_values(array_filter($items, static function (array $item) use (&$seen): bool {
-        if (isset($seen[$item['key']])) return false;
-        $seen[$item['key']] = true;
-        return true;
-    }));
+    return $items;
 }
 
 function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QLTK'): void {
