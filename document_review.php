@@ -4,7 +4,7 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/project_notifications_lib.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function rh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rcsrf():string{if(empty($_SESSION['document_review_csrf']))$_SESSION['document_review_csrf']=bin2hex(random_bytes(32));return $_SESSION['document_review_csrf'];}
@@ -155,6 +155,22 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $mailSubject='QLTK: Hồ sơ đã qua Chủ nhiệm, chờ Giám đốc Ban';
   }
   qltk_notify_users($db,$notifyIds,$mailSubject,$mailBody);
+  try {
+   qltk_create_project_notifications($db,(int)$file['project_id'],'review_result',
+    'Kết quả duyệt hồ sơ '.$file['doc_code'],
+    $mailBody,
+    'document_review.php?file_id='.(int)$fileId,
+    $notifyIds,'document_file',(int)$fileId);
+   if($roleStage==='project_lead' && $decision==='approved'){
+    $directorIds=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");
+    $directorIds->execute();
+    qltk_create_project_notifications($db,(int)$file['project_id'],'action_required',
+     'Hồ sơ cần GĐB duyệt: '.$file['doc_code'],
+     'Hồ sơ đã qua Chủ nhiệm và đang chờ GĐB duyệt. '.$mailBody,
+     'document_review.php?file_id='.(int)$fileId,
+     array_map('intval',$directorIds->fetchAll(PDO::FETCH_COLUMN)),'document_file',(int)$fileId);
+   }
+  } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_REVIEW_NOTIFY] '.$notifyError->getMessage()); }
   $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
   header('Location: document_review.php');exit;
  }catch(Throwable $e){
