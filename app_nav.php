@@ -65,7 +65,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add('users','Tài khoản & phân vai','user_management.php','Quản trị');
     }
 
-    if (count($items) === 2 && !$roles['admin'] && !$roles['specialist'] && !$roles['project_lead'] && !$roles['director']) {
+    if (!$roles['admin'] && !$roles['specialist'] && !$roles['project_lead'] && !$roles['director']) {
         $items = [];
         $add('home','Tổng quan','index.php?page=home','Tổng quan');
     }
