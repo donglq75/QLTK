@@ -261,19 +261,6 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='with
   header('Location: upload_compose.php?project_id='.(int)$lockedDraft['project_id'].'&submission_withdrawn=1');exit;
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
 }
-if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='add_consultant'){
- try{
-  if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
-  if(!$isAdmin&&!$isLead)throw new RuntimeException('Chỉ Chủ nhiệm hoặc Admin được khai báo đơn vị TVTK.');
-  $pid=(int)($_POST['project_id']??0);$code=strtoupper(trim((string)($_POST['consultant_code']??'')));$name=trim((string)($_POST['consultant_name']??''));
-  if($pid<1||$code===''||$name==='')throw new RuntimeException('Nhập mã và tên đơn vị TVTK.');
-  if(!preg_match('/^[A-Z0-9_-]{2,60}$/',$code))throw new RuntimeException('Mã TVTK chỉ gồm chữ không dấu, số, gạch ngang hoặc gạch dưới (2–60 ký tự).');
-  if(!$isAdmin){$q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$q->execute([$userId,$pid]);if(!$q->fetchColumn())throw new RuntimeException('Project không thuộc phạm vi Chủ nhiệm được phân công.');}
-  $q=$db->prepare('INSERT INTO project_consultants(project_id,consultant_code,consultant_name,created_by) VALUES(?,?,?,?)');$q->execute([$pid,$code,$name,$userId]);
-  header('Location: upload_compose.php?project_id='.$pid.'&consultant_added=1');exit;
- }catch(Throwable $e){$error=$e->getMessage();}
-}
-if(isset($_GET['consultant_added']))$notice='Đã thêm đơn vị TVTK vào danh mục của Project.';
 if(isset($_GET['submission_withdrawn']))$notice='Đã thu hồi toàn bộ bản trình. Các tệp và lịch sử vẫn được giữ nguyên; bạn có thể tạo bản nháp mới để chỉnh sửa và trình lại.';
 if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
 else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
@@ -323,7 +310,7 @@ if($canUpload){
 <label>Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>"><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
 </div>
 <?php if(!$consultants):?><p class="error">Project chưa có danh mục TVTK. Chủ nhiệm cần khai báo mã và tên TVTK trước khi Chuyên viên tiếp nhận.</p><?php endif?>
-<?php if(($isAdmin||$isLead)):?><details style="margin-top:12px"><summary><b>Quản lý danh mục TVTK của Project</b></summary><form method="post" style="margin-top:10px"><input type="hidden" name="csrf" value="<?=uch(uc_csrf())?>"><input type="hidden" name="action" value="add_consultant"><input type="hidden" name="project_id" value="<?=uch($projectId)?>"><div class="grid"><label>Mã TVTK<input name="consultant_code" placeholder="VD: ABC" maxlength="60" required></label><label>Tên đơn vị TVTK<input name="consultant_name" placeholder="Tên công ty tư vấn" maxlength="190" required></label><div style="align-self:end"><button type="submit">Thêm đơn vị TVTK</button></div></div></form></details><?php endif?>
+<?php if($isAdmin||$isLead):?><p class="muted"><a href="consultant_catalog.php?project_id=<?=uch($projectId)?>">Quản lý danh mục TVTK của Project</a></p><?php endif?>
 <?php else:?><p class="muted">Chọn Project được phân công để hiển thị cấu trúc đã xác nhận từ MPP.</p><?php endif?>
 </section>
 <?php if($canUpload&&$projectId):?>
