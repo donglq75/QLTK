@@ -146,22 +146,22 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   $pageSha=hash_file('sha256',$tmp)?:'';
   if($pageSha==='')throw new RuntimeException('Không thể tạo mã kiểm tra nội dung PDF. Hãy thử lại.');
   // The same PDF page keeps this key across browser/network retries. A new PDF selection gets a new bundle UUID.
+  $titleKey=uc_normalize_title($title);
+  $identity=hash('sha256',implode('|',[$projectId,$areaId,$buildingId,$stageId,$disciplineId,$consultantId,$titleKey]));
   $requestKey=hash('sha256','upload_page|'.$userId.'|'.$bundleKey.'|'.$pageNo);
   $requestLockName='qltk_req_'.substr($requestKey,0,48);
   $requestLockQ=$db->prepare('SELECT GET_LOCK(?,10)');$requestLockQ->execute([$requestLockName]);
   if((int)$requestLockQ->fetchColumn()!==1)throw new RuntimeException('Trang bản vẽ này đang được tiếp nhận. Hãy đợi kết quả trước khi thử lại.');
   $requestLockAcquired=true;
-  $existingRequestQ=$db->prepare('SELECT id,revision,file_name,file_sha256 FROM document_files WHERE submission_request_key=? LIMIT 1');
+  $existingRequestQ=$db->prepare('SELECT f.id,f.revision,f.file_name,f.file_sha256,d.project_id,d.document_identity_key FROM document_files f JOIN documents d ON d.id=f.document_id WHERE f.submission_request_key=? LIMIT 1');
   $existingRequestQ->execute([$requestKey]);$existingRequest=$existingRequestQ->fetch();
   if($existingRequest){
-   if(!hash_equals((string)$existingRequest['file_sha256'],$pageSha))throw new RuntimeException('Mã gửi của trang này đã được dùng cho một tệp PDF khác. Hãy tải lại trang và tạo lượt tiếp nhận mới nếu đây là lần nộp mới.');
+   if((int)$existingRequest['project_id']!==$projectId||(string)$existingRequest['document_identity_key']!==$identity||!hash_equals((string)$existingRequest['file_sha256'],$pageSha))throw new RuntimeException('Mã gửi của trang này đã được dùng cho nội dung hoặc phạm vi khác. Hãy tải lại trang và tạo lượt tiếp nhận mới nếu đây là lần nộp mới.');
    $countQ=$db->prepare('SELECT COUNT(*) FROM document_file_editables WHERE document_file_id=?');$countQ->execute([(int)$existingRequest['id']]);
    $releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);$requestLockAcquired=false;
    uc_json(['ok'=>true,'document_file_id'=>(int)$existingRequest['id'],'revision'=>(string)$existingRequest['revision'],'file_name'=>(string)$existingRequest['file_name'],'editable_count'=>(int)$countQ->fetchColumn(),'already_submitted'=>true,'message'=>'Trang này đã được tiếp nhận trước đó; QLTK trả lại kết quả cũ và không tạo phiên bản mới.']);
   }
   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
-  $titleKey=uc_normalize_title($title);
-  $identity=hash('sha256',implode('|',[$projectId,$areaId,$buildingId,$stageId,$disciplineId,$consultantId,$titleKey]));
   $lockName='qltk_doc_'.substr($identity,0,48);
   $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);if((int)$lockQ->fetchColumn()!==1)throw new RuntimeException('Đang có người khác nộp cùng bản vẽ. Vui lòng thử lại sau ít phút.');
   $db->beginTransaction();
