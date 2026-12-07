@@ -134,7 +134,14 @@ function qltk_sync_pending_review_notifications(PDO $db, int $userId): int {
                     SET n.read_at=COALESCE(n.read_at,NOW())
                     WHERE n.user_id=? AND n.event_key='action_required'
                       AND n.source_type IN ('document_file','pending_document_review')
-                      AND f.review_status<>'pending_director'");
+                      AND (
+                        f.review_status<>'pending_director'
+                        OR (n.source_type='pending_document_review' AND EXISTS(
+                            SELECT 1 FROM project_notifications canonical
+                            WHERE canonical.user_id=n.user_id AND canonical.event_key='action_required'
+                              AND canonical.source_type='document_file' AND canonical.source_id=n.source_id
+                        ))
+                      )");
                 $reconcile->execute([$userId]);
                 // The director is the final action owner; legacy "review_result" rows
                 // were duplicates of the actionable alert sent at the CN approval step.
