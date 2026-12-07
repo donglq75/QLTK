@@ -145,32 +145,36 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->commit();
   $mailSubject='QLTK: Cập nhật duyệt hồ sơ '.$file['doc_code'];
   $mailBody="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments."\nĐăng nhập QLTK để xem chi tiết.";
-  $projectUsers=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");
-  $projectUsers->execute([(int)$file['project_id']]);
-  $notifyIds=array_map('intval',$projectUsers->fetchAll(PDO::FETCH_COLUMN));
-  $notifyIds[]=(int)$file['uploaded_by'];
+  // Route notifications only to the next responsible reviewer and the submitting specialist.
+  $notifyIds=[(int)$file['uploaded_by']];
+  $directorIds=[];
   if($roleStage==='project_lead' && $decision==='approved'){
    $notify=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");
-   $notify->execute();$notifyIds=array_merge($notifyIds,array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN)));
+   $notify->execute();$directorIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
    $mailSubject='QLTK: Hồ sơ đã qua Chủ nhiệm, chờ Giám đốc Ban';
+   $notifyIds=array_values(array_unique(array_merge($notifyIds,$directorIds)));
+  } elseif($roleStage==='director') {
+   $leads=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='project_lead' AND project_id=? AND active=1");
+   $leads->execute([(int)$file['project_id']]);
+   $notifyIds=array_values(array_unique(array_merge($notifyIds,array_map('intval',$leads->fetchAll(PDO::FETCH_COLUMN)))));
   }
   qltk_notify_users($db,$notifyIds,$mailSubject,$mailBody);
   try {
+   // Result goes to the submitter and (at final stage) the assigned project lead, never to the actor.
    qltk_create_project_notifications($db,(int)$file['project_id'],'review_result',
     'Kết quả duyệt hồ sơ '.$file['doc_code'],
     $mailBody,
     'document_review.php?file_id='.(int)$fileId,
     $notifyIds,'document_file',(int)$fileId);
    if($roleStage==='project_lead' && $decision==='approved'){
-    $directorIds=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");
-    $directorIds->execute();
     qltk_create_project_notifications($db,(int)$file['project_id'],'action_required',
      'Hồ sơ cần GĐB duyệt: '.$file['doc_code'],
      'Hồ sơ đã qua Chủ nhiệm và đang chờ GĐB duyệt. '.$mailBody,
      'document_review.php?file_id='.(int)$fileId,
-     array_map('intval',$directorIds->fetchAll(PDO::FETCH_COLUMN)),'document_file',(int)$fileId);
+     $directorIds,'document_file',(int)$fileId);
    }
   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_REVIEW_NOTIFY] '.$notifyError->getMessage()); }
+  qltk_resolve_document_review_notifications($db,$userId,(int)$fileId);
   $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
   header('Location: document_review.php');exit;
  }catch(Throwable $e){
