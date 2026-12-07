@@ -42,6 +42,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'disciplines', 'Danh mục bộ môn', 'index.php?page=disciplines', 'Hệ thống');
         $add($items, 'profile', 'Tài khoản của tôi', 'profile.php', 'Hệ thống');
         $add($items, 'onedrive', 'Kết nối OneDrive', 'index.php?page=onedrive', 'Hệ thống');
+        $add($items, 'notifications', 'Thông báo', 'notification_center.php', 'Cá nhân');
         return $items;
     }
 
@@ -78,6 +79,7 @@ function qltk_nav_items(array $roles, string $active): array {
         $add($items, 'products', 'Sản phẩm phát hành', 'released_products.php', 'Giám sát');
     }
 
+    $add($items, 'notifications', 'Thông báo', 'notification_center.php', 'Cá nhân');
     if (!$items) {
         $add($items, 'home', 'Tổng quan', 'index.php?page=home', 'QLTK');
     }
@@ -100,6 +102,9 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     if ($roles['director']) $roleLabels[] = 'GĐB';
     $roleText = $roleLabels ? implode(' · ', $roleLabels) : 'Thành viên';
     $userId = (int)($_SESSION['uid'] ?? 0);
+    $unreadNotifications = 0;
+    try { $nq=$db->prepare('SELECT COUNT(*) FROM project_notifications WHERE user_id=? AND read_at IS NULL'); $nq->execute([$userId]); $unreadNotifications=(int)$nq->fetchColumn(); } catch (Throwable $ignored) {}
+    foreach ($items as &$navItem) { if ($navItem['key']==='notifications' && $unreadNotifications>0) $navItem['label']='Thông báo · '.$unreadNotifications.' chưa đọc'; } unset($navItem);
     $userName = htmlspecialchars((string)($_SESSION['name'] ?? 'Người dùng'), ENT_QUOTES, 'UTF-8');
     $avatarPath = '';
     if ($userId > 0) { $avatarQ=$db->prepare('SELECT avatar_path FROM users WHERE id=? LIMIT 1'); $avatarQ->execute([$userId]); $avatarPath=(string)($avatarQ->fetchColumn() ?: ''); }
