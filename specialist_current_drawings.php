@@ -11,15 +11,22 @@ require_once __DIR__.'/app_nav.php';
 function scd_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function scd_csrf():string{if(empty($_SESSION['current_drawings_csrf']))$_SESSION['current_drawings_csrf']=bin2hex(random_bytes(32));return $_SESSION['current_drawings_csrf'];}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice='';
-$projectId=(int)($_GET['project_id']??$_POST['project_id']??0);
-$roleQ=$db->prepare("SELECT project_id,discipline_id FROM project_user_roles WHERE user_id=? AND role_key='specialist' AND active=1");
-$roleQ->execute([$userId]);$assignments=$roleQ->fetchAll();
-if(!$isAdmin&&!$assignments){http_response_code(403);exit('Tài khoản chưa được phân công Chuyên viên bộ môn.');}
-$allowed=function(int $pid,int $did)use($isAdmin,$assignments):bool{
+$roles=qltk_nav_roles($db);
+$roleQ=$db->prepare("SELECT project_id,discipline_id,role_key FROM project_user_roles WHERE user_id=? AND active=1 AND ((role_key='specialist' AND project_id IS NOT NULL) OR (role_key='project_lead' AND project_id IS NOT NULL) OR (role_key='director' AND project_id IS NULL))");
+$roleQ->execute([$userId]);$allAssignments=$roleQ->fetchAll();
+$specialistAssignments=array_values(array_filter($allAssignments,static function($a){return $a['role_key']==='specialist';}));
+$leadProjectIds=array_values(array_unique(array_map('intval',array_column(array_filter($allAssignments,static function($a){return $a['role_key']==='project_lead';}),'project_id'))));
+$specialistProjectIds=array_values(array_unique(array_map('intval',array_column($specialistAssignments,'project_id'))));
+$canSeeAll=$isAdmin||$roles['director'];
+$visibleProjectIds=array_values(array_unique(array_merge($specialistProjectIds,$leadProjectIds)));
+if(!$canSeeAll&&!$visibleProjectIds){http_response_code(403);exit('Tài khoản chưa được phân công Project để xem bản vẽ CURRENT.');}
+$allowed=function(int $pid,int $did)use($isAdmin,$specialistAssignments):bool{
  if($isAdmin)return true;
- foreach($assignments as $a)if((int)$a['project_id']===$pid&&(int)$a['discipline_id']===$did)return true;
+ foreach($specialistAssignments as $a)if((int)$a['project_id']===$pid&&(int)$a['discipline_id']===$did)return true;
  return false;
 };
+$projectId=(int)($_GET['project_id']??$_POST['project_id']??0);
+$areaId=(int)($_GET['area_id']??0);$disciplineId=(int)($_GET['discipline_id']??0);$stageId=(int)($_GET['stage_id']??0);
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['current_drawings_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên làm việc hết hạn. Hãy tải lại trang.');
@@ -38,10 +45,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  }catch(Throwable $e){$error=$e->getMessage();}
 }
 if(isset($_SESSION['current_drawings_notice'])){$notice=(string)$_SESSION['current_drawings_notice'];unset($_SESSION['current_drawings_notice']);}
-if($isAdmin){$projects=$db->query("SELECT id,code,name FROM projects ORDER BY name")->fetchAll();}
+if($canSeeAll){$projects=$db->query("SELECT id,code,name FROM projects ORDER BY name")->fetchAll();}
 else{
- $q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.role_key='specialist' AND r.active=1 ORDER BY p.name");
- $q->execute([$userId]);$projects=$q->fetchAll();
+ $marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));
+ $q=$db->prepare("SELECT id,code,name FROM projects WHERE id IN ($marks) ORDER BY name");
+ $q->execute($visibleProjectIds);$projects=$q->fetchAll();
 }
 if($projectId>0&&!array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;}))$projectId=0;
 $sql="SELECT d.id document_id,d.project_id,p.code project_code,p.name project_name,d.doc_code,d.title,d.stage,d.discipline,di.code discipline_code,di.name discipline_name,
@@ -54,12 +62,24 @@ $sql="SELECT d.id document_id,d.project_id,p.code project_code,p.name project_na
  WHERE 1=1";
 $args=[];
 if($projectId>0){$sql.=" AND d.project_id=?";$args[]=$projectId;}
-if(!$isAdmin){
- $pairs=[];foreach($assignments as $a){$pairs[]='(d.project_id=? AND d.discipline_id=?)';$args[]=(int)$a['project_id'];$args[]=(int)$a['discipline_id'];}
- $sql.=' AND ('.implode(' OR ',$pairs).')';
+if(!$canSeeAll){
+ $marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));
+ $sql.=" AND d.project_id IN ($marks)";$args=array_merge($args,$visibleProjectIds);
 }
+if($areaId>0){$sql.=" AND d.project_area_id=?";$args[]=$areaId;}
+if($disciplineId>0){$sql.=" AND d.discipline_id=?";$args[]=$disciplineId;}
+if($stageId>0){$sql.=" AND d.project_stage_id=?";$args[]=$stageId;}
 $sql.=' ORDER BY p.code,di.name,ps.sort_order,pa.code,pb.code,d.title';
 $q=$db->prepare($sql);$q->execute($args);$currentDrawings=$q->fetchAll();
+$filterSql="SELECT DISTINCT pa.id,pa.code,pa.name FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') LEFT JOIN project_areas pa ON pa.id=d.project_area_id WHERE 1=1";
+$filterArgs=[];
+if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}
+if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}
+$filterSql.=' AND pa.id IS NOT NULL ORDER BY pa.name,pa.code';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$areaOptions=$fq->fetchAll();
+$filterSql="SELECT DISTINCT di.id,di.code,di.name FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') JOIN disciplines di ON di.id=d.discipline_id WHERE 1=1";
+$filterArgs=[];if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}$filterSql.=' ORDER BY di.name';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$disciplineOptions=$fq->fetchAll();
+$filterSql="SELECT DISTINCT ps.id,ps.stage_code,ps.stage_name,ps.sort_order FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') JOIN project_stages ps ON ps.id=d.project_stage_id WHERE 1=1";
+$filterArgs=[];if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}$filterSql.=' ORDER BY ps.sort_order,ps.stage_name';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$stageOptions=$fq->fetchAll();
 $assessmentSql="SELECT a.*,rp.package_code,rp.title package_title,rp.purpose,rp.released_at,
  d.doc_code,d.title drawing_title,oldf.revision old_revision,newf.revision new_revision,
  di.name discipline_name,p.code project_code,p.name project_name
@@ -85,11 +105,17 @@ $aq=$db->prepare($assessmentSql);$aq->execute($assessmentArgs);$assessments=$aq-
 </style></head><body>
 <?php qltk_render_app_nav($db,'current_drawings',(string)($cfg['app_name']??'QLTK')); ?>
 <main><h1>Quản lý bản vẽ CURRENT</h1>
-<p class="muted">Danh sách các bản vẽ đã được GĐB duyệt, trên mọi giai đoạn thiết kế thuộc Project và bộ môn được phân công. Dùng nút Cập nhật để tạo phiên bản tiếp theo; bản cũ chỉ được chuyển ARCHIVE sau khi phiên bản mới qua duyệt cấp cuối.</p>
+<p class="muted">Danh sách toàn bộ bản vẽ CURRENT đã được GĐB duyệt trong phạm vi Project được phân công hoặc phạm vi quản lý. CV chỉ được cập nhật bản vẽ thuộc bộ môn mình phụ trách; CN và GĐB có quyền tra cứu toàn bộ bộ môn trong phạm vi được giao. Dùng nút Cập nhật để tạo phiên bản tiếp theo; bản cũ chỉ được chuyển ARCHIVE sau khi phiên bản mới qua duyệt cấp cuối.</p>
 <?php if($notice):?><p class="notice"><?=scd_h($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=scd_h($error)?></p><?php endif?>
-<section class="card"><form class="filter" method="get"><label>Project<br><select name="project_id"><option value="0">Tất cả Project được phân công</option><?php foreach($projects as $p):?><option value="<?=$p['id']?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=scd_h($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label><button type="submit">Lọc</button></form></section>
+<section class="card"><form class="filter" method="get">
+<label>Project<br><select name="project_id" onchange="this.form.submit()"><option value="0">Tất cả Project được xem</option><?php foreach($projects as $p):?><option value="<?=$p['id']?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=scd_h($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label>
+<label>Khu vực<br><select name="area_id"><option value="0">Tất cả khu vực</option><?php foreach($areaOptions as $o):?><option value="<?=$o['id']?>" <?=$areaId===(int)$o['id']?'selected':''?>><?=scd_h(trim(($o['code']??'').' · '.($o['name']??''),' ·'))?></option><?php endforeach?></select></label>
+<label>Bộ môn<br><select name="discipline_id"><option value="0">Tất cả bộ môn</option><?php foreach($disciplineOptions as $o):?><option value="<?=$o['id']?>" <?=$disciplineId===(int)$o['id']?'selected':''?>><?=scd_h(($o['code']??'').' · '.($o['name']??''))?></option><?php endforeach?></select></label>
+<label>Giai đoạn thiết kế<br><select name="stage_id"><option value="0">Tất cả giai đoạn</option><?php foreach($stageOptions as $o):?><option value="<?=$o['id']?>" <?=$stageId===(int)$o['id']?'selected':''?>><?=scd_h(($o['stage_code']??'').' · '.($o['stage_name']??''))?></option><?php endforeach?></select></label>
+<button type="submit">Lọc</button><a class="btn secondary" href="specialist_current_drawings.php">Xóa lọc</a>
+</form></section>
 <section class="card"><h2>Bản vẽ CURRENT (<?=count($currentDrawings)?>)</h2><div class="scroll"><table><tr><th>Project / WBS</th><th>Bản vẽ</th><th>Bộ môn / giai đoạn</th><th>Phiên bản CURRENT</th><th>Thao tác</th></tr>
-<?php foreach($currentDrawings as $d):?><tr><td><b><?=scd_h($d['project_code'])?> · <?=scd_h($d['project_name'])?></b><br><?=scd_h(($d['area_code']?:'Toàn khu vực').' / '.($d['building_code']?:'Toàn công trình'))?></td><td><b><?=scd_h($d['doc_code'])?></b><br><?=scd_h($d['title'])?></td><td><?=scd_h($d['discipline_name'])?><br><?=scd_h($d['stage_name']?:$d['stage'])?><br><small>TVTK: <?=scd_h($d['consultant_name'])?></small></td><td><b><?=scd_h($d['revision'])?></b><br><a href="<?=scd_h($d['onedrive_url'])?>" target="_blank" rel="noopener"><?=scd_h($d['file_name'])?></a></td><td><div class="actions"><a class="btn" href="upload_compose.php?project_id=<?=$d['project_id']?>&update_document_id=<?=$d['document_id']?>">Cập nhật</a><a class="btn secondary" href="document_library.php">Lịch sử</a></div></td></tr><?php endforeach?>
+<?php foreach($currentDrawings as $d):?><tr><td><b><?=scd_h($d['project_code'])?> · <?=scd_h($d['project_name'])?></b><br><?=scd_h(($d['area_code']?:'Toàn khu vực').' / '.($d['building_code']?:'Toàn công trình'))?></td><td><b><?=scd_h($d['doc_code'])?></b><br><?=scd_h($d['title'])?></td><td><?=scd_h($d['discipline_name'])?><br><?=scd_h($d['stage_name']?:$d['stage'])?><br><small>TVTK: <?=scd_h($d['consultant_name'])?></small></td><td><b><?=scd_h($d['revision'])?></b><br><a href="<?=scd_h($d['onedrive_url'])?>" target="_blank" rel="noopener"><?=scd_h($d['file_name'])?></a></td><td><div class="actions"><?php if($allowed((int)$d['project_id'],(int)$d['discipline_id'])):?><a class="btn" href="upload_compose.php?project_id=<?=$d['project_id']?>&update_document_id=<?=$d['document_id']?>">Cập nhật</a><?php else:?><span class="muted">Chỉ xem</span><?php endif?><a class="btn secondary" href="document_library.php">Lịch sử</a></div></td></tr><?php endforeach?>
 <?php if(!$currentDrawings):?><tr><td colspan="5" class="muted">Không có bản vẽ CURRENT trong phạm vi được phân công.</td></tr><?php endif?></table></div></section>
 <section class="card"><h2>Đánh giá ảnh hưởng đến các gói đã phát hành (<?=count($assessments)?>)</h2><p class="muted">Mỗi gói đã phát hành từng sử dụng phiên bản cũ sẽ được đánh giá riêng. QLTK không sửa snapshot gói cũ. Nếu chọn “Cần cập nhật”, hãy lập gói phát hành mới và liên kết gói trước đó làm tham chiếu.</p>
 <?php foreach($assessments as $a):?><div class="assessment"><b><?=scd_h($a['project_code'].' · '.$a['package_code'].' · '.$a['package_title'])?></b><div><?=scd_h($a['drawing_title'].' · '.$a['old_revision'].' → '.$a['new_revision'])?> · <?=scd_h($a['discipline_name'])?></div><small>Phát hành gốc: <?=scd_h($a['released_at'])?></small><form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="<?=scd_h(scd_csrf())?>"><input type="hidden" name="action" value="assess_package"><input type="hidden" name="assessment_id" value="<?=$a['id']?>"><input type="hidden" name="project_id" value="<?=$projectId?>"><select name="decision" required><option value="">-- Đánh giá --</option><option value="not_needed">Không cần cập nhật</option><option value="needs_update">Cần cập nhật</option></select><textarea name="notes" rows="2" maxlength="2000" placeholder="Lý do / phạm vi ảnh hưởng (không bắt buộc)"></textarea><button type="submit">Ghi nhận</button><a class="btn secondary" href="release_packages.php?project_id=<?=$a['project_id']?>&package_id=<?=$a['package_id']?>">Mở gói cũ</a></form></div><?php endforeach?>
