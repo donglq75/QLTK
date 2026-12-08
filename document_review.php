@@ -86,7 +86,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->beginTransaction();
   $lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
   $lockDoc->execute([$documentId]);
-  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
+  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.discipline_id,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
   if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.');
   $roleStage='';
@@ -139,6 +139,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE document_files SET is_current=0 WHERE document_id=? AND sequence_no<?')->execute([(int)$file['document_id'],(int)$file['sequence_no']]);
    $db->prepare("UPDATE document_files SET review_status='approved',is_current=1,reviewed_by=?,reviewed_at=NOW(),review_note=?,onedrive_url=? WHERE id=?")->execute([$userId,$comments,(string)($movedNew['webUrl']??$file['onedrive_url']),$fileId]);
    $db->prepare("UPDATE documents SET current_revision=?,current_status='Đã duyệt phát hành',onedrive_url=? WHERE id=?")->execute([$file['revision'],(string)($movedNew['webUrl']??$file['onedrive_url']),(int)$file['document_id']]);
+   // Preserve every released package snapshot and ask the responsible CV to assess impact.
+   if(!empty($oldFiles)){
+    $releasedItems=$db->prepare("SELECT i.id package_item_id,i.package_id FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=? AND rp.status='released'");
+    $assessmentInsert=$db->prepare("INSERT IGNORE INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status) VALUES(?,?,?,?,?,?,'pending')");
+    foreach($oldFiles as $oldVersion){
+     $releasedItems->execute([(int)$oldVersion['id']]);
+     foreach($releasedItems->fetchAll(PDO::FETCH_ASSOC) as $releasedItem){
+      $assessmentInsert->execute([(int)$file['project_id'],(int)$releasedItem['package_id'],(int)$releasedItem['package_item_id'],(int)$oldVersion['id'],$fileId,(int)$file['discipline_id']]);
+     }
+    }
+   }
   } else {
    $db->prepare('UPDATE document_files SET review_status=?,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=?')->execute([$next,$userId,$comments,$fileId]);
   }
