@@ -16,7 +16,7 @@ $q->execute([hash('sha256',$token)]);$pkg=$q->fetch();
 if(!$pkg){http_response_code(404);exit('Liên kết không tồn tại, đã bị thu hồi hoặc gói chưa được phát hành.');}
 $q=$db->prepare("SELECT i.id,i.snapshot_doc_code,i.snapshot_title,i.snapshot_stage,i.snapshot_discipline,i.snapshot_revision,i.item_note
  FROM design_release_package_items i WHERE i.package_id=? ORDER BY i.id");$q->execute([(int)$pkg['id']]);$items=$q->fetchAll();
-$filesQ=$db->prepare("SELECT file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision
+$filesQ=$db->prepare("SELECT file_role,snapshot_file_name,public_share_url AS snapshot_onedrive_url,snapshot_revision
  FROM design_release_package_item_files WHERE package_item_id=? ORDER BY FIELD(file_role,'pdf','cad','other'),id");
 $purpose=['coordination_internal'=>'Phối hợp nội bộ','coordination_external'=>'Phối hợp đơn vị ngoài','tender'=>'Phục vụ đấu thầu','legal'=>'Thủ tục pháp lý','quantity_survey'=>'QS / tính khối lượng','construction'=>'Phát hành thi công'];
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title><?=pubh($pkg['package_code'].' · '.$pkg['title'])?></title>
