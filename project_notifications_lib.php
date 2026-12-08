@@ -233,13 +233,13 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
         if ($existing) {
             $existingBody = (string)$existing['body'];
             if (strpos($existingBody, $marker) === false) {
-                $combined = trim($existingBody) . "\\n\\n" . $marker . "\\n" . $line;
+                $combined = trim($existingBody) . "\n\n" . $marker . "\n" . $line;
                 if (function_exists('mb_substr')) $combined = mb_substr($combined, -14000, null, 'UTF-8');
                 else $combined = substr($combined, -14000);
                 $update->execute([mb_substr($title,0,220,'UTF-8'),$combined,$targetUrl,(int)$existing['id']]);
             }
         } else {
-            $digestBody = $marker . "\\n" . $line;
+            $digestBody = $marker . "\n" . $line;
             $insert->execute([$projectId,$recipientId,mb_substr($title,0,220,'UTF-8'),$digestBody,$targetUrl,$sourceType,$projectId]);
         }
         $count++;
