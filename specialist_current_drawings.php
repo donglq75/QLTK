@@ -65,9 +65,9 @@ $assessmentSql="SELECT a.*,rp.package_code,rp.title package_title,rp.purpose,rp.
  di.name discipline_name,p.code project_code,p.name project_name
  FROM design_release_update_assessments a
  JOIN design_release_packages rp ON rp.id=a.package_id
- JOIN documents d ON d.id=a.new_document_file_id
- JOIN document_files oldf ON oldf.id=a.old_document_file_id
  JOIN document_files newf ON newf.id=a.new_document_file_id
+ JOIN documents d ON d.id=newf.document_id
+ JOIN document_files oldf ON oldf.id=a.old_document_file_id
  JOIN disciplines di ON di.id=a.discipline_id
  JOIN projects p ON p.id=a.project_id
  WHERE a.status='pending'";
