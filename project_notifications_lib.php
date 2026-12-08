@@ -215,6 +215,10 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
     if (!$recipients) return 0;
 
     $sourceType = $reviewStage === 'project_lead' ? 'review_result_lead_queue' : 'review_result_director_queue';
+    $legacyLike = $reviewStage === 'project_lead' ? '%Cấp duyệt: Chủ nhiệm dự án%' : '%Cấp duyệt: Giám đốc Ban%';
+    $retireLegacy = $db->prepare("UPDATE project_notifications SET read_at=COALESCE(read_at,NOW())
+        WHERE user_id=? AND project_id=? AND event_key='review_result'
+          AND source_type='document_file' AND read_at IS NULL AND body LIKE ?");
     $find = $db->prepare("SELECT id,body FROM project_notifications
         WHERE user_id=? AND project_id=? AND event_key='review_result'
           AND source_type=? AND source_id=? AND read_at IS NULL
@@ -228,6 +232,7 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
     // Keep a compact audit marker so repeated calls for the same file do not duplicate a digest entry.
     $marker = '[file:' . $fileId . ']';
     foreach ($recipients as $recipientId) {
+        $retireLegacy->execute([$recipientId,$projectId,$legacyLike]);
         $find->execute([$recipientId,$projectId,$sourceType,$projectId]);
         $existing = $find->fetch(PDO::FETCH_ASSOC);
         if ($existing) {
@@ -236,11 +241,14 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
                 $combined = trim($existingBody) . "\n\n" . $marker . "\n" . $line;
                 if (function_exists('mb_substr')) $combined = mb_substr($combined, -14000, null, 'UTF-8');
                 else $combined = substr($combined, -14000);
-                $update->execute([mb_substr($title,0,220,'UTF-8'),$combined,$targetUrl,(int)$existing['id']]);
+                $entryCount=substr_count($combined,'[file:');
+                $digestTitle=mb_substr($title,0,175,'UTF-8').' · '.$entryCount.' hồ sơ';
+                $update->execute([$digestTitle,$combined,$targetUrl,(int)$existing['id']]);
             }
         } else {
             $digestBody = $marker . "\n" . $line;
-            $insert->execute([$projectId,$recipientId,mb_substr($title,0,220,'UTF-8'),$digestBody,$targetUrl,$sourceType,$projectId]);
+            $digestTitle=mb_substr($title,0,175,'UTF-8').' · 1 hồ sơ';
+            $insert->execute([$projectId,$recipientId,$digestTitle,$digestBody,$targetUrl,$sourceType,$projectId]);
         }
         $count++;
     }
