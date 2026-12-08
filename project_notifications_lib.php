@@ -100,6 +100,25 @@ function qltk_sync_pending_review_notifications(PDO $db, int $userId): int {
             WHERE user_id=? AND event_key='action_required'
               AND source_type='document_review_queue' AND source_id=?");
 
+        // Retire legacy result alerts that were incorrectly sent to the next reviewer
+        // for the same transition, so old 19+19 counts do not survive the upgrade.
+        foreach ($roles as $role) {
+            if ($role['role_key'] === 'project_lead') {
+                $legacy = $db->prepare("UPDATE project_notifications n
+                    JOIN document_files f ON f.id=n.source_id
+                    JOIN documents d ON d.id=f.document_id
+                    SET n.read_at=COALESCE(n.read_at,NOW())
+                    WHERE n.user_id=? AND d.project_id=? AND n.event_key='review_result'
+                      AND n.source_type='document_file' AND f.review_status='pending_director'");
+                $legacy->execute([$userId,(int)$role['project_id']]);
+            } else {
+                $legacy = $db->prepare("UPDATE project_notifications
+                    SET read_at=COALESCE(read_at,NOW())
+                    WHERE user_id=? AND event_key='review_result' AND source_type='document_file'");
+                $legacy->execute([$userId]);
+            }
+        }
+
         // Per-file alerts from earlier versions are retired; one live queue alert
         // is maintained per reviewer and project instead.
         $closeOld->execute([$userId]);
