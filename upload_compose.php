@@ -459,6 +459,8 @@ if($canUpload){
  function lockDraftScope(){
   document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId||!!updateDocumentId;});
  }
+ lockDraftScope();
+ if(updateDocumentId&&splitPdfPages){splitPdfPages.checked=false;splitPdfPages.disabled=true;}
  async function refreshDrafts(){
   if(!draftList)return;
   const fd=new FormData();fd.append('action','list_drafts');fd.append('csrf',csrf);fd.append('project_id',projectId);
