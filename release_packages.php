@@ -258,7 +258,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $filesQ->execute([$id]);$shareState=$filesQ->fetch();
    if((int)($shareState['total']??0)<1||(int)($shareState['shared']??0)!==(int)$shareState['total'])rp_fail('Các tệp chưa có đủ quyền chia sẻ OneDrive. Không thể khôi phục link cũ; hãy kiểm tra trạng thái chia sẻ trước.');
    $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$cipher=rp_public_encrypt($token);
-   $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=? WHERE id=? AND status=\\'released\\'')->execute([$hash,$cipher,$id]);
+   $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=? WHERE id=? AND status=\'released\'')->execute([$hash,$cipher,$id]);
    $_SESSION['release_package_notice']='Đã khôi phục link QLTK. Các quyền chia sẻ OneDrive hiện có được giữ nguyên, không tạo thêm quyền mới.';
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
