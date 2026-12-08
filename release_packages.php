@@ -266,7 +266,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($pkg['status']!=='released')rp_fail('Chỉ thao tác với gói đã phát hành.');
    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được thu hồi link.');
    // Disable the QLTK landing page first, then revoke every anonymous OneDrive permission.
-   $db->prepare('UPDATE design_release_packages SET public_token_hash=NULL,public_link_revoked_at=NOW() WHERE id=?')->execute([$id]);
+   $db->prepare('UPDATE design_release_packages SET public_token_hash=NULL,public_token_ciphertext=NULL,public_link_revoked_at=NOW() WHERE id=?')->execute([$id]);
    require_once __DIR__.'/onedrive_lib.php';
    $od=qltk_od_token(qltk_od_read());
    $permQ=$db->prepare("SELECT id,onedrive_item_id,onedrive_permission_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
