@@ -219,7 +219,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $shareResult=qltk_od_http($shareUrl,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],$shareBody,'POST');
     $anonymousUrl=(string)($shareResult['json']['link']['webUrl']??'');
     if($anonymousUrl===''||strpos($anonymousUrl,'https://')!==0)rp_fail('Microsoft không trả về link chia sẻ ẩn danh hợp lệ. Kiểm tra chính sách chia sẻ OneDrive của tổ chức.');
-    $permissionId=(string)($shareResult['json']['id']??'');if($permissionId==='')rp_fail('Microsoft không trả về mã quyền chia sẻ để quản lý thu hồi.');\n    $shareUpdate->execute([$anonymousUrl,$permissionId,(int)$shareFile['id']]);
+    $permissionId=(string)($shareResult['json']['id']??'');if($permissionId==='')rp_fail('Microsoft không trả về mã quyền chia sẻ để quản lý thu hồi.');
+    $shareUpdate->execute([$anonymousUrl,$permissionId,(int)$shareFile['id']]);
    }
    $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
    $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status=\'released\'')->execute([$hash,$id]);
