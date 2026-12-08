@@ -40,6 +40,7 @@ function qltk_nav_items(array $roles, string $active): array {
     $add('consultants','Hồ sơ TVTK dùng chung','consultant_catalog.php','Dự án');
     if ($roles['admin'] || $roles['specialist']) {
         $add('upload','Tiếp nhận & quản lý hồ sơ','upload_compose.php','Hồ sơ thiết kế');
+        $add('current_drawings','Bản vẽ CURRENT & cập nhật','specialist_current_drawings.php','Hồ sơ thiết kế');
         $add('resubmit','Hồ sơ bị trả lại · nộp lại','resubmit_rejected.php','Hồ sơ thiết kế');
         $add('library','Lịch sử hồ sơ','document_library.php','Hồ sơ thiết kế');
     }
@@ -65,6 +66,7 @@ function qltk_nav_items(array $roles, string $active): array {
 function qltk_render_document_tabs(string $active): void {
     $tabs = [
         ['upload','Nộp hồ sơ','upload_compose.php'],
+        ['current_drawings','Bản vẽ CURRENT','specialist_current_drawings.php'],
         ['resubmit','Bị trả lại · nộp lại','resubmit_rejected.php'],
         ['library','Lịch sử','document_library.php'],
     ];
