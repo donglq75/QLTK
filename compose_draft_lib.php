@@ -319,6 +319,11 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp này không còn ở trạng thái chỉnh sửa.');
+    if(!empty($draft['update_document_id'])){
+        $titleQ=$db->prepare('SELECT title FROM documents WHERE id=? AND project_id=? LIMIT 1');
+        $titleQ->execute([(int)$draft['update_document_id'],(int)$draft['project_id']]);
+        $draft['update_document_title']=(string)($titleQ->fetchColumn()?:'');
+    }
     $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.file_sha256 AS source_file_sha256,s.file_name AS source_stored_name,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.source_group_key,p.source_page_no');
     $q->execute([$draftId]);$pages=$q->fetchAll();
     foreach($pages as &$page){
