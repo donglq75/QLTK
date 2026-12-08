@@ -62,94 +62,84 @@ function qltk_sync_pending_review_notifications(PDO $db, int $userId): int {
         $roles = $rolesQ->fetchAll(PDO::FETCH_ASSOC);
         if (!$roles) return 0;
 
-        $pendingLead = $db->prepare("SELECT f.id,f.revision,d.project_id,d.doc_code,d.title,p.code project_code,p.name project_name
-            FROM document_files f
-            JOIN documents d ON d.id=f.document_id
-            JOIN projects p ON p.id=d.project_id
-            WHERE d.project_id=? AND f.review_status='pending_lead'
-            ORDER BY f.uploaded_at,f.id");
-        $pendingDirector = $db->prepare("SELECT f.id,f.revision,d.project_id,d.doc_code,d.title,p.code project_code,p.name project_name
-            FROM document_files f
-            JOIN documents d ON d.id=f.document_id
-            JOIN projects p ON p.id=d.project_id
-            WHERE f.review_status='pending_director'
-            ORDER BY f.uploaded_at,f.id");
-        $exists = $db->prepare("SELECT id FROM project_notifications
-            WHERE user_id=? AND event_key='action_required'
-              AND source_type IN ('document_file','pending_document_review') AND source_id=? LIMIT 1");
-        $insert = $db->prepare("INSERT INTO project_notifications
-            (project_id,user_id,event_key,title,body,target_url,source_type,source_id)
-            VALUES(?,?,'action_required',?,?,?,'document_file',?)");
-        $created = 0;
-        $seen = [];
+        $pendingByProject = [];
         foreach ($roles as $role) {
             if ($role['role_key'] === 'project_lead') {
-                $pendingLead->execute([(int)$role['project_id']]);
-                $rows = $pendingLead->fetchAll(PDO::FETCH_ASSOC);
+                $q = $db->prepare("SELECT f.id,f.revision,d.project_id,d.doc_code,d.title,p.code project_code,p.name project_name
+                    FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id
+                    WHERE d.project_id=? AND f.review_status='pending_lead'
+                    ORDER BY f.uploaded_at,f.id");
+                $q->execute([(int)$role['project_id']]);
             } else {
-                $pendingDirector->execute();
-                $rows = $pendingDirector->fetchAll(PDO::FETCH_ASSOC);
+                $q = $db->query("SELECT f.id,f.revision,d.project_id,d.doc_code,d.title,p.code project_code,p.name project_name
+                    FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id
+                    WHERE f.review_status='pending_director'
+                    ORDER BY p.code,f.uploaded_at,f.id");
             }
-            foreach ($rows as $row) {
-                $fileId = (int)$row['id'];
-                if (isset($seen[$fileId])) continue;
-                $seen[$fileId] = true;
-                $exists->execute([$userId,$fileId]);
-                if ($exists->fetchColumn()) continue;
-                $title = 'Hồ sơ chờ bạn duyệt: '.$row['doc_code'];
-                $body = $row['project_code'].' · '.$row['project_name']."\n".
-                    $row['doc_code'].' · '.$row['title']."\n".
-                    'Phiên bản: '.$row['revision']."\n".
-                    'Trạng thái: '.($role['role_key']==='project_lead'?'Chờ Chủ nhiệm duyệt':'Chờ GĐB duyệt');
-                $insert->execute([(int)$row['project_id'],$userId,mb_substr($title,0,220,'UTF-8'),
-                    $body,'document_review.php?file_id='.$fileId,$fileId]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $projectId = (int)$row['project_id'];
+                if (!isset($pendingByProject[$projectId])) $pendingByProject[$projectId] = [];
+                // A user may hold more than one eligible role; only retain the queue
+                // that is actually actionable for that role.
+                $pendingByProject[$projectId][$role['role_key']][(int)$row['id']] = $row;
+            }
+        }
+
+        $created = 0;
+        $find = $db->prepare("SELECT id FROM project_notifications
+            WHERE user_id=? AND event_key='action_required'
+              AND source_type='document_review_queue' AND source_id=? ORDER BY id DESC LIMIT 1");
+        $insert = $db->prepare("INSERT INTO project_notifications
+            (project_id,user_id,event_key,title,body,target_url,source_type,source_id)
+            VALUES(?,?,'action_required',?,?,?,'document_review_queue',?)");
+        $update = $db->prepare("UPDATE project_notifications SET title=?,body=?,target_url=?,read_at=NULL WHERE id=?");
+        $closeOld = $db->prepare("UPDATE project_notifications SET read_at=COALESCE(read_at,NOW())
+            WHERE user_id=? AND event_key='action_required'
+              AND source_type IN ('document_file','pending_document_review')");
+        $closeQueue = $db->prepare("UPDATE project_notifications SET read_at=COALESCE(read_at,NOW())
+            WHERE user_id=? AND event_key='action_required'
+              AND source_type='document_review_queue' AND source_id=?");
+
+        // Per-file alerts from earlier versions are retired; one live queue alert
+        // is maintained per reviewer and project instead.
+        $closeOld->execute([$userId]);
+        $activeProjectIds = [];
+        foreach ($pendingByProject as $projectId => $roleBuckets) {
+            $rows = [];
+            $queueLabel = '';
+            foreach ($roleBuckets as $roleKey => $bucket) {
+                foreach ($bucket as $row) $rows[(int)$row['id']] = $row;
+                $queueLabel = $roleKey === 'project_lead' ? 'Chủ nhiệm' : 'Giám đốc Ban';
+            }
+            if (!$rows) continue;
+            $activeProjectIds[] = (int)$projectId;
+            $first = reset($rows);
+            $count = count($rows);
+            $lines = [];
+            foreach (array_slice(array_values($rows), 0, 30) as $row) {
+                $lines[] = $row['doc_code'].' · '.$row['title'].' · '.$row['revision'];
+            }
+            if ($count > 30) $lines[] = '… và '.($count - 30).' hồ sơ khác';
+            $title = 'Có '.$count.' hồ sơ chờ '.$queueLabel.' duyệt · '.$first['project_code'];
+            $body = $first['project_code'].' · '.$first['project_name']."\n".
+                'Tổng số hồ sơ đang chờ: '.$count."\n".implode("\n",$lines);
+            $target = 'document_review.php';
+            $find->execute([$userId,(int)$projectId]);
+            $existingId = (int)$find->fetchColumn();
+            if ($existingId > 0) {
+                $update->execute([mb_substr($title,0,220,'UTF-8'),$body,$target,$existingId]);
+            } else {
+                $insert->execute([(int)$projectId,$userId,mb_substr($title,0,220,'UTF-8'),$body,$target,(int)$projectId]);
                 $created++;
             }
         }
-        // Reconcile legacy inbox rows against the user's current review responsibility.
-        // A CN no longer needs the "pending CN" alert once the file moves to GĐB;
-        // a GĐB no longer needs any actionable alert once the file leaves pending_director.
-        foreach ($roles as $role) {
-            if ($role['role_key'] === 'project_lead') {
-                $reconcile = $db->prepare("UPDATE project_notifications n
-                    JOIN document_files f ON f.id=n.source_id
-                    JOIN documents d ON d.id=f.document_id
-                    SET n.read_at=COALESCE(n.read_at,NOW())
-                    WHERE n.user_id=? AND d.project_id=?
-                      AND n.event_key='action_required'
-                      AND n.source_type IN ('document_file','pending_document_review')
-                      AND f.review_status<>'pending_lead'");
-                $reconcile->execute([$userId,(int)$role['project_id']]);
-                // Older builds sent the CN a result notice for the CN's own transition to GĐB.
-                $ownResult = $db->prepare("UPDATE project_notifications n
-                    JOIN document_files f ON f.id=n.source_id
-                    JOIN documents d ON d.id=f.document_id
-                    SET n.read_at=COALESCE(n.read_at,NOW())
-                    WHERE n.user_id=? AND d.project_id=? AND n.event_key='review_result'
-                      AND n.source_type='document_file' AND f.review_status='pending_director'");
-                $ownResult->execute([$userId,(int)$role['project_id']]);
-            } else {
-                $reconcile = $db->prepare("UPDATE project_notifications n
-                    JOIN document_files f ON f.id=n.source_id
-                    SET n.read_at=COALESCE(n.read_at,NOW())
-                    WHERE n.user_id=? AND n.event_key='action_required'
-                      AND n.source_type IN ('document_file','pending_document_review')
-                      AND (
-                        f.review_status<>'pending_director'
-                        OR (n.source_type='pending_document_review' AND EXISTS(
-                            SELECT 1 FROM project_notifications canonical
-                            WHERE canonical.user_id=n.user_id AND canonical.event_key='action_required'
-                              AND canonical.source_type='document_file' AND canonical.source_id=n.source_id
-                        ))
-                      )");
-                $reconcile->execute([$userId]);
-                // The director is the final action owner; legacy "review_result" rows
-                // were duplicates of the actionable alert sent at the CN approval step.
-                $ownResult = $db->prepare("UPDATE project_notifications
-                    SET read_at=COALESCE(read_at,NOW())
-                    WHERE user_id=? AND event_key='review_result' AND source_type='document_file'");
-                $ownResult->execute([$userId]);
-            }
+
+        // Clear queue alerts for projects where this user no longer has pending work.
+        $allQueue = $db->prepare("SELECT DISTINCT source_id FROM project_notifications
+            WHERE user_id=? AND event_key='action_required' AND source_type='document_review_queue'");
+        $allQueue->execute([$userId]);
+        foreach ($allQueue->fetchAll(PDO::FETCH_COLUMN) as $projectId) {
+            if (!in_array((int)$projectId,$activeProjectIds,true)) $closeQueue->execute([$userId,(int)$projectId]);
         }
         return $created;
     } catch (Throwable $e) {
