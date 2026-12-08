@@ -152,7 +152,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $selectedFiles=array_values(array_unique(array_filter(array_map('intval',$selectedFiles),static function($v){return $v>0;})));
    if(!$selectedFiles)rp_fail('Hãy chọn ít nhất một hồ sơ CURRENT để bổ sung.');
    if(count($selectedFiles)>200)rp_fail('Mỗi lần bổ sung tối đa 200 hồ sơ.');
-   $fileQuery=$db->prepare("SELECT f.id,f.document_id,f.revision,f.file_name,f.onedrive_url,d.doc_code,d.title,d.stage,d.discipline,d.project_id,d.discipline_id,d.project_consultant_id FROM document_files f JOIN documents d ON d.id=f.document_id WHERE f.id=? AND d.project_id=? AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')");
+   $fileQuery=$db->prepare("SELECT f.id,f.document_id,f.revision,f.file_name,f.onedrive_url,f.onedrive_item_id,d.doc_code,d.title,d.stage,d.discipline,d.project_id,d.discipline_id,d.project_consultant_id FROM document_files f JOIN documents d ON d.id=f.document_id WHERE f.id=? AND d.project_id=? AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')");
    $selectedDocs=[];
    foreach($selectedFiles as $selectedFileId){
     $fileQuery->execute([$selectedFileId,$pid]);$selectedDoc=$fileQuery->fetch();
@@ -174,6 +174,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $existsItem->execute([$id,(int)$doc['id']]);if($existsItem->fetchColumn()){$skipped++;continue;}
     $insertItem->execute([$id,(int)$doc['document_id'],(int)$doc['id'],$doc['doc_code'],$doc['title'],$doc['stage'],$doc['discipline'],$doc['revision'],$doc['file_name'],$doc['onedrive_url'],'issued',trim((string)($_POST['item_note']??''))]);
     $itemId=(int)$db->lastInsertId();
+    $ext=strtolower(pathinfo((string)$doc['file_name'],PATHINFO_EXTENSION));
+    $primaryRole=in_array($ext,['pdf'],true)?'pdf':(in_array($ext,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other');
+    $db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,NULL,?,?,?,?,?)')
+      ->execute([$itemId,(int)$doc['id'],(string)$doc['onedrive_item_id'],$primaryRole,$doc['file_name'],$doc['onedrive_url'],$doc['revision']]);
+    $editableQ=$db->prepare('SELECT id,file_name,file_extension,onedrive_item_id,onedrive_url FROM document_file_editables WHERE document_file_id=? ORDER BY id');
+    $editableQ->execute([(int)$doc['id']]);
+    $editableInsert=$db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,?,?,?,?,?,?)');
+    foreach($editableQ->fetchAll() as $editableFile){
+     $editableExt=strtolower((string)$editableFile['file_extension']);
+     $editableRole=in_array($editableExt,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other';
+     $editableInsert->execute([$itemId,(int)$doc['id'],(int)$editableFile['id'],(string)$editableFile['onedrive_item_id'],$editableRole,$editableFile['file_name'],$editableFile['onedrive_url'],$doc['revision']]);
+    }
     foreach($referenceDocs as $refId=>$ref){
      if((int)$ref['id']===(int)$doc['id'])continue;
      $insertRef->execute([$itemId,(int)$ref['document_id'],(int)$ref['id'],$ref['doc_code'],$ref['title'],$ref['discipline'],$ref['revision'],trim((string)($_POST['reference_note']??''))]);
