@@ -202,12 +202,31 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='create_public_link'){
    if($pkg['status']!=='released')rp_fail('Chỉ gói đã phát hành mới được cấp link công khai.');
    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được cấp link công khai.');
+   $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))rp_fail('Không xác định được tên miền để tạo link.');
+   // Create anonymous OneDrive view links for every immutable package file.
+   // If tenant policy blocks anonymous sharing, do not issue a public QLTK URL.
+   require_once __DIR__.'/onedrive_lib.php';
+   $od=qltk_od_token(qltk_od_read());
+   $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
+   $filesQ->execute([$id]);$shareFiles=$filesQ->fetchAll();
+   if(!$shareFiles)rp_fail('Gói chưa có tệp snapshot để chia sẻ.');
+   $shareUpdate=$db->prepare('UPDATE design_release_package_item_files SET snapshot_onedrive_url=? WHERE id=?');
+   foreach($shareFiles as $shareFile){
+    $driveItemId=trim((string)$shareFile['onedrive_item_id']);
+    if($driveItemId==='')rp_fail('Có tệp snapshot thiếu mã OneDrive. Hãy kiểm tra dữ liệu file trước khi cấp link.');
+    $shareUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($driveItemId).'/createLink';
+    $shareBody=json_encode(['type'=>'view','scope'=>'anonymous'],JSON_UNESCAPED_SLASHES);
+    $shareResult=qltk_od_http($shareUrl,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],$shareBody,'POST');
+    $anonymousUrl=(string)($shareResult['json']['link']['webUrl']??'');
+    if($anonymousUrl===''||strpos($anonymousUrl,'https://')!==0)rp_fail('Microsoft không trả về link chia sẻ ẩn danh hợp lệ. Kiểm tra chính sách chia sẻ OneDrive của tổ chức.');
+    $shareUpdate->execute([$anonymousUrl,(int)$shareFile['id']]);
+   }
    $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
    $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status=\'released\'')->execute([$hash,$id]);
-   $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))rp_fail('Không xác định được tên miền để tạo link.');
    $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';
-   $_SESSION['release_public_link_url']=$scheme.'://'.$host.rtrim(str_replace('\\\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/').'/public_release.php?t='.$token;
-   $_SESSION['release_package_notice']='Đã tạo link công khai mới. Hãy sao chép và lưu lại; mã truy cập chỉ hiển thị đầy đủ lần này.';
+   $basePath=rtrim(str_replace('\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
+   $_SESSION['release_public_link_url']=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$token;
+   $_SESSION['release_package_notice']='Đã tạo link công khai và link OneDrive ẩn danh cho các tệp trong gói. Hãy sao chép và lưu lại; mã truy cập chỉ hiển thị đầy đủ lần này.';
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='revoke_public_link'){
