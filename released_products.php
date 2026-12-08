@@ -302,7 +302,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <div class="row"><b><?=rphx($it['snapshot_doc_code'].' · '.$it['snapshot_title'])?></b><span class="tag"><?=rphx($it['snapshot_revision'])?></span></div>
 <div class="small muted"><?=rphx($it['snapshot_discipline'])?> · <?=rphx($it['snapshot_stage'])?> · <?=rphx($it['snapshot_file_name'])?></div>
 <?php if($it['item_note']):?><p class="small"><?=nl2br(rphx($it['item_note']))?></p><?php endif?>
-<?php if($it['snapshot_onedrive_url']):?><a href="<?=rphx($it['snapshot_onedrive_url'])?>" target="_blank" rel="noopener">Mở tệp trên OneDrive</a><?php else:?><span class="small muted">Chưa có liên kết tệp.</span><?php endif?>
+<?php $fileListQ=$db->prepare('SELECT file_role,snapshot_file_name,snapshot_onedrive_url FROM design_release_package_item_files WHERE package_item_id=? ORDER BY FIELD(file_role,\'pdf\',\'cad\',\'other\'),id');$fileListQ->execute([(int)$it['id']]);$linkedFiles=$fileListQ->fetchAll();if(!$linkedFiles):?><span class="small muted">Chưa có liên kết tệp.</span><?php else:?><div class="small" style="margin-top:8px"><b>Tệp thuộc bản vẽ này:</b><?php foreach($linkedFiles as $lf):?><div>↳ <?=rphx(strtoupper($lf['file_role']).' · '.$lf['snapshot_file_name'])?> <?php if($lf['snapshot_onedrive_url']):?><a href="<?=rphx($lf['snapshot_onedrive_url'])?>" target="_blank" rel="noopener">Mở / tải</a><?php endif?></div><?php endforeach?></div><?php endif?>
 </div>
 <?php endforeach?>
 <?php if(!$items):?><p class="muted">Sản phẩm chưa có hồ sơ thành phần.</p><?php endif?>
