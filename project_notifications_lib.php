@@ -285,8 +285,18 @@ function qltk_sync_package_update_assessment_notifications(PDO $db, int $userId)
         $close=$db->prepare("UPDATE project_notifications SET read_at=COALESCE(read_at,NOW())
             WHERE user_id=? AND event_key='action_required' AND source_type='package_update_assessment_queue' AND source_id=?");
         $active=[];
+        $allowedQ=$db->prepare("SELECT DISTINCT usr.id
+            FROM users usr
+            LEFT JOIN project_directory_members m ON m.project_id=? AND m.user_id=usr.id
+            LEFT JOIN project_directory_units u ON u.id=m.unit_id AND u.project_id=m.project_id
+            LEFT JOIN project_notification_preferences pref ON pref.project_id=m.project_id AND pref.member_id=m.id
+              AND pref.event_key='action_required' AND pref.channel_key='in_app'
+            WHERE usr.id=? AND usr.active=1
+              AND (m.id IS NULL OR (m.active=1 AND u.active=1 AND (pref.id IS NULL OR pref.enabled=1)))");
         foreach($pending as $projectId=>$rows){
             if(!$rows)continue;
+            $allowedQ->execute([(int)$projectId,$userId]);
+            if(!$allowedQ->fetchColumn())continue;
             $first=reset($rows);$count=count($rows);$active[]=(int)$projectId;
             $lines=[];
             foreach(array_slice(array_values($rows),0,25) as $row){
