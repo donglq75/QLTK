@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS design_release_package_item_files (
   source_editable_id BIGINT UNSIGNED NULL,
   onedrive_item_id VARCHAR(180) NOT NULL DEFAULT '',
   onedrive_permission_id VARCHAR(180) NOT NULL DEFAULT '',
+  public_share_url TEXT NULL,
   file_role VARCHAR(20) NOT NULL DEFAULT 'other',
   snapshot_file_name VARCHAR(255) NOT NULL DEFAULT '',
   snapshot_onedrive_url TEXT NULL,
