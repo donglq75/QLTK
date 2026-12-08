@@ -4,7 +4,7 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/project_notifications_lib.php';
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/project_notifications_lib.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function rh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rcsrf():string{if(empty($_SESSION['document_review_csrf']))$_SESSION['document_review_csrf']=bin2hex(random_bytes(32));return $_SESSION['document_review_csrf'];}
@@ -67,14 +67,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $actorStage='director';
    }
    $db->commit();
-   $recipientQ=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND active=1");$recipientQ->execute([(int)$file['project_id']]);
-   $recipientIds=array_map('intval',$recipientQ->fetchAll(PDO::FETCH_COLUMN));$recipientIds[]=(int)$file['uploaded_by'];
-   if($actorStage==='project_lead'){
-    $directorQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");$directorQ->execute();$recipientIds=array_merge($recipientIds,array_map('intval',$directorQ->fetchAll(PDO::FETCH_COLUMN)));
-   }
-   try{qltk_notify_users($db,$recipientIds,'QLTK: Hồ sơ đã bị thu hồi quyết định duyệt',
-    "Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nNgười thu hồi: ".($actorStage==='director'?'GĐB':'Chủ nhiệm')."\nLý do: ".$comments."\nTrạng thái mới: ".($actorStage==='director'?'Chờ GĐB duyệt lại':'Chờ Chủ nhiệm duyệt lại').".");}
-   catch(Throwable $notifyError){error_log('[QLTK_RECALL_NOTIFY] '.$notifyError->getMessage());}
+   // Email notifications are intentionally deferred to the later notification phase.
    $_SESSION['document_review_notice']=$actorStage==='director'?'Đã thu hồi phê duyệt cuối. Phiên bản được đưa về PENDING_REVIEW, bản chính thức trước đó (nếu có) đã được khôi phục; hồ sơ đang chờ GĐB kiểm tra lại.':'Đã thu hồi quyết định của Chủ nhiệm. Hồ sơ quay lại hàng chờ Chủ nhiệm; GĐB chưa cần xử lý.';
    header('Location: document_review.php');exit;
   }
@@ -154,27 +147,23 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE document_files SET review_status=?,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=?')->execute([$next,$userId,$comments,$fileId]);
   }
   $db->commit();
-  $mailSubject='QLTK: Cập nhật duyệt hồ sơ '.$file['doc_code'];
-  $mailBody="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments."\nĐăng nhập QLTK để xem chi tiết.";
-  // Route notifications only to the next responsible reviewer and the submitting specialist.
+  $reviewSummary="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments;
+  // Email delivery is deliberately deferred; this phase only updates the in-app inbox.
   $notifyIds=[(int)$file['uploaded_by']];
   $directorIds=[];
   if($roleStage==='project_lead' && $decision==='approved'){
    $notify=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1");
    $notify->execute();$directorIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
-   $mailSubject='QLTK: Hồ sơ đã qua Chủ nhiệm, chờ Giám đốc Ban';
-   // Director queue notification is aggregated once per project by qltk_sync_pending_review_notifications().
   } elseif($roleStage==='director') {
    $leads=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='project_lead' AND project_id=? AND active=1");
    $leads->execute([(int)$file['project_id']]);
    $notifyIds=array_values(array_unique(array_merge($notifyIds,array_map('intval',$leads->fetchAll(PDO::FETCH_COLUMN)))));
   }
-  qltk_notify_users($db,$notifyIds,$mailSubject,$mailBody);
   try {
    // One unread digest per recipient/project/review stage, not one alert per drawing.
    qltk_upsert_review_result_notification($db,(int)$file['project_id'],$roleStage,
     ($roleStage==='project_lead'?'Chủ nhiệm đã xử lý hồ sơ':'GĐB đã xử lý hồ sơ').' · '.$file['project_code'],
-    $mailBody,
+    $reviewSummary,
     'document_review.php?file_id='.(int)$fileId,
     $notifyIds,(int)$fileId);
   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_REVIEW_NOTIFY] '.$notifyError->getMessage()); }
