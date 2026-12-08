@@ -27,7 +27,7 @@ $allowed=function(int $pid,int $did)use($isAdmin,$specialistAssignments):bool{
  return false;
 };
 $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);
-$areaId=(int)($_GET['area_id']??0);$disciplineId=(int)($_GET['discipline_id']??0);$stageId=(int)($_GET['stage_id']??0);
+$areaId=(int)($_GET['area_id']??0);$buildingId=(int)($_GET['building_id']??0);$disciplineId=(int)($_GET['discipline_id']??0);$stageId=(int)($_GET['stage_id']??0);
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['current_drawings_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên làm việc hết hạn. Hãy tải lại trang.');
@@ -69,6 +69,7 @@ if(!$canSeeAll){
  $sql.=" AND d.project_id IN ($marks)";$args=array_merge($args,$visibleProjectIds);
 }
 if($areaId>0){$sql.=" AND d.project_area_id=?";$args[]=$areaId;}
+if($buildingId>0){$sql.=" AND d.project_building_id=?";$args[]=$buildingId;}
 if($disciplineId>0){$sql.=" AND d.discipline_id=?";$args[]=$disciplineId;}
 if($stageId>0){$sql.=" AND d.project_stage_id=?";$args[]=$stageId;}
 $sql.=' ORDER BY p.code,di.name,ps.sort_order,pa.code,pb.code,d.title';
@@ -78,6 +79,8 @@ $filterArgs=[];
 if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}
 if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}
 $filterSql.=' AND pa.id IS NOT NULL ORDER BY pa.name,pa.code';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$areaOptions=$fq->fetchAll();
+$filterSql="SELECT DISTINCT pb.id,pb.code,pb.name FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') JOIN project_buildings pb ON pb.id=d.project_building_id WHERE 1=1";
+$filterArgs=[];if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}$filterSql.=' ORDER BY pb.name,pb.code';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$buildingOptions=$fq->fetchAll();
 $filterSql="SELECT DISTINCT di.id,di.code,di.name FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') JOIN disciplines di ON di.id=d.discipline_id WHERE 1=1";
 $filterArgs=[];if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}$filterSql.=' ORDER BY di.name';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$disciplineOptions=$fq->fetchAll();
 $filterSql="SELECT DISTINCT ps.id,ps.stage_code,ps.stage_name,ps.sort_order FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') JOIN project_stages ps ON ps.id=d.project_stage_id WHERE 1=1";
@@ -114,6 +117,7 @@ if($canAssess){
 <section class="card"><form class="filter" method="get">
 <label>Project<br><select name="project_id" onchange="this.form.submit()"><option value="0">Tất cả Project được xem</option><?php foreach($projects as $p):?><option value="<?=$p['id']?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=scd_h($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label>
 <label>Khu vực<br><select name="area_id"><option value="0">Tất cả khu vực</option><?php foreach($areaOptions as $o):?><option value="<?=$o['id']?>" <?=$areaId===(int)$o['id']?'selected':''?>><?=scd_h(trim(($o['code']??'').' · '.($o['name']??''),' ·'))?></option><?php endforeach?></select></label>
+<label>Công trình<br><select name="building_id"><option value="0">Tất cả công trình</option><?php foreach($buildingOptions as $o):?><option value="<?=$o['id']?>" <?=$buildingId===(int)$o['id']?'selected':''?>><?=scd_h(trim(($o['code']??'').' · '.($o['name']??''),' ·'))?></option><?php endforeach?></select></label>
 <label>Bộ môn<br><select name="discipline_id"><option value="0">Tất cả bộ môn</option><?php foreach($disciplineOptions as $o):?><option value="<?=$o['id']?>" <?=$disciplineId===(int)$o['id']?'selected':''?>><?=scd_h(($o['code']??'').' · '.($o['name']??''))?></option><?php endforeach?></select></label>
 <label>Giai đoạn thiết kế<br><select name="stage_id"><option value="0">Tất cả giai đoạn</option><?php foreach($stageOptions as $o):?><option value="<?=$o['id']?>" <?=$stageId===(int)$o['id']?'selected':''?>><?=scd_h(($o['stage_code']??'').' · '.($o['stage_name']??''))?></option><?php endforeach?></select></label>
 <button type="submit">Lọc</button><a class="btn secondary" href="specialist_current_drawings.php">Xóa lọc</a>
