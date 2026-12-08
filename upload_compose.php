@@ -378,7 +378,7 @@ if($canUpload){
  const addButton=document.getElementById('addPdfButton');
  const splitPdfPages=document.getElementById('splitPdfPages');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
- const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
+ const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
  const pages=[];let activeDraftId=0,draftBusy=false;const draftClientKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
  const saveDraftButton=document.getElementById('saveDraft'),draftState=document.getElementById('draftState'),draftList=document.getElementById('draftList'),draftRecovery=document.getElementById('draftRecovery');
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -458,9 +458,9 @@ if($canUpload){
  }
  function lockDraftScope(){
   document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId||!!updateDocumentId;});
+  if(splitPdfPages){splitPdfPages.disabled=!!updateDocumentId;if(updateDocumentId)splitPdfPages.checked=false;}
  }
  lockDraftScope();
- if(updateDocumentId&&splitPdfPages){splitPdfPages.checked=false;splitPdfPages.disabled=true;}
  async function refreshDrafts(){
   if(!draftList)return;
   const fd=new FormData();fd.append('action','list_drafts');fd.append('csrf',csrf);fd.append('project_id',projectId);
@@ -547,6 +547,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   draftState.textContent='Đang mở bản nháp…';
   try{
    const result=await postCompose(fd);const d=result.draft;activeDraftId=Number(d.id);
+   if(Number(d.update_document_id||0)>0){updateDocumentId=Number(d.update_document_id);lockedTitle=String(d.update_document_title||'');}
+   else{updateDocumentId=0;lockedTitle='';}
    ['area_id','building_id','discipline_id','stage_id','consultant_id'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(d[k.replace('_id','_id')]||0);});
    rows.innerHTML='';pages.splice(0,pages.length);
    const groups={},existingByGroup={};
