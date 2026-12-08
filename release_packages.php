@@ -244,9 +244,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $itemId=(int)($_POST['item_id']??0);$fileId=(int)($_POST['related_file_id']??0);$role=(string)($_POST['file_role']??'other');
    if(!in_array($role,['pdf','cad','other'],true))rp_fail('Loại file không hợp lệ.');
    $iq=$db->prepare('SELECT id FROM design_release_package_items WHERE id=? AND package_id=?');$iq->execute([$itemId,$id]);if(!$iq->fetchColumn())rp_fail('Không tìm thấy bản vẽ trong gói.');
-   $fq=$db->prepare("SELECT f.id,f.file_name,f.onedrive_url,f.revision FROM document_files f JOIN documents d ON d.id=f.document_id WHERE f.id=? AND d.project_id=? AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')");
+   $fq=$db->prepare("SELECT f.id,f.file_name,f.onedrive_url,f.onedrive_item_id,f.revision FROM document_files f JOIN documents d ON d.id=f.document_id WHERE f.id=? AND d.project_id=? AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')");
    $fq->execute([$fileId,$pid]);$file=$fq->fetch();if(!$file)rp_fail('File phải thuộc Project và đang CURRENT/đã duyệt.');
-   $db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,?,?,?,?)')->execute([$itemId,$fileId,$role,$file['file_name'],$file['onedrive_url'],$file['revision']]);
+   $dupe=$db->prepare('SELECT id FROM design_release_package_item_files WHERE package_item_id=? AND document_file_id=? AND source_editable_id IS NULL LIMIT 1');$dupe->execute([$itemId,$fileId]);if($dupe->fetchColumn())rp_fail('File này đã được ghép vào bản vẽ.');
+   $db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,NULL,?,?,?,?,?)')->execute([$itemId,$fileId,(string)$file['onedrive_item_id'],$role,$file['file_name'],$file['onedrive_url'],$file['revision']]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'item_file_added',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Ghép file '.$file['file_name'].' vào bản vẽ #'.$itemId.' ('.$role.')']);
    $_SESSION['release_package_notice']='Đã ghép file '.$file['file_name'].' vào bản vẽ.';
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
