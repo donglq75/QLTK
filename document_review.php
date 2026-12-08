@@ -160,12 +160,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   qltk_notify_users($db,$notifyIds,$mailSubject,$mailBody);
   try {
-   // Result goes to the submitter and (at final stage) the assigned project lead, never to the actor.
-   qltk_create_project_notifications($db,(int)$file['project_id'],'review_result',
-    'Kết quả duyệt hồ sơ '.$file['doc_code'],
+   // One unread digest per recipient/project/review stage, not one alert per drawing.
+   qltk_upsert_review_result_notification($db,(int)$file['project_id'],$roleStage,
+    ($roleStage==='project_lead'?'Chủ nhiệm đã xử lý hồ sơ':'GĐB đã xử lý hồ sơ').' · '.$file['project_code'],
     $mailBody,
     'document_review.php?file_id='.(int)$fileId,
-    $notifyIds,'document_file',(int)$fileId);
+    $notifyIds,(int)$fileId);
   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_REVIEW_NOTIFY] '.$notifyError->getMessage()); }
   qltk_resolve_document_review_notifications($db,$userId,(int)$fileId);
   if($roleStage==='project_lead' && $decision==='approved'){
