@@ -48,7 +48,7 @@ if($roles['specialist']){
  $sections[count($sections)-1]['cards']=[
   ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
   ['Gói đang trình duyệt',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),'Đang chờ CN hoặc GĐB','release_packages.php'],
-  ['Gói phối hợp được giao',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistRecipientPkgScope",[$userId]),'Gói nội bộ đã được CN phát hành; dùng làm cơ sở triển khai bộ môn','released_products.php'],
+  ['Gói phối hợp chờ tiếp nhận',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistRecipientPkgScope",[$userId]),'Gói nội bộ đã phát hành nhưng bạn chưa mở xác nhận tiếp nhận','released_products.php'],
   ['Hồ sơ bị trả lại',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('rejected_lead','rejected_director') AND f.uploaded_by=?",[$userId,$userId]),'Cần xem ý kiến và nộp lại','resubmit_rejected.php'],
   ['Hồ sơ đang chờ duyệt',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('pending_lead','pending_director') AND f.uploaded_by=?",[$userId,$userId]),'Các phiên bản đã trình','document_library.php']
  ];
