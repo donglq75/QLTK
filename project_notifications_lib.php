@@ -252,6 +252,65 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
     return $count;
 }
 
+/**
+ * Keep one actionable inbox item per specialist/project for pending released-package impact assessments.
+ */
+function qltk_sync_package_update_assessment_notifications(PDO $db, int $userId): int {
+    if ($userId < 1) return 0;
+    try {
+        $rolesQ=$db->prepare("SELECT DISTINCT project_id,discipline_id FROM project_user_roles
+            WHERE user_id=? AND role_key='specialist' AND active=1 AND project_id IS NOT NULL AND discipline_id IS NOT NULL");
+        $rolesQ->execute([$userId]);$roles=$rolesQ->fetchAll(PDO::FETCH_ASSOC);
+        if(!$roles)return 0;
+        $pending=[];
+        $q=$db->prepare("SELECT a.project_id,a.package_id,a.status,rp.package_code,rp.title package_title,
+                d.doc_code,d.title drawing_title,oldf.revision old_revision,newf.revision new_revision,p.code project_code,p.name project_name
+            FROM design_release_update_assessments a
+            JOIN design_release_packages rp ON rp.id=a.package_id
+            JOIN document_files newf ON newf.id=a.new_document_file_id
+            JOIN documents d ON d.id=newf.document_id
+            JOIN document_files oldf ON oldf.id=a.old_document_file_id
+            JOIN projects p ON p.id=a.project_id
+            WHERE a.project_id=? AND a.discipline_id=? AND a.status='pending'
+            ORDER BY a.created_at DESC");
+        foreach($roles as $role){
+            $q->execute([(int)$role['project_id'],(int)$role['discipline_id']]);
+            foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$pending[(int)$row['project_id']][(int)$row['package_id'].'|'.$row['doc_code']]=$row;
+        }
+        $find=$db->prepare("SELECT id FROM project_notifications WHERE user_id=? AND project_id=?
+            AND event_key='action_required' AND source_type='package_update_assessment_queue' AND source_id=? LIMIT 1");
+        $insert=$db->prepare("INSERT INTO project_notifications(project_id,user_id,event_key,title,body,target_url,source_type,source_id)
+            VALUES(?,?,'action_required',?,?,?,'package_update_assessment_queue',?)");
+        $update=$db->prepare("UPDATE project_notifications SET title=?,body=?,target_url=?,read_at=NULL WHERE id=?");
+        $close=$db->prepare("UPDATE project_notifications SET read_at=COALESCE(read_at,NOW())
+            WHERE user_id=? AND event_key='action_required' AND source_type='package_update_assessment_queue' AND source_id=?");
+        $active=[];
+        foreach($pending as $projectId=>$rows){
+            if(!$rows)continue;
+            $first=reset($rows);$count=count($rows);$active[]=(int)$projectId;
+            $lines=[];
+            foreach(array_slice(array_values($rows),0,25) as $row){
+                $lines[]=$row['package_code'].' · '.$row['package_title'].' — '.$row['doc_code'].' · '.$row['drawing_title'].' ('.$row['old_revision'].' → '.$row['new_revision'].')';
+            }
+            if($count>25)$lines[]='… và '.($count-25).' nội dung đánh giá khác';
+            $title='Có '.$count.' nội dung cần đánh giá ảnh hưởng · '.$first['project_code'];
+            $body=$first['project_code'].' · '.$first['project_name']."\nTổng số gói/bản vẽ cần đánh giá: ".$count."\n".implode("\n",$lines);
+            $find->execute([$userId,(int)$projectId,(int)$projectId]);$existingId=(int)$find->fetchColumn();
+            if($existingId)$update->execute([mb_substr($title,0,220,'UTF-8'),$body,'specialist_current_drawings.php?project_id='.(int)$projectId,$existingId]);
+            else $insert->execute([(int)$projectId,$userId,mb_substr($title,0,220,'UTF-8'),$body,'specialist_current_drawings.php?project_id='.(int)$projectId,(int)$projectId]);
+        }
+        $all=$db->prepare("SELECT DISTINCT source_id FROM project_notifications WHERE user_id=? AND event_key='action_required' AND source_type='package_update_assessment_queue'");
+        $all->execute([$userId]);
+        foreach($all->fetchAll(PDO::FETCH_COLUMN) as $projectId){
+            if(!in_array((int)$projectId,$active,true))$close->execute([$userId,(int)$projectId]);
+        }
+        return count($active);
+    } catch(Throwable $e) {
+        error_log('[QLTK_PACKAGE_UPDATE_ASSESSMENT_SYNC] '.$e->getMessage());
+        return 0;
+    }
+}
+
 function qltk_unread_notification_count(PDO $db, int $userId): int {
     try {
         $q = $db->prepare('SELECT COUNT(*) FROM project_notifications WHERE user_id=? AND read_at IS NULL');
