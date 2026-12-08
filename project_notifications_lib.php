@@ -187,6 +187,66 @@ function qltk_resolve_document_review_notifications(PDO $db, int $userId, int $f
     }
 }
 
+/**
+ * Aggregate review-result alerts into one unread digest per recipient, project and review stage.
+ * A new digest is created after the previous one has been read.
+ */
+function qltk_upsert_review_result_notification(PDO $db, int $projectId, string $reviewStage, string $title, string $body, string $targetUrl, array $candidateUserIds, int $fileId): int {
+    if ($projectId < 1 || $fileId < 1 || !$candidateUserIds) return 0;
+    if (!in_array($reviewStage, ['project_lead','director'], true)) return 0;
+    if ($targetUrl === '' || preg_match('~^(?:https?:)?//|^[a-z][a-z0-9+.-]*:~i', $targetUrl) || strpos($targetUrl, '/') === 0) {
+        throw new InvalidArgumentException('Notification target must be a local QLTK route.');
+    }
+    $candidateUserIds = array_values(array_unique(array_filter(array_map('intval', $candidateUserIds), static function ($id) { return $id > 0; })));
+    if (!$candidateUserIds) return 0;
+    $marks = implode(',', array_fill(0, count($candidateUserIds), '?'));
+    $sql = "SELECT DISTINCT usr.id
+        FROM users usr
+        LEFT JOIN project_directory_members m ON m.project_id=? AND m.user_id=usr.id
+        LEFT JOIN project_directory_units u ON u.id=m.unit_id AND u.project_id=m.project_id
+        LEFT JOIN project_notification_preferences pref
+          ON pref.project_id=m.project_id AND pref.member_id=m.id
+         AND pref.event_key='review_result' AND pref.channel_key='in_app'
+        WHERE usr.id IN ($marks) AND usr.active=1
+          AND (m.id IS NULL OR (m.active=1 AND u.active=1 AND (pref.id IS NULL OR pref.enabled=1)))";
+    $q = $db->prepare($sql);
+    $q->execute(array_merge([$projectId], $candidateUserIds));
+    $recipients = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+    if (!$recipients) return 0;
+
+    $sourceType = $reviewStage === 'project_lead' ? 'review_result_lead_queue' : 'review_result_director_queue';
+    $find = $db->prepare("SELECT id,body FROM project_notifications
+        WHERE user_id=? AND project_id=? AND event_key='review_result'
+          AND source_type=? AND source_id=? AND read_at IS NULL
+        ORDER BY id DESC LIMIT 1");
+    $insert = $db->prepare("INSERT INTO project_notifications
+        (project_id,user_id,event_key,title,body,target_url,source_type,source_id)
+        VALUES(?,?,'review_result',?,?,?,?,?)");
+    $update = $db->prepare("UPDATE project_notifications SET title=?,body=?,target_url=? WHERE id=?");
+    $count = 0;
+    $line = trim($body);
+    // Keep a compact audit marker so repeated calls for the same file do not duplicate a digest entry.
+    $marker = '[file:' . $fileId . ']';
+    foreach ($recipients as $recipientId) {
+        $find->execute([$recipientId,$projectId,$sourceType,$projectId]);
+        $existing = $find->fetch(PDO::FETCH_ASSOC);
+        if ($existing) {
+            $existingBody = (string)$existing['body'];
+            if (strpos($existingBody, $marker) === false) {
+                $combined = trim($existingBody) . "\\n\\n" . $marker . "\\n" . $line;
+                if (function_exists('mb_substr')) $combined = mb_substr($combined, -14000, null, 'UTF-8');
+                else $combined = substr($combined, -14000);
+                $update->execute([mb_substr($title,0,220,'UTF-8'),$combined,$targetUrl,(int)$existing['id']]);
+            }
+        } else {
+            $digestBody = $marker . "\\n" . $line;
+            $insert->execute([$projectId,$recipientId,mb_substr($title,0,220,'UTF-8'),$digestBody,$targetUrl,$sourceType,$projectId]);
+        }
+        $count++;
+    }
+    return $count;
+}
+
 function qltk_unread_notification_count(PDO $db, int $userId): int {
     try {
         $q = $db->prepare('SELECT COUNT(*) FROM project_notifications WHERE user_id=? AND read_at IS NULL');
