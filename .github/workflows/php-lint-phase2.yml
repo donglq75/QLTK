@@ -21,6 +21,9 @@ jobs:
           php -l upload_compose.php
           php -l compose_draft_lib.php
           php -l document_review.php
+          php -l project_notifications_lib.php
+          php -l app_nav.php
+          php -l specialist_current_drawings.php
           php -l onedrive_lib.php
           php -l project_structure.php
           php -l release_packages.php
