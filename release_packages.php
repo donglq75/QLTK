@@ -210,7 +210,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
    $filesQ->execute([$id]);$shareFiles=$filesQ->fetchAll();
    if(!$shareFiles)rp_fail('Gói chưa có tệp snapshot để chia sẻ.');
-   $shareUpdate=$db->prepare('UPDATE design_release_package_item_files SET snapshot_onedrive_url=?,onedrive_permission_id=? WHERE id=?');
+   $shareUpdate=$db->prepare('UPDATE design_release_package_item_files SET public_share_url=?,onedrive_permission_id=? WHERE id=?');
    foreach($shareFiles as $shareFile){
     $driveItemId=trim((string)$shareFile['onedrive_item_id']);
     if($driveItemId==='')rp_fail('Có tệp snapshot thiếu mã OneDrive. Hãy kiểm tra dữ liệu file trước khi cấp link.');
@@ -243,7 +243,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $revokeUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$permission['onedrive_item_id']).'/permissions/'.rawurlencode((string)$permission['onedrive_permission_id']);
     qltk_od_http($revokeUrl,['Authorization: Bearer '.$od['access_token']],null,'DELETE');
    }
-   $db->prepare("UPDATE design_release_package_item_files SET onedrive_permission_id='',snapshot_onedrive_url='' WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?)")->execute([$id]);
+   $db->prepare("UPDATE design_release_package_item_files SET onedrive_permission_id='',public_share_url=NULL WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?)")->execute([$id]);
    unset($_SESSION['release_public_link_url']);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_revoked','released','released',?,'Thu hồi link chia sẻ công khai')")->execute([$id,$userId]);
    $_SESSION['release_package_notice']='Đã thu hồi link công khai. Link cũ không còn truy cập được.';
