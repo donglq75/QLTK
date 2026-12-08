@@ -294,8 +294,16 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='with
 if(isset($_GET['submission_withdrawn']))$notice='Đã thu hồi toàn bộ bản trình. Các tệp và lịch sử vẫn được giữ nguyên; bạn có thể tạo bản nháp mới để chỉnh sửa và trình lại.';
 if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
 else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
+$updateDocumentId=(int)($_GET['update_document_id']??0);$updateDocument=null;
 $projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
-if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;}
+if($updateDocumentId>0){
+ $uq=$db->prepare("SELECT d.*,f.revision current_file_revision FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE d.id=? LIMIT 1");
+ $uq->execute([$updateDocumentId]);$updateDocument=$uq->fetch();
+ if(!$updateDocument || (int)$updateDocument['project_id']!==$projectId || !uc_can_project($db,$userId,$isAdmin,(int)$updateDocument['project_id'],(int)$updateDocument['discipline_id'])){
+  $updateDocument=null;$updateDocumentId=0;$error='Bản vẽ không còn CURRENT hoặc tài khoản không được phân công bộ môn này.';
+ }else{$projectId=(int)$updateDocument['project_id'];}
+}
+if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocumentId=0;}
 $areas=$buildings=$stages=$disciplines=$consultants=[];
 if($projectId){
  $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
@@ -320,7 +328,8 @@ if($canUpload){
 </style></head><body>
 <?php qltk_render_app_nav($db,'upload',(string)($cfg['app_name']??'QLTK')); qltk_render_document_tabs('upload'); ?>
 <main>
-<h1>Tiếp nhận bản vẽ thiết kế</h1>
+<h1><?= $updateDocument ? 'Cập nhật bản vẽ CURRENT' : 'Tiếp nhận bản vẽ thiết kế' ?></h1>
+<?php if($updateDocument):?><p class="notice">Đang tạo phiên bản mới cho <b><?=uch($updateDocument['doc_code'].' · '.$updateDocument['title'])?></b> · Bản CURRENT hiện tại: <?=uch($updateDocument['current_file_revision'])?>. Project, khu vực, công trình, bộ môn, giai đoạn, TVTK và tên bản vẽ được khóa; chỉ nội dung PDF, mô tả và ghi chú thay đổi được cập nhật.</p><?php endif?>
 
 <p class="muted">TVTK có thể nộp PDF nhiều trang và đặt tên tạm. Chuyên viên rà soát từng trang, tích chọn những trang cần gửi, ghi tên bản vẽ, mô tả và đính kèm file nguồn editable tương ứng nếu có. File editable được liên kết với đúng phiên bản PDF, lưu trên OneDrive; khi GĐB duyệt, cả PDF và file editable được đưa vào CURRENT. Phiên bản cũ được lưu trong ARCHIVE.</p>
 <?php if($notice):?><p class="notice"><?=uch($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=uch($error)?></p><?php endif?>
@@ -333,11 +342,11 @@ if($canUpload){
 <form method="get" id="projectForm"><label>Project<select name="project_id" onchange="this.form.submit()" required><option value="">-- Chọn Project --</option><?php foreach($projects as $p):?><option value="<?=uch($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=uch($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label></form>
 <?php if($projectId):?>
 <div class="grid" id="metadataFields">
-<label>Khu vực<select id="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=uch($a['id'])?>"><?=uch($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></label>
-<label>Công trình<select id="building_id"><option value="0">-- Không chọn --</option><?php foreach($buildings as $b):?><option value="<?=uch($b['id'])?>" data-area="<?=uch($b['area_id'])?>"><?=uch($b['code'].' · '.$b['name'])?></option><?php endforeach?></select></label>
-<label>Bộ môn<select id="discipline_id" required><option value="">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uch($d['id'])?>"><?=uch($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label>
-<label>Giai đoạn thiết kế<select id="stage_id" required><option value="">-- Chọn giai đoạn --</option><?php foreach($stages as $s):?><option value="<?=uch($s['id'])?>"><?=uch($s['stage_code'].' · '.$s['stage_name'])?></option><?php endforeach?></select></label>
-<label>Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>"><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
+<label>Khu vực<select id="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=uch($a['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_area_id']===(int)$a['id'])?'selected':''?>><?=uch($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></label>
+<label>Công trình<select id="building_id"><option value="0">-- Không chọn --</option><?php foreach($buildings as $b):?><option value="<?=uch($b['id'])?>" data-area="<?=uch($b['area_id'])?>" <?=($updateDocument&&(int)$updateDocument['project_building_id']===(int)$b['id'])?'selected':''?>><?=uch($b['code'].' · '.$b['name'])?></option><?php endforeach?></select></label>
+<label>Bộ môn<select id="discipline_id" required><option value="">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uch($d['id'])?>" <?=($updateDocument&&(int)$updateDocument['discipline_id']===(int)$d['id'])?'selected':''?>><?=uch($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label>
+<label>Giai đoạn thiết kế<select id="stage_id" required><option value="">-- Chọn giai đoạn --</option><?php foreach($stages as $s):?><option value="<?=uch($s['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_stage_id']===(int)$s['id'])?'selected':''?>><?=uch($s['stage_code'].' · '.$s['stage_name'])?></option><?php endforeach?></select></label>
+<label>Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_consultant_id']===(int)$c['id'])?'selected':''?>><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
 </div>
 <?php if(!$consultants):?><p class="error">Project chưa có danh mục TVTK. Chủ nhiệm cần khai báo mã và tên TVTK trước khi Chuyên viên tiếp nhận.</p><?php endif?>
 <?php if($isAdmin||$isLead):?><p class="muted"><a href="consultant_catalog.php">Mở danh bạ TVTK dùng chung</a></p><?php endif?>
@@ -369,7 +378,7 @@ if($canUpload){
  const addButton=document.getElementById('addPdfButton');
  const splitPdfPages=document.getElementById('splitPdfPages');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
- const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>;
+ const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
  const pages=[];let activeDraftId=0,draftBusy=false;const draftClientKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
  const saveDraftButton=document.getElementById('saveDraft'),draftState=document.getElementById('draftState'),draftList=document.getElementById('draftList'),draftRecovery=document.getElementById('draftRecovery');
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -379,7 +388,7 @@ if($canUpload){
   const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:Number(bundle.pageNo||0),pageCount:Number(bundle.pageCount||0),wholePdf:!!bundle.wholePdf,sourceIndex:bundle.sourceIndex,sourceMeta:sourceMeta})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại bản vẽ này</button></div></div>';
-  rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
+  if(updateDocumentId){const titleInput=row.querySelector('.ptitle');titleInput.value=lockedTitle;titleInput.readOnly=true;titleInput.title='Tên bản vẽ được khóa theo định danh bản CURRENT';}rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
  }
  async function uploadPdfInChunks(file,draftId,onProgress){
   // Smaller chunks are more reliable on mobile networks and shared hosting.
@@ -448,7 +457,7 @@ if($canUpload){
   return {project_id:projectId,area_id:document.getElementById('area_id').value,building_id:document.getElementById('building_id').value,discipline_id:document.getElementById('discipline_id').value,stage_id:document.getElementById('stage_id').value,consultant_id:document.getElementById('consultant_id').value};
  }
  function lockDraftScope(){
-  document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId;});
+  document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId||!!updateDocumentId;});
  }
  async function refreshDrafts(){
   if(!draftList)return;
@@ -474,7 +483,7 @@ if($canUpload){
   let saved=0,failed=0;const sourceGroupsEnsured=new Set(),saveErrors=[];
   try{
    if(!activeDraftId){
-    const fd=new FormData();fd.append('action','create_draft');fd.append('csrf',csrf);fd.append('draft_client_key',draftClientKey);Object.keys(scope).forEach(k=>fd.append(k,scope[k]));
+    const fd=new FormData();fd.append('action','create_draft');fd.append('csrf',csrf);fd.append('draft_client_key',draftClientKey);fd.append('update_document_id',String(updateDocumentId||0));Object.keys(scope).forEach(k=>fd.append(k,scope[k]));
     const created=await postCompose(fd);activeDraftId=Number(created.draft_id);lockDraftScope();
    }
    for(let i=0;i<pages.length;i++){
