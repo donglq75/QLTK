@@ -318,7 +318,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <?php $eventLabels=['recipient_opened'=>'Bộ môn nhận đã tiếp nhận']; foreach($events as $ev):?><tr><td class="small"><?=rphx($ev['created_at'])?></td><td><?=rphx($eventLabels[$ev['event_key']]??$ev['event_key'])?></td><td><?=rphx($ev['actor_name']?:'')?></td><td><?=nl2br(rphx($ev['details']?:''))?></td></tr><?php endforeach?>
 </tbody></table>
 </div>
-<div class="notice"><b>Lưu ý về tính toàn vẹn:</b> Trang này trình bày đúng snapshot hồ sơ đã được cấp có thẩm quyền duyệt và không cung cấp thao tác sửa nội dung. Việc tạo bản sao phát hành độc lập trên OneDrive, lưu mã băm SHA-256 và cấp link bên ngoài không hết hạn sẽ được triển khai ở phần phân phối; chưa coi liên kết OneDrive hiện tại là bản lưu trữ bất biến.</div>
+<div class="notice"><b>Lưu ý về tính toàn vẹn:</b> Trang này chỉ đọc snapshot hồ sơ đã được duyệt. Các file PDF và file nguồn được nhóm theo từng bản vẽ. Khi cần chia sẻ cho người ngoài Ban, Chủ nhiệm/GĐB có thể cấp link công khai tại mục Gói phát hành; hệ thống tạo link OneDrive ẩn danh cho từng tệp. Bản sao lưu trữ độc lập và mã băm SHA-256 cho gói phát hành vẫn là hạng mục nâng cấp riêng.</div>
 <?php endif?>
 </section>
 </div>
