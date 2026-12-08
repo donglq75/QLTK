@@ -229,26 +229,23 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
     $update = $db->prepare("UPDATE project_notifications SET title=?,body=?,target_url=? WHERE id=?");
     $count = 0;
     $line = trim($body);
-    // Keep a compact audit marker so repeated calls for the same file do not duplicate a digest entry.
-    $marker = '[file:' . $fileId . ']';
     foreach ($recipients as $recipientId) {
         $retireLegacy->execute([$recipientId,$projectId,$legacyLike]);
         $find->execute([$recipientId,$projectId,$sourceType,$projectId]);
         $existing = $find->fetch(PDO::FETCH_ASSOC);
         if ($existing) {
             $existingBody = (string)$existing['body'];
-            if (strpos($existingBody, $marker) === false) {
-                $combined = trim($existingBody) . "\n\n" . $marker . "\n" . $line;
+            if (strpos($existingBody, $line) === false) {
+                $combined = trim($existingBody) . "\n\n" . $line;
                 if (function_exists('mb_substr')) $combined = mb_substr($combined, -14000, null, 'UTF-8');
                 else $combined = substr($combined, -14000);
-                $entryCount=substr_count($combined,'[file:');
+                $entryCount=substr_count($combined,'Dự án:');
                 $digestTitle=mb_substr($title,0,175,'UTF-8').' · '.$entryCount.' hồ sơ';
                 $update->execute([$digestTitle,$combined,$targetUrl,(int)$existing['id']]);
             }
         } else {
-            $digestBody = $marker . "\n" . $line;
             $digestTitle=mb_substr($title,0,175,'UTF-8').' · 1 hồ sơ';
-            $insert->execute([$projectId,$recipientId,$digestTitle,$digestBody,$targetUrl,$sourceType,$projectId]);
+            $insert->execute([$projectId,$recipientId,$digestTitle,$line,$targetUrl,$sourceType,$projectId]);
         }
         $count++;
     }
