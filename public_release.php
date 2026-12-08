@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-header('X-Robots-Tag: noindex, nofollow, noarchive');\nheader('Cache-Control: no-store, private');
+header('X-Robots-Tag: noindex, nofollow, noarchive');
+header('Cache-Control: no-store, private');
 $cfgFile=__DIR__.'/config.php';
 if(!is_file($cfgFile)){http_response_code(503);exit('Dịch vụ chưa sẵn sàng.');}
 $cfg=require $cfgFile;
