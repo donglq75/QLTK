@@ -210,7 +210,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
    $filesQ->execute([$id]);$shareFiles=$filesQ->fetchAll();
    if(!$shareFiles)rp_fail('Gói chưa có tệp snapshot để chia sẻ.');
-   $shareUpdate=$db->prepare('UPDATE design_release_package_item_files SET snapshot_onedrive_url=? WHERE id=?');
+   $shareUpdate=$db->prepare('UPDATE design_release_package_item_files SET snapshot_onedrive_url=?,onedrive_permission_id=? WHERE id=?');
    foreach($shareFiles as $shareFile){
     $driveItemId=trim((string)$shareFile['onedrive_item_id']);
     if($driveItemId==='')rp_fail('Có tệp snapshot thiếu mã OneDrive. Hãy kiểm tra dữ liệu file trước khi cấp link.');
@@ -219,7 +219,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $shareResult=qltk_od_http($shareUrl,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],$shareBody,'POST');
     $anonymousUrl=(string)($shareResult['json']['link']['webUrl']??'');
     if($anonymousUrl===''||strpos($anonymousUrl,'https://')!==0)rp_fail('Microsoft không trả về link chia sẻ ẩn danh hợp lệ. Kiểm tra chính sách chia sẻ OneDrive của tổ chức.');
-    $shareUpdate->execute([$anonymousUrl,(int)$shareFile['id']]);
+    $permissionId=(string)($shareResult['json']['id']??'');if($permissionId==='')rp_fail('Microsoft không trả về mã quyền chia sẻ để quản lý thu hồi.');\n    $shareUpdate->execute([$anonymousUrl,$permissionId,(int)$shareFile['id']]);
    }
    $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
    $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status=\'released\'')->execute([$hash,$id]);
@@ -232,7 +232,17 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='revoke_public_link'){
    if($pkg['status']!=='released')rp_fail('Chỉ thao tác với gói đã phát hành.');
    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được thu hồi link.');
+   // Disable the QLTK landing page first, then revoke every anonymous OneDrive permission.
    $db->prepare('UPDATE design_release_packages SET public_token_hash=NULL,public_link_revoked_at=NOW() WHERE id=?')->execute([$id]);
+   require_once __DIR__.'/onedrive_lib.php';
+   $od=qltk_od_token(qltk_od_read());
+   $permQ=$db->prepare("SELECT id,onedrive_item_id,onedrive_permission_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
+   $permQ->execute([$id]);$permissions=$permQ->fetchAll();
+   foreach($permissions as $permission){
+    $revokeUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$permission['onedrive_item_id']).'/permissions/'.rawurlencode((string)$permission['onedrive_permission_id']);
+    qltk_od_http($revokeUrl,['Authorization: Bearer '.$od['access_token']],null,'DELETE');
+   }
+   $db->prepare("UPDATE design_release_package_item_files SET onedrive_permission_id='',snapshot_onedrive_url='' WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?)")->execute([$id]);
    unset($_SESSION['release_public_link_url']);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_revoked','released','released',?,'Thu hồi link chia sẻ công khai')")->execute([$id,$userId]);
    $_SESSION['release_package_notice']='Đã thu hồi link công khai. Link cũ không còn truy cập được.';
