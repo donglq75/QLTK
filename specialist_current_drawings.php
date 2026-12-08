@@ -54,7 +54,7 @@ else{
  $q->execute($visibleProjectIds);$projects=$q->fetchAll();
 }
 if($projectId>0&&!array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;}))$projectId=0;
-$sql="SELECT d.id document_id,d.project_id,p.code project_code,p.name project_name,d.doc_code,d.title,d.stage,d.discipline,di.code discipline_code,di.name discipline_name,
+$sql="SELECT d.id document_id,d.project_id,d.discipline_id,p.code project_code,p.name project_name,d.doc_code,d.title,d.stage,d.discipline,di.code discipline_code,di.name discipline_name,
  pa.code area_code,pa.name area_name,pb.code building_code,pb.name building_name,ps.stage_code,ps.stage_name,pc.consultant_name,
  f.id file_id,f.revision,f.file_name,f.onedrive_url,f.uploaded_at
  FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
