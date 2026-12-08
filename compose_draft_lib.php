@@ -95,12 +95,21 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
 
 function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, array $od): array {
     $scope=ucd_validate_scope($db,$userId,$isAdmin,$input);
+    $updateDocumentId=(int)($input['update_document_id']??0);
+    if($updateDocumentId>0){
+        $currentQ=$db->prepare("SELECT id,project_id,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1");
+        $currentQ->execute([$updateDocumentId,(int)$scope['project_id']]);$current=$currentQ->fetch(PDO::FETCH_ASSOC);
+        if(!$current)ucd_fail('Không tìm thấy bản vẽ CURRENT cần cập nhật trong Project.');
+        if((int)$current['project_area_id']!==(int)($scope['area_id']??0)||(int)$current['project_building_id']!==(int)($scope['building_id']??0)||(int)$current['project_stage_id']!==(int)$scope['stage_id']||(int)$current['discipline_id']!==(int)$scope['discipline_id']||(int)$current['project_consultant_id']!==(int)$scope['consultant_id'])ucd_fail('Thông tin định danh của bản vẽ cập nhật không khớp bản gốc.');
+        $approvedQ=$db->prepare("SELECT id FROM document_files WHERE document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved') LIMIT 1");
+        $approvedQ->execute([$updateDocumentId]);if(!$approvedQ->fetchColumn())ucd_fail('Chỉ được cập nhật bản vẽ đang CURRENT và đã duyệt.');
+    }
     $clientKey=trim((string)($input['draft_client_key']??''));
     if(!preg_match('/^[a-f0-9-]{36}$/i',$clientKey))ucd_fail('Thiếu mã nhận diện bản nháp. Hãy tải lại trang và thử lại.');
     $existingQ=$db->prepare('SELECT id,onedrive_url FROM compose_drafts WHERE user_id=? AND client_key=? LIMIT 1');$existingQ->execute([$userId,$clientKey]);$existing=$existingQ->fetch();
     if($existing)return ['draft_id'=>(int)$existing['id'],'folder_url'=>(string)$existing['onedrive_url'],'already_created'=>true];
-    $ins=$db->prepare("INSERT INTO compose_drafts(user_id,client_key,project_id,area_id,building_id,discipline_id,stage_id,consultant_id,status) VALUES(?,?,?,?,?,?,?,?,'draft')");
-    $ins->execute([$userId,$clientKey,$scope['project_id'],$scope['area_id'],$scope['building_id'],$scope['discipline_id'],$scope['stage_id'],$scope['consultant_id']]);
+    $ins=$db->prepare("INSERT INTO compose_drafts(user_id,client_key,project_id,area_id,building_id,discipline_id,stage_id,consultant_id,update_document_id,status) VALUES(?,?,?,?,?,?,?,?,?,'draft')");
+    $ins->execute([$userId,$clientKey,$scope['project_id'],$scope['area_id'],$scope['building_id'],$scope['discipline_id'],$scope['stage_id'],$scope['consultant_id'],$updateDocumentId?:null]);
     $draftId=(int)$db->lastInsertId();
     try{
         $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$stageQ->execute([$scope['project_id']]);$projectStages=$stageQ->fetchAll();
@@ -446,6 +455,11 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     if(!$source||empty($source['onedrive_item_id']))ucd_fail('Không tìm thấy PDF nguồn của nhóm trang này trong bản nháp.');
     $title=trim((string)$page['short_title']);$description=(string)($page['description']??'');$changeNote=(string)($page['change_note']??'');
     $identity=hash('sha256',implode('|',[(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],uc_normalize_title($title)]));
+    if(!empty($draft['update_document_id'])){
+        $lockedQ=$db->prepare('SELECT id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1');
+        $lockedQ->execute([(int)$draft['update_document_id'],(int)$draft['project_id']]);$locked=$lockedQ->fetch(PDO::FETCH_ASSOC);
+        if(!$locked||(string)$locked['document_identity_key']!==$identity)ucd_fail('Không thể thay đổi định danh bản vẽ khi tạo phiên bản cập nhật. Hãy mở lại từ danh sách bản vẽ CURRENT.');
+    }
     $requestKey=hash('sha256','compose_draft_page|'.$userId.'|'.$draftId.'|'.$pageId);
     $requestLockName='qltk_req_'.substr($requestKey,0,48);
     $requestLockQ=$db->prepare('SELECT GET_LOCK(?,10)');$requestLockQ->execute([$requestLockName]);
