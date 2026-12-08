@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-$cfgFile=__DIR__.'/config.php';
+header('X-Robots-Tag: noindex, nofollow, noarchive');\nheader('Cache-Control: no-store, private');\n$cfgFile=__DIR__.'/config.php';
 if(!is_file($cfgFile)){http_response_code(503);exit('Dịch vụ chưa sẵn sàng.');}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
