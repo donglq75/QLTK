@@ -1,0 +1,19 @@
+name: Release PHP syntax diagnostics
+on:
+  push:
+    branches:
+      - feature/phase2-upload-composition
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+      - name: Lint release_packages.php
+        run: php -l release_packages.php
+      - name: Lint released_products.php
+        run: php -l released_products.php
+      - name: Lint public_release.php
+        run: php -l public_release.php
