@@ -19,6 +19,7 @@ $db = new PDO(
     [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]
 );
 require_once __DIR__.'/app_nav.php';
+require_once __DIR__.'/project_notifications_lib.php';
 
 function rphx($value): string { return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8'); }
 
@@ -135,6 +136,60 @@ if ($projectId) {
             $q = $db->prepare('SELECT * FROM design_release_package_references WHERE package_id=? ORDER BY id');
             $q->execute([$packageId]);
             $references = $q->fetchAll();
+
+            // A first open by an assigned recipient specialist is an individual receipt acknowledgement.
+            // Keep the released package immutable; only record this user's first-open receipt.
+            if ($product['purpose'] === 'coordination_internal' && $isSpecialist) {
+                $recipientCheck = $db->prepare("SELECT d.name
+                    FROM design_release_recipients rr
+                    JOIN disciplines d ON d.id=rr.discipline_id
+                    JOIN project_user_roles r ON r.discipline_id=rr.discipline_id
+                    WHERE rr.package_id=? AND rr.recipient_kind='discipline'
+                      AND r.project_id=? AND r.user_id=? AND r.role_key='specialist' AND r.active=1
+                    LIMIT 1");
+                $recipientCheck->execute([$packageId, $projectId, $userId]);
+                $recipientDisciplineName = $recipientCheck->fetchColumn();
+                if ($recipientDisciplineName !== false) {
+                    try {
+                        $db->beginTransaction();
+                        $readInsert = $db->prepare("INSERT IGNORE INTO design_release_recipient_reads(package_id,user_id,first_opened_at)
+                            VALUES(?,?,NOW())");
+                        $readInsert->execute([$packageId, $userId]);
+                        if ($readInsert->rowCount() > 0) {
+                            $readerName = (string)($_SESSION['name'] ?? 'Chuyên viên');
+                            $eventDetails = $readerName.' · '.$recipientDisciplineName.' đã mở gói phối hợp lần đầu.';
+                            $eventInsert = $db->prepare("INSERT INTO design_release_package_events
+                                (package_id,event_key,from_status,to_status,actor_id,details)
+                                VALUES(?,'recipient_opened','released','released',?,?)");
+                            $eventInsert->execute([$packageId, $userId, $eventDetails]);
+
+                            $originUsers = [(int)($product['submitted_by'] ?? 0)];
+                            $leadUsersQ = $db->prepare("SELECT user_id FROM project_user_roles
+                                WHERE project_id=? AND role_key='project_lead' AND active=1");
+                            $leadUsersQ->execute([$projectId]);
+                            $originUsers = array_merge($originUsers, array_map('intval', $leadUsersQ->fetchAll(PDO::FETCH_COLUMN)));
+                            $originUsers = array_values(array_unique(array_filter($originUsers, static function($id) use ($userId) {
+                                return $id > 0 && $id !== $userId;
+                            })));
+                            qltk_create_project_notifications(
+                                $db,
+                                $projectId,
+                                'coordination_release',
+                                'Đã tiếp nhận gói phối hợp: '.$product['package_code'],
+                                $eventDetails.' Gói '.$product['package_code'].' · '.$product['title'].'.',
+                                'released_products.php?project_id='.$projectId.'&package_id='.$packageId,
+                                $originUsers,
+                                'release_package_recipient_read',
+                                $packageId
+                            );
+                        }
+                        $db->commit();
+                    } catch (Throwable $receiptError) {
+                        if ($db->inTransaction()) $db->rollBack();
+                        error_log('[QLTK_RELEASE_RECIPIENT_READ] '.$receiptError->getMessage());
+                    }
+                }
+            }
 
             $q = $db->prepare('SELECT e.*,u.name AS actor_name
                 FROM design_release_package_events e
@@ -260,7 +315,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <div class="card">
 <h3 style="margin-top:0">Lịch sử sản phẩm</h3>
 <table class="table"><thead><tr><th>Thời điểm</th><th>Sự kiện</th><th>Người thực hiện</th><th>Chi tiết</th></tr></thead><tbody>
-<?php foreach($events as $ev):?><tr><td class="small"><?=rphx($ev['created_at'])?></td><td><?=rphx($ev['event_key'])?></td><td><?=rphx($ev['actor_name']?:'')?></td><td><?=nl2br(rphx($ev['details']?:''))?></td></tr><?php endforeach?>
+<?php $eventLabels=['recipient_opened'=>'Bộ môn nhận đã tiếp nhận']; foreach($events as $ev):?><tr><td class="small"><?=rphx($ev['created_at'])?></td><td><?=rphx($eventLabels[$ev['event_key']]??$ev['event_key'])?></td><td><?=rphx($ev['actor_name']?:'')?></td><td><?=nl2br(rphx($ev['details']?:''))?></td></tr><?php endforeach?>
 </tbody></table>
 </div>
 <div class="notice"><b>Lưu ý về tính toàn vẹn:</b> Trang này trình bày đúng snapshot hồ sơ đã được cấp có thẩm quyền duyệt và không cung cấp thao tác sửa nội dung. Việc tạo bản sao phát hành độc lập trên OneDrive, lưu mã băm SHA-256 và cấp link bên ngoài không hết hạn sẽ được triển khai ở phần phân phối; chưa coi liên kết OneDrive hiện tại là bản lưu trữ bất biến.</div>
