@@ -204,7 +204,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $leadUsers=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");
     $leadUsers->execute([$pid]);
     qltk_create_project_notifications($db,$pid,'action_required','Gói phát hành cần Chủ nhiệm duyệt: '.$pkg['package_code'],
-     'Gói '.$pkg['package_code'].' · '.$pkg['title'].' đã được gửi trình Chủ nhiệm.','release_packages.php?project_id='.$pid.'&package_id='.$id,
+     'Gói '.$pkg['package_code'].' · '.$pkg['title'].' đã được gửi trình Chủ nhiệm.','released_products.php?project_id='.$pid.'&package_id='.$id,
      array_map('intval',$leadUsers->fetchAll(PDO::FETCH_COLUMN)),'release_package',$id);
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_SUBMIT] '.$notifyError->getMessage()); }
    $_SESSION['release_package_notice']='Đã gửi gói phát hành cho Chủ nhiệm duyệt.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
