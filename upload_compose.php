@@ -35,7 +35,7 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page' ,'reconcile_upload_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
@@ -43,6 +43,18 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
    if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
    $result=ucd_store_upload_chunk($userId,$draftId,$_POST,$_FILES);uc_json(['ok'=>true]+$result);
+  }
+  if((string)($_POST['action']??'')==='reconcile_upload_page'){
+   $bundleKey=trim((string)($_POST['submission_group_key']??''));$pageNo=(int)($_POST['submission_page_no']??0);
+   if(!preg_match('/^[a-f0-9-]{36}$/i',$bundleKey)||$pageNo<1||$pageNo>200)throw new RuntimeException('Thiếu mã nhận diện trang để đối soát.');
+   $requestKey=hash('sha256','upload_page|'.$userId.'|'.$bundleKey.'|'.$pageNo);
+   $requestLockName='qltk_req_'.substr($requestKey,0,48);
+   $lockQ=$db->prepare('SELECT IS_USED_LOCK(?)');$lockQ->execute([$requestLockName]);$activeRequest=$lockQ->fetchColumn();
+   $fileQ=$db->prepare('SELECT f.id,f.revision,f.file_name FROM document_files f WHERE f.submission_request_key=? AND f.uploaded_by=? LIMIT 1');
+   $fileQ->execute([$requestKey,$userId]);$saved=$fileQ->fetch();
+   if($saved)uc_json(['ok'=>true,'state'=>'submitted','document_file_id'=>(int)$saved['id'],'revision'=>(string)$saved['revision'],'file_name'=>(string)$saved['file_name']]);
+   if($activeRequest!==false&&$activeRequest!==null)uc_json(['ok'=>true,'state'=>'processing','message'=>'Máy chủ vẫn đang xử lý trang này.']);
+   uc_json(['ok'=>true,'state'=>'not_found','message'=>'Chưa tìm thấy bản ghi tiếp nhận cho trang này.']);
   }
   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trong mục OneDrive trước.');
   $action=(string)$_POST['action'];
@@ -692,18 +704,46 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  rows.addEventListener('input',function(e){const row=e.target.closest('.page-row');if(!row)return;const p=pages[Number(row.dataset.index)];if(!p)return;p.title=row.querySelector('.ptitle').value;p.description=row.querySelector('.pdesc').value;p.changeNote=row.querySelector('.pchange').value;p.draftDirty=true;});
  rows.addEventListener('change',function(e){if(!e.target.matches('.editable-input'))return;const row=e.target.closest('.page-row');if(row){const p=pages[Number(row.dataset.index)];if(p)p.draftDirty=true;}});
  let uploadBusy=false,batchRunning=false;
- function counts(){let done=0,failed=0,pending=0;pages.forEach(p=>{if(p.uploaded)done++;else if(p.failed)failed++;else pending++;});return {done,failed,pending,total:pages.length};}
+ function counts(){let done=0,failed=0,pending=0,uncertain=0;pages.forEach(p=>{if(p.uploaded)done++;else if(p.uncertain)uncertain++;else if(p.failed)failed++;else pending++;});return {done,failed,pending,uncertain,total:pages.length};}
  function refreshOverall(){
   const c=counts();
-  if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed)+' bản vẽ';return;}
+  if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed+c.uncertain)+' bản vẽ';return;}
   if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
+  if(c.uncertain){send.textContent='Cần kiểm tra trạng thái';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' · '+c.uncertain+' trang chưa rõ kết quả. Hãy kiểm tra trạng thái từng trang; QLTK đang khóa gửi lại để tránh trùng.';return;}
   if(c.failed){send.textContent=c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
   else{send.textContent='Gửi các trang đã chọn vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
   send.disabled=c.total===0||(c.pending===0&&c.failed===0);
  }
+ async function reconcileLegacyPage(p){
+  const fd=new FormData();fd.append('action','reconcile_upload_page');fd.append('csrf',csrf);fd.append('submission_group_key',p.bundleKey);fd.append('submission_page_no',String(p.pageNo));
+  return await postCompose(fd,20000);
+ }
+ function isAmbiguousUploadError(e){
+  const m=String(e&&e.message||e);
+  return /Failed to fetch|Quá thời gian|Network is unreachable|Could not resolve host|Failed to connect|timed? out|HTTP 5\d\d|Microsoft Graph.*(kết nối|connect|resolve|network|timeout)|không thể yêu cầu Microsoft/i.test(m);
+ }
+ function markPageUploaded(p,row,result){
+  const state=row.querySelector('.page-state');
+  state.textContent='Đã gửi '+result.revision+' · '+result.file_name+(result.editable_count?' · '+result.editable_count+' file nguồn':'');
+  state.className='page-state success';p.uploaded=true;p.failed=false;p.uncertain=false;
+  if(p.sourceMeta)p.sourceMeta.sourceUploaded=true;
+  row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);
+  row.querySelector('.retry-one').hidden=true;
+ }
+ async function waitForLegacyPage(p,tries){
+  let state=null;
+  for(let n=0;n<tries;n++){state=await reconcileLegacyPage(p);if(state.state!=='processing')return state;await new Promise(resolve=>setTimeout(resolve,1500));}
+  return state;
+ }
  async function sendOne(i,fromBatch=false){
   const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');
   if(!p||p.uploaded||uploadBusy||(batchRunning&&!fromBatch))return;
+  if(p.uncertain){
+   const state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');uploadBusy=true;retry.disabled=true;state.textContent='Đang kiểm tra trạng thái trên máy chủ…';refreshOverall();
+   try{const check=await waitForLegacyPage(p,5);if(check.state==='submitted'){markPageUploaded(p,row,check);return;}if(check.state==='processing'){state.textContent='Máy chủ vẫn đang xử lý. Chưa gửi lại để tránh tạo phiên bản trùng.';retry.textContent='Kiểm tra trạng thái';return;}p.uncertain=false;p.failed=false;}
+   catch(checkError){state.textContent='Chưa kết nối được để kiểm tra. QLTK khóa gửi lại; hãy kiểm tra lại sau.';p.uncertain=true;retry.textContent='Kiểm tra trạng thái';return;}
+   finally{uploadBusy=false;retry.disabled=false;refreshOverall();}
+  }
   // A fresh submission already holds the original PDF in memory and sends it once
   // with the first page. Require a persisted source only when working in Draft mode.
   if(activeDraftId&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc trong bản nháp. Hãy bổ sung PDF nguồn và lưu nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
@@ -725,23 +765,34 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   }
   try{
    let result=null,lastError=null;
-   // Graph may return a transient 303 after completing or rolling back part
-   // of the operation. The server-side submit handler is idempotent for an
-   // already-submitted draft page, so retry this page once without user action.
    for(let attempt=1;attempt<=2;attempt++){
     try{result=await postCompose(fd,840000);lastError=null;break;}
-    catch(e){
-     lastError=e;
-     if(attempt>=2||!/HTTP 303\b/.test(String(e&&e.message||'')))break;
-     state.textContent='Microsoft Graph chuyển hướng tạm thời · đang tự thử lại lần 2…';
-     await new Promise(resolve=>setTimeout(resolve,900));
-    }
+    catch(e){lastError=e;if(attempt>=2||!/HTTP 303\b/.test(String(e&&e.message||'')))break;state.textContent='Microsoft Graph chuyển hướng tạm thời · QLTK đang thử lại lần 2…';await new Promise(resolve=>setTimeout(resolve,1000));}
    }
    if(lastError)throw lastError;
-   state.textContent='Đã gửi '+result.revision+' · '+result.file_name+(result.editable_count?' · '+result.editable_count+' file nguồn':'');state.className='page-state success';p.uploaded=true;p.failed=false;if(p.sourceMeta)p.sourceMeta.sourceUploaded=true;
-   row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);
+   markPageUploaded(p,row,result);
   }catch(e){
-   state.textContent='Chưa gửi: '+e.message;state.className='page-state fail';p.failed=true;retry.hidden=false;retry.disabled=false;
+   let recovered=false;
+   if(!p.draftPageId&&isAmbiguousUploadError(e)){
+    try{
+     state.textContent='Mạng gián đoạn · QLTK đang kiểm tra máy chủ đã tiếp nhận trang này chưa…';
+     const check=await waitForLegacyPage(p,6);
+     if(check.state==='submitted'){markPageUploaded(p,row,check);recovered=true;}
+     else if(check.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Máy chủ vẫn đang xử lý. QLTK chưa gửi lại để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+     else{
+      state.textContent='Máy chủ xác nhận chưa ghi nhận · QLTK tự thử gửi lại một lần…';
+      try{result=await postCompose(fd,840000);markPageUploaded(p,row,result);recovered=true;}
+      catch(retryError){
+       const finalCheck=await waitForLegacyPage(p,6);
+       if(finalCheck.state==='submitted'){markPageUploaded(p,row,finalCheck);recovered=true;}
+       else if(finalCheck.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Lượt gửi lại vẫn đang được máy chủ xử lý. QLTK khóa gửi tiếp để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+       else lastError=retryError;
+      }
+     }
+    }catch(reconcileError){p.uncertain=true;p.failed=false;state.textContent='Không xác định được kết quả lưu. QLTK khóa gửi lại để tránh tạo phiên bản trùng; hãy kiểm tra trạng thái sau.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+   }
+   if(!recovered){state.textContent='Chưa gửi: '+(lastError?lastError.message:e.message);state.className='page-state fail';p.failed=true;retry.textContent='Thử lại bản vẽ này';retry.hidden=false;retry.disabled=false;}
+
   }finally{
    uploadBusy=false;input.disabled=false;addButton.disabled=false;retry.disabled=false;refreshOverall();
   }
@@ -784,6 +835,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  rows.addEventListener('click',function(e){
   const retry=e.target.closest('.retry-one');if(!retry||uploadBusy||batchRunning)return;
   const row=retry.closest('.page-row');if(!row)return;
+  const p=pages[Number(row.dataset.index)];if(p&&p.uncertain)retry.textContent='Đang kiểm tra…';
   sendOne(Number(row.dataset.index));
  });
  refreshDrafts();
