@@ -306,7 +306,7 @@ if($updateDocumentId>0){
  }else{$projectId=(int)$updateDocument['project_id'];}
 }
 if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocumentId=0;}
-$areas=$buildings=$stages=$disciplines=$consultants=[];
+$areas=$buildings=$stages=$disciplines=$consultants=$contractPackages=$contractors=[];
 if($projectId){
  $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
  $q=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$buildings=$q->fetchAll();
@@ -315,6 +315,9 @@ if($projectId){
  else{$q=$db->prepare("SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 AND EXISTS (SELECT 1 FROM project_user_roles r WHERE r.discipline_id=d.id AND r.project_id=pd.project_id AND r.user_id=? AND r.role_key='specialist' AND r.active=1) ORDER BY d.sort_order,d.name");$q->execute([$projectId,$userId]);}
  $disciplines=$q->fetchAll();
  $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE project_id=? AND active=1 ORDER BY consultant_name');$q->execute([$projectId]);$consultants=$q->fetchAll();
+ $q=$db->prepare('SELECT cp.id,cp.package_code,cp.package_name,cp.contractor_id,pc.contractor_code,pc.contractor_name FROM project_contract_packages cp LEFT JOIN project_contractors pc ON pc.id=cp.contractor_id AND pc.active=1 WHERE cp.project_id=? AND cp.active=1 ORDER BY cp.package_code,cp.package_name');$q->execute([$projectId]);$contractPackages=$q->fetchAll();
+ $q=$db->prepare('SELECT id,contractor_code,contractor_name FROM project_contractors WHERE project_id=? AND active=1 ORDER BY contractor_name');$q->execute([$projectId]);$contractors=$q->fetchAll();
+
  $stageDisciplineOptions=[];$q=$db->prepare('SELECT stage_id,discipline_id FROM project_stage_disciplines WHERE project_id=? AND active=1');$q->execute([$projectId]);foreach($q->fetchAll() as $x)$stageDisciplineOptions[(int)$x['stage_id']][]=(int)$x['discipline_id'];
  $consultantScopeOptions=[];$q=$db->prepare('SELECT project_consultant_id,area_id,building_id,stage_id,discipline_id FROM project_consultant_assignments WHERE project_id=? AND active=1');$q->execute([$projectId]);foreach($q->fetchAll() as $x)$consultantScopeOptions[(int)$x['project_consultant_id']][]=['area_id'=>(int)($x['area_id']??0),'building_id'=>(int)($x['building_id']??0),'stage_id'=>(int)($x['stage_id']??0),'discipline_id'=>(int)($x['discipline_id']??0)];
 }
@@ -346,11 +349,14 @@ if($canUpload){
 <form method="get" id="projectForm"><label>Project<select name="project_id" onchange="this.form.submit()" required><option value="">-- Chọn Project --</option><?php foreach($projects as $p):?><option value="<?=uch($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=uch($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></label></form>
 <?php if($projectId):?>
 <div class="grid" id="metadataFields">
+<label>Loại hồ sơ<select id="scope_type"><option value="design">Hồ sơ thiết kế</option><option value="construction">Shop Drawing / hồ sơ thi công</option></select></label>
+<label>Gói thầu thi công<select id="contract_package_id"><option value="">-- Chọn gói thầu --</option><?php foreach($contractPackages as $cp):?><option value="<?=uch($cp['id'])?>"><?=uch($cp['package_code'].' · '.$cp['package_name'])?></option><?php endforeach?></select></label>
+<label>Nhà thầu thi công<select id="contractor_id"><option value="">-- Chọn nhà thầu --</option><?php foreach($contractors as $ct):?><option value="<?=uch($ct['id'])?>"><?=uch($ct['contractor_code'].' · '.$ct['contractor_name'])?></option><?php endforeach?></select></label>
 <label>Khu vực<select id="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=uch($a['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_area_id']===(int)$a['id'])?'selected':''?>><?=uch($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></label>
 <label>Công trình<select id="building_id"><option value="0">-- Không chọn --</option><?php foreach($buildings as $b):?><option value="<?=uch($b['id'])?>" data-area="<?=uch($b['area_id'])?>" <?=($updateDocument&&(int)$updateDocument['project_building_id']===(int)$b['id'])?'selected':''?>><?=uch($b['code'].' · '.$b['name'])?></option><?php endforeach?></select></label>
 <label>Bộ môn<select id="discipline_id" required><option value="">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uch($d['id'])?>" <?=($updateDocument&&(int)$updateDocument['discipline_id']===(int)$d['id'])?'selected':''?>><?=uch($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label>
-<label>Giai đoạn thiết kế<select id="stage_id" required><option value="">-- Chọn giai đoạn --</option><?php foreach($stages as $s):?><option value="<?=uch($s['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_stage_id']===(int)$s['id'])?'selected':''?>><?=uch($s['stage_code'].' · '.$s['stage_name'])?></option><?php endforeach?></select></label>
-<label>Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_consultant_id']===(int)$c['id'])?'selected':''?>><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
+<label class="design-scope-field">Giai đoạn thiết kế<select id="stage_id" required><option value="">-- Chọn giai đoạn --</option><?php foreach($stages as $s):?><option value="<?=uch($s['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_stage_id']===(int)$s['id'])?'selected':''?>><?=uch($s['stage_code'].' · '.$s['stage_name'])?></option><?php endforeach?></select></label>
+<label class="design-scope-field">Đơn vị TVTK<select id="consultant_id" required><option value="">-- Chọn TVTK --</option><?php foreach($consultants as $c):?><option value="<?=uch($c['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_consultant_id']===(int)$c['id'])?'selected':''?>><?=uch($c['consultant_code'].' · '.$c['consultant_name'])?></option><?php endforeach?></select></label>
 </div>
 <?php if(!$consultants):?><p class="error">Project chưa có danh mục TVTK. Chủ nhiệm cần khai báo mã và tên TVTK trước khi Chuyên viên tiếp nhận.</p><?php endif?>
 <?php if($isAdmin||$isLead):?><p class="muted"><a href="consultant_catalog.php">Mở danh bạ TVTK dùng chung</a></p><?php endif?>
@@ -458,8 +464,18 @@ if($canUpload){
   }finally{if(timer)clearTimeout(timer);}
  }
  function selectedScope(){
-  return {project_id:projectId,area_id:document.getElementById('area_id').value,building_id:document.getElementById('building_id').value,discipline_id:document.getElementById('discipline_id').value,stage_id:document.getElementById('stage_id').value,consultant_id:document.getElementById('consultant_id').value};
+  const construction=document.getElementById('scope_type').value==='construction';
+  return {project_id:projectId,scope_type:construction?'construction':'design',area_id:document.getElementById('area_id').value,building_id:document.getElementById('building_id').value,discipline_id:document.getElementById('discipline_id').value,stage_id:construction?'0':document.getElementById('stage_id').value,consultant_id:construction?'0':document.getElementById('consultant_id').value,contract_package_id:construction?document.getElementById('contract_package_id').value:'0',contractor_id:construction?document.getElementById('contractor_id').value:'0'};
  }
+ function updateScopeFields(){
+  const construction=document.getElementById('scope_type').value==='construction';
+  document.querySelectorAll('.design-scope-field').forEach(el=>{el.style.display=construction?'none':'';});
+  document.getElementById('contract_package_id').parentElement.style.display=construction?'':'none';
+  document.getElementById('contractor_id').parentElement.style.display=construction?'':'none';
+  document.getElementById('stage_id').required=!construction;document.getElementById('consultant_id').required=!construction;
+  document.getElementById('contract_package_id').required=construction;document.getElementById('contractor_id').required=construction;
+ }
+ document.getElementById('scope_type').addEventListener('change',updateScopeFields);updateScopeFields();
  function lockDraftScope(){
   document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId||!!updateDocumentId;});
   if(splitPdfPages){splitPdfPages.disabled=!!updateDocumentId;if(updateDocumentId)splitPdfPages.checked=false;}
@@ -484,7 +500,7 @@ if($canUpload){
  }
  async function saveDraftAll(){
   if(draftBusy||!pages.length)return;
-  const scope=selectedScope();if(!scope.discipline_id||!scope.stage_id||!scope.consultant_id){draftState.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  const scope=selectedScope();if(!scope.discipline_id||(scope.scope_type==='design'&&(!scope.stage_id||!scope.consultant_id))||(scope.scope_type==='construction'&&(!scope.contract_package_id||!scope.contractor_id))){draftState.textContent=scope.scope_type==='construction'?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   draftBusy=true;saveDraftButton.disabled=true;send.disabled=true;addButton.disabled=true;draftState.textContent='Đang lưu bản nháp lên OneDrive…';
   let saved=0,failed=0;const sourceGroupsEnsured=new Set(),saveErrors=[];
   try{
