@@ -59,8 +59,9 @@ Sau khi cập nhật mã nguồn tương ứng, chạy lần lượt các migrat
 
 - `migration_v33_mpp_wbs_project_structure.sql`: bổ sung liên kết WBS cha–con, quan hệ bộ môn–giai đoạn và phạm vi TVTK theo khu vực/công trình/giai đoạn/bộ môn.
 - `migration_v34_construction_packages_contractors.sql`: bổ sung danh mục nhà thầu, gói thầu thi công và bộ môn trong từng gói Shop Drawing.
+- `migration_v35_shop_drawing_compose.sql`: cho phép Compose Draft lưu phạm vi Shop Drawing theo gói thầu/nhà thầu, không bắt buộc giai đoạn thiết kế và TVTK.
 
-Chỉ chạy mỗi migration một lần trên đúng database QLTK sau khi sao lưu. Không chạy lại nếu các bảng/cột đã tồn tại. Với dữ liệu MPP cũ, cần rà soát và lưu lại các nhánh WBS bộ môn để hệ thống ghi nhận quan hệ cha–con chính xác; không tự suy đoán các liên kết lịch sử.
+Chạy theo thứ tự v33 → v34 → v35 nếu database chưa có các migration tương ứng. Chỉ chạy mỗi migration một lần trên đúng database QLTK sau khi sao lưu. Không chạy lại nếu các bảng/cột đã tồn tại. Với dữ liệu MPP cũ, cần rà soát và lưu lại các nhánh WBS bộ môn để hệ thống ghi nhận quan hệ cha–con chính xác; không tự suy đoán các liên kết lịch sử. Shop Drawing được quản lý như phạm vi thi công theo gói thầu/nhà thầu, không tạo thành một giai đoạn thiết kế.
 
 ## Tiến độ Project và OneDrive
 
