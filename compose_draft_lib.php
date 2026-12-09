@@ -68,29 +68,33 @@ function ucd_get_owned_draft(PDO $db, int $draftId, int $userId): array {
 }
 
 function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): array {
-    $projectId=(int)($input['project_id']??0);
-    $areaId=(int)($input['area_id']??0);
-    $buildingId=(int)($input['building_id']??0);
-    $disciplineId=(int)($input['discipline_id']??0);
-    $stageId=(int)($input['stage_id']??0);
-    $consultantId=(int)($input['consultant_id']??0);
-    if($projectId<1||$disciplineId<1||$stageId<1||$consultantId<1) ucd_fail('Hãy chọn Project, bộ môn, giai đoạn và đơn vị TVTK trước khi lưu nháp.');
-    if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId)) ucd_fail('Bạn không được phân công vào Project/bộ môn đã chọn.');
-    $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();
-    if(!$project) ucd_fail('Project không tồn tại.');
-    $q=$db->prepare("SELECT ps.id,ps.stage_code,ps.stage_name FROM project_stages ps WHERE ps.id=? AND ps.project_id=? AND ps.active=1 AND EXISTS (SELECT 1 FROM project_wbs_mappings wm WHERE wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id)");
-    $q->execute([$stageId,$projectId]);$stage=$q->fetch();
-    if(!$stage) ucd_fail('Giai đoạn chưa được xác nhận trong ánh xạ WBS.');
-    $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');
-    $q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();
-    if(!$discipline) ucd_fail('Bộ môn chưa được xác nhận trong cấu trúc Project.');
-    $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE id=? AND project_id=? AND active=1');
-    $q->execute([$consultantId,$projectId]);$consultant=$q->fetch();
-    if(!$consultant) ucd_fail('Đơn vị TVTK không thuộc Project hoặc đã ngừng sử dụng.');
+    $projectId=(int)($input['project_id']??0);$areaId=(int)($input['area_id']??0);$buildingId=(int)($input['building_id']??0);
+    $disciplineId=(int)($input['discipline_id']??0);$scopeType=(string)($input['scope_type']??'design');
+    $stageId=(int)($input['stage_id']??0);$consultantId=(int)($input['consultant_id']??0);
+    $packageId=(int)($input['contract_package_id']??0);$contractorId=(int)($input['contractor_id']??0);
+    if($projectId<1||$disciplineId<1)ucd_fail('Hãy chọn Project và bộ môn.');
+    if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))ucd_fail('Bạn không được phân công vào Project/bộ môn đã chọn.');
+    $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)ucd_fail('Project không tồn tại.');
+    $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();if(!$discipline)ucd_fail('Bộ môn chưa được xác nhận trong cấu trúc Project.');
     $area=[];$building=[];
+    if($scopeType==='construction'){
+        if($packageId<1||$contractorId<1)ucd_fail('Shop Drawing cần chọn gói thầu và nhà thầu thi công.');
+        $q=$db->prepare("SELECT cp.*,pc.contractor_code,pc.contractor_name,pc.id AS selected_contractor_id FROM project_contract_packages cp JOIN project_contractors pc ON pc.id=? AND pc.project_id=cp.project_id AND pc.active=1 WHERE cp.id=? AND cp.project_id=? AND cp.active=1 AND (cp.contractor_id IS NULL OR cp.contractor_id=pc.id)");
+        $q->execute([$contractorId,$packageId,$projectId]);$package=$q->fetch();if(!$package)ucd_fail('Gói thầu hoặc nhà thầu không thuộc Project, đã ngừng sử dụng, hoặc nhà thầu chưa được gán cho gói.');
+        $q=$db->prepare('SELECT COUNT(*) FROM project_package_disciplines WHERE project_id=? AND package_id=? AND discipline_id=? AND active=1');$q->execute([$projectId,$packageId,$disciplineId]);if(!(int)$q->fetchColumn())ucd_fail('Bộ môn chưa được xác nhận tham gia gói thầu trong cấu trúc WBS.');
+        $areaId=(int)($package['area_id']??0);$buildingId=(int)($package['building_id']??0);
+        if($areaId){$q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];}
+        if($buildingId){$q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];}
+        $stage=['id'=>null,'stage_code'=>'SHOP','stage_name'=>'Shop Drawing'];
+        $consultant=['id'=>null,'consultant_code'=>$package['contractor_code'],'consultant_name'=>$package['contractor_name']];
+        return ['scope_type'=>'construction','project_id'=>$projectId,'area_id'=>$areaId?:null,'building_id'=>$buildingId?:null,'discipline_id'=>$disciplineId,'stage_id'=>null,'consultant_id'=>null,'contract_package_id'=>$packageId,'contractor_id'=>$contractorId,'package'=>$package,'contractor'=>['id'=>$contractorId,'contractor_code'=>$package['contractor_code'],'contractor_name'=>$package['contractor_name']],'project'=>$project,'stage'=>$stage,'discipline'=>$discipline,'consultant'=>$consultant,'area'=>$area,'building'=>$building];
+    }
+    if($stageId<1||$consultantId<1)ucd_fail('Hãy chọn giai đoạn thiết kế và đơn vị TVTK.');
+    $q=$db->prepare("SELECT ps.id,ps.stage_code,ps.stage_name FROM project_stages ps WHERE ps.id=? AND ps.project_id=? AND ps.active=1 AND EXISTS (SELECT 1 FROM project_wbs_mappings wm WHERE wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id)");$q->execute([$stageId,$projectId]);$stage=$q->fetch();if(!$stage)ucd_fail('Giai đoạn chưa được xác nhận trong ánh xạ WBS.');
+    $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE id=? AND project_id=? AND active=1');$q->execute([$consultantId,$projectId]);$consultant=$q->fetch();if(!$consultant)ucd_fail('Đơn vị TVTK không thuộc Project hoặc đã ngừng sử dụng.');
     if($areaId){$q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];if(!$area)ucd_fail('Khu vực không thuộc Project đã chọn.');}
     if($buildingId){$q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];if(!$building)ucd_fail('Công trình không thuộc Project đã chọn.');if($areaId&&(int)$building['area_id']!==$areaId)ucd_fail('Công trình không nằm trong khu vực đã chọn.');if(!$areaId&&!empty($building['area_id']))ucd_fail('Hãy chọn khu vực cha của công trình.');}
-    return ['project_id'=>$projectId,'area_id'=>$areaId?:null,'building_id'=>$buildingId?:null,'discipline_id'=>$disciplineId,'stage_id'=>$stageId,'consultant_id'=>$consultantId,'project'=>$project,'stage'=>$stage,'discipline'=>$discipline,'consultant'=>$consultant,'area'=>$area,'building'=>$building];
+    return ['scope_type'=>'design','project_id'=>$projectId,'area_id'=>$areaId?:null,'building_id'=>$buildingId?:null,'discipline_id'=>$disciplineId,'stage_id'=>$stageId,'consultant_id'=>$consultantId,'contract_package_id'=>null,'contractor_id'=>null,'project'=>$project,'stage'=>$stage,'discipline'=>$discipline,'consultant'=>$consultant,'area'=>$area,'building'=>$building];
 }
 
 function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, array $od): array {
