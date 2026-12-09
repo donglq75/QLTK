@@ -468,7 +468,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     $q->execute([$draftId,$group]);$source=$q->fetch();
     if(!$source||empty($source['onedrive_item_id']))ucd_fail('Không tìm thấy PDF nguồn của nhóm trang này trong bản nháp.');
     $title=trim((string)$page['short_title']);$description=(string)($page['description']??'');$changeNote=(string)($page['change_note']??'');
-    $identity=hash('sha256',implode('|',[(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],uc_normalize_title($title)]));
+    $identity=hash('sha256',implode('|',[(string)($draft['scope_type']??'design'),(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)($draft['stage_id']??0),(int)$draft['discipline_id'],(int)($draft['consultant_id']??0),(int)($draft['contract_package_id']??0),(int)($draft['contractor_id']??0),uc_normalize_title($title)]));
     if(!empty($draft['update_document_id'])){
         $lockedQ=$db->prepare('SELECT id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1');
         $lockedQ->execute([(int)$draft['update_document_id'],(int)$draft['project_id']]);$locked=$lockedQ->fetch(PDO::FETCH_ASSOC);
@@ -498,19 +498,22 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         if((string)$lockedPage['status']!=='draft')ucd_fail('Trang bản nháp không còn ở trạng thái có thể gửi.');
         $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');
         $q->execute([(int)$draft['project_id'],$identity]);$doc=$q->fetch();
-        $baseParts=[uc_segment((string)$scope['project']['code']),uc_segment((string)($scope['area']['code']??'')),uc_segment((string)($scope['building']['code']??'')),uc_segment((string)$scope['discipline']['code']),uc_segment((string)$scope['stage']['stage_code']),uc_segment((string)$scope['consultant']['consultant_code']),uc_segment($title)];
-        $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);
-        $docCode=substr($baseName,0,100);
+        $isConstruction=(string)($draft['scope_type']??'design')==='construction';
+        $baseParts=[uc_segment((string)$scope['project']['code']),uc_segment((string)($scope['area']['code']??'')),uc_segment((string)($scope['building']['code']??'')),uc_segment((string)$scope['discipline']['code']),uc_segment((string)($isConstruction?'SHOP':$scope['stage']['stage_code'])),uc_segment((string)$scope['consultant']['consultant_code']),uc_segment($title)];
+        $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);$docCode=substr($baseName,0,100);
         if(!$doc){
-            $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,submission_group_key,submission_source_name,submission_page_no,submission_page_count,short_title,description,last_sequence_no) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,?,?,?,0)");
-            $ins->execute([(int)$draft['project_id'],$docCode,$title,(string)$scope['stage']['stage_name'],(string)$scope['discipline']['name'],(string)$scope['consultant']['consultant_name'],$draft['area_id']?:null,$draft['building_id']?:null,(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],$identity,$group,(string)$page['original_page_name'],(int)$page['source_page_no'],(int)$page['source_page_count'],$title,$description]);
+            $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,submission_group_key,submission_source_name,submission_page_no,submission_page_count,short_title,description,last_sequence_no,project_contract_package_id,project_contractor_id) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)");
+            $ins->execute([(int)$draft['project_id'],$docCode,$title,(string)$scope['stage']['stage_name'],(string)$scope['discipline']['name'],(string)$scope['consultant']['consultant_name'],$draft['area_id']?:null,$draft['building_id']?:null,$isConstruction?null:(int)$draft['stage_id'],(int)$draft['discipline_id'],$isConstruction?null:(int)$draft['consultant_id'],$identity,$group,(string)$page['original_page_name'],(int)$page['source_page_no'],(int)$page['source_page_count'],$title,$description,$isConstruction?(int)$draft['contract_package_id']:null,$isConstruction?(int)$draft['contractor_id']:null]);
             $documentId=(int)$db->lastInsertId();$lastSequence=0;
         }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
-        $sequence=$lastSequence+1;$revision='v'.$sequence;
-        $fileName=$docCode.'_'.$revision.'.pdf';
-        $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");
-        $stageQ->execute([(int)$draft['project_id']]);$projectStages=$stageQ->fetchAll();
-        $folder=qltk_od_create_document_folder(['code'=>$scope['project']['code'],'name'=>$scope['project']['name']],(string)$scope['stage']['stage_name'],['code'=>$scope['discipline']['code'],'name'=>$scope['discipline']['name']],$docCode,$title,$od,$projectStages,$scope['area'],$scope['building']);
+        $sequence=$lastSequence+1;$revision='v'.$sequence;$fileName=$docCode.'_'.$revision.'.pdf';
+        if($isConstruction){
+            $folder=qltk_od_create_construction_document_folder(['code'=>$scope['project']['code'],'name'=>$scope['project']['name']],$scope['package'],$scope['contractor'],['code'=>$scope['discipline']['code'],'name'=>$scope['discipline']['name']],$od,$scope['area'],$scope['building']);
+        }else{
+            $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");
+            $stageQ->execute([(int)$draft['project_id']]);$projectStages=$stageQ->fetchAll();
+            $folder=qltk_od_create_document_folder(['code'=>$scope['project']['code'],'name'=>$scope['project']['name']],(string)$scope['stage']['stage_name'],['code'=>$scope['discipline']['code'],'name'=>$scope['discipline']['name']],$docCode,$title,$od,$projectStages,$scope['area'],$scope['building']);
+        }
         $byFolder=(string)($folder['by_tvtk_folder_id']??'');$pendingFolder=(string)($folder['pending_folder_id']??'');$officialFolder=(string)($folder['official_folder_id']??'');$archiveFolder=(string)($folder['archive_folder_id']??'');
         if($byFolder===''||$pendingFolder===''||$officialFolder===''||$archiveFolder==='')ucd_fail('Không tạo đủ thư mục hồ sơ trên OneDrive.');
         $sourceCheck=$db->prepare('SELECT id FROM document_submission_sources WHERE submission_group_key=? LIMIT 1');$sourceCheck->execute([$group]);
