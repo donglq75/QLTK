@@ -27,6 +27,8 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
  $code=trim((string)($post['target_code']??''));$name=trim((string)($post['target_name']??''));$targetId=0;$targetCode=$code;$targetName=$name;$parentCode='';
  $db->beginTransaction();
  try{
+  $db->prepare('UPDATE project_stage_disciplines SET active=0 WHERE source_task_id=?')->execute([$taskId]);
+  $db->prepare('UPDATE project_consultant_assignments SET active=0 WHERE source_task_id=?')->execute([$taskId]);
   if($type==='area'){
    if($code===''||$name==='')throw new RuntimeException('Khu vực cần có mã và tên.');
    $q=$db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=?');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
@@ -122,6 +124,6 @@ if(isset($_GET['saved']))$notice='Đã lưu ánh xạ WBS và cập nhật cấu
 <label>Ghi chú</label><input name="mapping_note" value="<?=ph($t['mapping_note']??'')?>"><button type="submit">Lưu ánh xạ</button></form></td><td><span class="pill"><?=ph($t['mapping_status']??'suggested')?></span><?php if(($t['mapping_status']??'')==='confirmed'):?><div class="small"><?=ph(($t['target_code']??'').' · '.($t['target_name']??''))?></div><?php endif?></td></tr><?php endforeach?>
 <?php if(!$tasks):?><tr><td colspan="4" class="muted">Chưa có WBS trong phiên MPP này. Hãy nhập XML từ Microsoft Project.</td></tr><?php endif?></table></div></section>
 </main><script>
-function psToggle(sel){var form=sel.closest('form');if(!form)return;var type=sel.value;form.querySelectorAll('[data-for]').forEach(function(el){var key=el.getAttribute('data-for');var show=(key==='code'||key==='name')?['area','building','stage','consultant'].indexOf(type)>=0:(key==='area'?type==='building':(key==='building'?type==='consultant':(key==='discipline'?type==='discipline':(key==='stage'?type==='discipline'||type==='consultant':false))));el.style.display=show?'block':'none';});}
+function psToggle(sel){var form=sel.closest('form');if(!form)return;var type=sel.value;form.querySelectorAll('[data-for]').forEach(function(el){var key=el.getAttribute('data-for');var show=(key==='code'||key==='name')?['area','building','stage','consultant'].indexOf(type)>=0:(key==='area'?type==='building'||type==='consultant':(key==='building'?type==='consultant':(key==='discipline'?type==='discipline'||type==='consultant':(key==='stage'?type==='discipline'||type==='consultant':false))));el.style.display=show?'block':'none';});}
 document.querySelectorAll('select[name="target_type"]').forEach(psToggle);
 </script></body></html>
