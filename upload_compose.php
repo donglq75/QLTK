@@ -573,7 +573,9 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    const result=await postCompose(fd);const d=result.draft;activeDraftId=Number(d.id);
    if(Number(d.update_document_id||0)>0){updateDocumentId=Number(d.update_document_id);lockedTitle=String(d.update_document_title||'');}
    else{updateDocumentId=0;lockedTitle='';}
-   ['area_id','building_id','discipline_id','stage_id','consultant_id'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(d[k.replace('_id','_id')]||0);});
+   const scopeType=document.getElementById('scope_type');if(scopeType){scopeType.value=d.scope_type||'design';updateScopeFields();}
+   ['area_id','building_id','discipline_id','stage_id','consultant_id','contract_package_id','contractor_id'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(d[k]||0);});
+   const pkg=document.getElementById('contract_package_id');if(pkg){const opt=pkg.options[pkg.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),ct=document.getElementById('contractor_id');if(assigned){ct.value=String(assigned);ct.disabled=true;}}
    rows.innerHTML='';pages.splice(0,pages.length);
    const groups={},existingByGroup={};
    result.pages.forEach((page,index)=>{
