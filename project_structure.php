@@ -22,7 +22,7 @@ function ps_nearest_stage(PDO $db,int $taskId,int $pid):int{
  return 0;
 }
 function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,string $type,array $post):string{
- $tq=$db->prepare('SELECT t.id,t.schedule_id,t.external_uid,t.task_name,t.outline_level,t.sort_order,s.project_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND t.schedule_id=?');$tq->execute([$taskId,$scheduleId]);$task=$tq->fetch();if(!$task||(int)$task['project_id']!==$pid)throw new RuntimeException('WBS task không thuộc phiên MPP đã chọn.');
+ $tq=$db->prepare('SELECT t.id,t.schedule_id,t.external_uid,t.task_name,t.outline_number,t.outline_level,t.sort_order,s.project_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND t.schedule_id=?');$tq->execute([$taskId,$scheduleId]);$task=$tq->fetch();if(!$task||(int)$task['project_id']!==$pid)throw new RuntimeException('WBS task không thuộc phiên MPP đã chọn.');
  $outlineParts=explode('.',trim((string)$task['outline_number']));array_pop($outlineParts);$parentTask=0;if($outlineParts){$parentQ=$db->prepare('SELECT id FROM project_schedule_tasks WHERE schedule_id=? AND outline_number=? LIMIT 1');$parentQ->execute([$scheduleId,implode('.',$outlineParts)]);$parentTask=(int)$parentQ->fetchColumn();}
  $code=trim((string)($post['target_code']??''));$name=trim((string)($post['target_name']??''));$targetId=0;$targetCode=$code;$targetName=$name;$parentCode='';
  $oldConsultantQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type='consultant' AND mapping_status='confirmed'");$oldConsultantQ->execute([$taskId,$pid]);$oldConsultantId=(int)$oldConsultantQ->fetchColumn();
