@@ -67,33 +67,6 @@ CREATE TABLE project_consultant_assignments (
   CONSTRAINT fk_pca_user FOREIGN KEY (confirmed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Backfill stage/discipline links from already confirmed WBS discipline tasks.
--- Legacy mappings without a stage ancestor remain project-level until explicitly mapped.
-INSERT IGNORE INTO project_stage_disciplines
-(project_id,stage_id,discipline_id,source_schedule_id,source_task_id,confirmed_by)
-SELECT wm.project_id,stage_map.target_id,wm.target_id,st.schedule_id,wm.schedule_task_id,wm.confirmed_by
-FROM project_wbs_mappings wm
-JOIN project_schedule_tasks st ON st.id=wm.schedule_task_id
-JOIN project_schedule_tasks ancestor
-  ON ancestor.schedule_id=st.schedule_id
- AND ancestor.sort_order<st.sort_order
- AND ancestor.outline_level<st.outline_level
-JOIN project_wbs_mappings stage_map
-  ON stage_map.schedule_task_id=ancestor.id
- AND stage_map.project_id=wm.project_id
- AND stage_map.target_type='stage'
- AND stage_map.mapping_status='confirmed'
-WHERE wm.target_type='discipline'
-  AND wm.mapping_status='confirmed'
-  AND wm.target_id IS NOT NULL
-  AND ancestor.outline_level=(
-    SELECT MAX(a2.outline_level)
-    FROM project_schedule_tasks a2
-    JOIN project_wbs_mappings m2 ON m2.schedule_task_id=a2.id
-    WHERE a2.schedule_id=st.schedule_id
-      AND a2.sort_order<st.sort_order
-      AND a2.outline_level<st.outline_level
-      AND m2.project_id=wm.project_id
-      AND m2.target_type='stage'
-      AND m2.mapping_status='confirmed'
-  );
+-- Existing discipline mappings are intentionally not auto-associated with a stage here:
+-- older records do not retain a reliable WBS parent link. Re-save each discipline WBS
+-- mapping in project_structure.php; the closest confirmed stage ancestor will be linked safely.
