@@ -112,13 +112,18 @@ function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, arr
     if(!preg_match('/^[a-f0-9-]{36}$/i',$clientKey))ucd_fail('Thiếu mã nhận diện bản nháp. Hãy tải lại trang và thử lại.');
     $existingQ=$db->prepare('SELECT id,onedrive_url FROM compose_drafts WHERE user_id=? AND client_key=? LIMIT 1');$existingQ->execute([$userId,$clientKey]);$existing=$existingQ->fetch();
     if($existing)return ['draft_id'=>(int)$existing['id'],'folder_url'=>(string)$existing['onedrive_url'],'already_created'=>true];
-    $ins=$db->prepare("INSERT INTO compose_drafts(user_id,client_key,project_id,area_id,building_id,discipline_id,stage_id,consultant_id,update_document_id,status) VALUES(?,?,?,?,?,?,?,?,?,'draft')");
-    $ins->execute([$userId,$clientKey,$scope['project_id'],$scope['area_id'],$scope['building_id'],$scope['discipline_id'],$scope['stage_id'],$scope['consultant_id'],$updateDocumentId?:null]);
+    $ins=$db->prepare("INSERT INTO compose_drafts(user_id,client_key,project_id,scope_type,area_id,building_id,discipline_id,stage_id,consultant_id,contract_package_id,contractor_id,update_document_id,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'draft')");
+    $ins->execute([$userId,$clientKey,$scope['project_id'],$scope['scope_type'],$scope['area_id'],$scope['building_id'],$scope['discipline_id'],$scope['stage_id'],$scope['consultant_id'],$scope['contract_package_id'],$scope['contractor_id'],$updateDocumentId?:null]);
     $draftId=(int)$db->lastInsertId();
     try{
-        $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$stageQ->execute([$scope['project_id']]);$projectStages=$stageQ->fetchAll();
-        $path=qltk_od_project_discipline_path($scope['project'],(string)$scope['stage']['stage_name'],$scope['discipline'],$projectStages);
-        $folder=qltk_od_ensure_folder(array_merge($path,['0. BẢN NHÁP','DRAFT_'.$draftId.'_'.date('Ymd_His')]),$od);
+        if(($scope['scope_type']??'design')==='construction'){
+            $package=$scope['package'];$contractor=$scope['contractor'];
+            $folder=qltk_od_ensure_folder([QLTK_ONEDRIVE_FOLDER,'01_DU_AN',qltk_od_folder_name((string)$scope['project']['code'].' - '.(string)$scope['project']['name']),'2. HS thi cong',qltk_od_folder_name((string)$package['package_code'].' - '.(string)$package['package_name']),qltk_od_folder_name((string)$contractor['contractor_code'].' - '.(string)$contractor['contractor_name']),'0. BẢN NHÁP','DRAFT_'.$draftId.'_'.date('Ymd_His')],$od);
+        }else{
+            $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$stageQ->execute([$scope['project_id']]);$projectStages=$stageQ->fetchAll();
+            $path=qltk_od_project_discipline_path($scope['project'],(string)$scope['stage']['stage_name'],$scope['discipline'],$projectStages);
+            $folder=qltk_od_ensure_folder(array_merge($path,['0. BẢN NHÁP','DRAFT_'.$draftId.'_'.date('Ymd_His')]),$od);
+        }
         if(empty($folder['id']))ucd_fail('OneDrive không trả về mã thư mục bản nháp.');
         $db->prepare('UPDATE compose_drafts SET onedrive_folder_id=?,onedrive_url=? WHERE id=?')->execute([(string)($folder['id']??''),(string)($folder['webUrl']??''),$draftId]);
         return ['draft_id'=>$draftId,'folder_url'=>(string)($folder['webUrl']??'')];
