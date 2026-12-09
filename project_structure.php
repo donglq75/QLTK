@@ -15,10 +15,21 @@ $error='';$notice='';
 function ps_require_project(int $pid,bool $admin,array $leadIds):void{if($pid<1||(!$admin&&!in_array($pid,$leadIds,true)))throw new RuntimeException('Project không thuộc phạm vi phân công của bạn.');}
 function ps_get_stage(PDO $db,int $pid,int $id):array{$q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$q->execute([$id,$pid]);$r=$q->fetch();if(!$r)throw new RuntimeException('Giai đoạn không thuộc Project hoặc đã ngừng hiệu lực.');return $r;}
 function ps_nearest_stage(PDO $db,int $taskId,int $pid):int{
- $q=$db->prepare("SELECT t.schedule_id,t.outline_number FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND s.project_id=?");$q->execute([$taskId,$pid]);$t=$q->fetch();if(!$t)return 0;
- $parts=explode('.',trim((string)$t['outline_number']));array_pop($parts);
- $q=$db->prepare("SELECT m.target_id FROM project_schedule_tasks a JOIN project_wbs_mappings m ON m.schedule_task_id=a.id WHERE a.schedule_id=? AND a.outline_number=? AND m.project_id=? AND m.target_type='stage' AND m.mapping_status='confirmed' LIMIT 1");
- while(count($parts)>0){$outline=implode('.',$parts);$q->execute([(int)$t['schedule_id'],$outline,$pid]);$stageId=(int)$q->fetchColumn();if($stageId>0)return $stageId;array_pop($parts);}
+ // Prefer the persisted parent-task chain. It is independent of MPP outline numbering
+ // and therefore handles imported schedules whose outline values are sparse/nonstandard.
+ $q=$db->prepare("SELECT t.schedule_id,t.outline_number FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND s.project_id=?");
+ $q->execute([$taskId,$pid]);$task=$q->fetch();if(!$task)return 0;
+ $parentQ=$db->prepare("SELECT parent_schedule_task_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=?");
+ $stageQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type='stage' AND mapping_status='confirmed' LIMIT 1");
+ $seen=[];$cursor=$taskId;
+ while($cursor>0&&!isset($seen[$cursor])){
+  $seen[$cursor]=true;$stageQ->execute([$cursor,$pid]);$stageId=(int)$stageQ->fetchColumn();if($stageId>0)return $stageId;
+  $parentQ->execute([$cursor,$pid]);$parent=(int)$parentQ->fetchColumn();if($parent>0){$cursor=$parent;continue;}break;
+ }
+ // Fallback for ancestors not yet saved into project_wbs_mappings.
+ $parts=explode('.',trim((string)$task['outline_number']));array_pop($parts);
+ $outlineQ=$db->prepare("SELECT m.target_id FROM project_schedule_tasks a JOIN project_wbs_mappings m ON m.schedule_task_id=a.id WHERE a.schedule_id=? AND a.outline_number=? AND m.project_id=? AND m.target_type='stage' AND m.mapping_status='confirmed' LIMIT 1");
+ while(count($parts)>0){$outline=implode('.',$parts);$outlineQ->execute([(int)$task['schedule_id'],$outline,$pid]);$stageId=(int)$outlineQ->fetchColumn();if($stageId>0)return $stageId;array_pop($parts);}
  return 0;
 }
 function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,string $type,array $post):string{
