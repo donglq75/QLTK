@@ -36,6 +36,7 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
  try{
   $db->prepare('UPDATE project_stage_disciplines SET active=0 WHERE source_task_id=?')->execute([$taskId]);
   $db->prepare('UPDATE project_consultant_assignments SET active=0 WHERE source_task_id=?')->execute([$taskId]);
+  $db->prepare('UPDATE project_package_disciplines SET active=0 WHERE source_task_id=?')->execute([$taskId]);
   if($type==='area'){
    if($code===''||$name==='')throw new RuntimeException('Khu vực cần có mã và tên.');
    $q=$db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=?');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
@@ -47,6 +48,27 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
    $q=$db->prepare('SELECT id FROM project_buildings WHERE project_id=? AND code=?');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
    if($targetId)$db->prepare('UPDATE project_buildings SET area_id=?,name=?,source_schedule_id=?,source_task_id=? WHERE id=?')->execute([$areaId?:null,$name,$scheduleId,$taskId,$targetId]);
    else{$db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order,source_schedule_id,source_task_id) VALUES(?,?,?,?,?,?,?)')->execute([$pid,$areaId?:null,$code,$name,(int)$task['sort_order'],$scheduleId,$taskId]);$targetId=(int)$db->lastInsertId();}
+  }elseif($type==='contract_package'){
+   if($code===''||$name==='')throw new RuntimeException('Gói thầu cần có mã và tên.');
+   $areaId=(int)($post['area_id']??0);$buildingId=(int)($post['building_id']??0);
+   if($areaId){$q=$db->prepare('SELECT id,code FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$pid]);$area=$q->fetch();if(!$area)throw new RuntimeException('Khu vực của gói thầu không thuộc Project.');$parentCode=(string)$area['code'];}
+   if($buildingId){$q=$db->prepare('SELECT id,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$pid]);$building=$q->fetch();if(!$building)throw new RuntimeException('Công trình của gói thầu không thuộc Project.');if($areaId&&(int)$building['area_id']>0&&(int)$building['area_id']!==$areaId)throw new RuntimeException('Công trình không thuộc khu vực đã chọn.');}
+   $q=$db->prepare('SELECT id FROM project_contract_packages WHERE project_id=? AND package_code=?');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
+   if($targetId)$db->prepare('UPDATE project_contract_packages SET package_name=?,area_id=?,building_id=?,source_schedule_id=?,source_task_id=?,active=1 WHERE id=?')->execute([$name,$areaId?:null,$buildingId?:null,$scheduleId,$taskId,$targetId]);
+   else{$db->prepare('INSERT INTO project_contract_packages(project_id,package_code,package_name,area_id,building_id,source_schedule_id,source_task_id,created_by) VALUES(?,?,?,?,?,?,?,?)')->execute([$pid,$code,$name,$areaId?:null,$buildingId?:null,$scheduleId,$taskId,$uid]);$targetId=(int)$db->lastInsertId();}
+   $targetCode=$code;$targetName=$name;
+  }elseif($type==='contractor'){
+   $companyId=(int)($post['contractor_company_id']??0);
+   if($companyId){$cq=$db->prepare('SELECT id,contractor_code,contractor_name FROM contractor_companies WHERE id=? AND active=1');$cq->execute([$companyId]);$company=$cq->fetch();if(!$company)throw new RuntimeException('Nhà thầu trong danh bạ không còn hiệu lực.');$code=(string)$company['contractor_code'];$name=(string)$company['contractor_name'];}
+   if($code===''||$name==='')throw new RuntimeException('Nhà thầu cần có mã và tên hoặc chọn trong danh bạ.');
+   $q=$db->prepare('SELECT id FROM project_contractors WHERE project_id=? AND contractor_code=?');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
+   if($targetId)$db->prepare('UPDATE project_contractors SET contractor_company_id=COALESCE(?,contractor_company_id),contractor_name=?,active=1 WHERE id=?')->execute([$companyId?:null,$name,$targetId]);
+   else{$db->prepare('INSERT INTO project_contractors(project_id,contractor_company_id,contractor_code,contractor_name,created_by) VALUES(?,?,?,?,?)')->execute([$pid,$companyId?:null,$code,$name,$uid]);$targetId=(int)$db->lastInsertId();}
+   $packageId=(int)($post['contract_package_id']??0);if(!$packageId)$packageId=ps_nearest_mapping_target($db,$taskId,$pid,'contract_package');
+   if(!$packageId)throw new RuntimeException('Hãy chọn hoặc ánh xạ nhà thầu bên dưới một nhánh Gói thầu.');
+   $pq=$db->prepare('SELECT id FROM project_contract_packages WHERE id=? AND project_id=? AND active=1');$pq->execute([$packageId,$pid]);if(!$pq->fetchColumn())throw new RuntimeException('Gói thầu không thuộc Project hoặc đã ngừng hiệu lực.');
+   $db->prepare('UPDATE project_contract_packages SET contractor_id=? WHERE id=? AND project_id=?')->execute([$targetId,$packageId,$pid]);
+   $targetCode=$code;$targetName=$name;
   }elseif($type==='stage'){
    if($code===''||$name==='')throw new RuntimeException('Giai đoạn cần có mã và tên.');
    $q=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? ORDER BY active DESC,id LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
@@ -56,8 +78,9 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
    $targetId=(int)($post['discipline_id']??0);$q=$db->prepare('SELECT id,code,name FROM disciplines WHERE id=? AND active=1');$q->execute([$targetId]);$d=$q->fetch();if(!$d)throw new RuntimeException('Chọn bộ môn hợp lệ.');
    $targetCode=(string)$d['code'];$targetName=(string)$d['name'];
    $db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)')->execute([$pid,$targetId]);
-   $stageId=(int)($post['stage_id']??0);if(!$stageId)$stageId=ps_nearest_stage($db,$taskId,$pid);
-   if($stageId){ps_get_stage($db,$pid,$stageId);$db->prepare("INSERT INTO project_stage_disciplines(project_id,stage_id,discipline_id,source_schedule_id,source_task_id,confirmed_by,active) VALUES(?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE source_schedule_id=VALUES(source_schedule_id),source_task_id=VALUES(source_task_id),confirmed_by=VALUES(confirmed_by),confirmed_at=NOW(),active=1")->execute([$pid,$stageId,$targetId,$scheduleId,$taskId,$uid]);}
+   $packageId=(int)($post['contract_package_id']??0);if(!$packageId)$packageId=ps_nearest_mapping_target($db,$taskId,$pid,'contract_package');
+   if($packageId){$pq=$db->prepare('SELECT id FROM project_contract_packages WHERE id=? AND project_id=? AND active=1');$pq->execute([$packageId,$pid]);if(!$pq->fetchColumn())throw new RuntimeException('Gói thầu không thuộc Project hoặc đã ngừng hiệu lực.');$db->prepare("INSERT INTO project_package_disciplines(project_id,package_id,discipline_id,source_schedule_id,source_task_id,confirmed_by,active) VALUES(?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE source_schedule_id=VALUES(source_schedule_id),source_task_id=VALUES(source_task_id),confirmed_by=VALUES(confirmed_by),confirmed_at=NOW(),active=1")->execute([$pid,$packageId,$targetId,$scheduleId,$taskId,$uid]);}
+   else{$stageId=(int)($post['stage_id']??0);if(!$stageId)$stageId=ps_nearest_stage($db,$taskId,$pid);if($stageId){ps_get_stage($db,$pid,$stageId);$db->prepare("INSERT INTO project_stage_disciplines(project_id,stage_id,discipline_id,source_schedule_id,source_task_id,confirmed_by,active) VALUES(?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE source_schedule_id=VALUES(source_schedule_id),source_task_id=VALUES(source_task_id),confirmed_by=VALUES(confirmed_by),confirmed_at=NOW(),active=1")->execute([$pid,$stageId,$targetId,$scheduleId,$taskId,$uid]);}}
   }elseif($type==='consultant'){
    $companyId=(int)($post['company_id']??0);
    if($companyId){$cq=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$cq->execute([$companyId]);$company=$cq->fetch();if(!$company)throw new RuntimeException('TVTK trong danh bạ dùng chung không còn hiệu lực.');$code=(string)$company['company_code'];$name=(string)$company['company_name'];}
