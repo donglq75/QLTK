@@ -530,7 +530,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         $pageItemId=(string)$page['page_onedrive_item_id'];
         $sameSourceAndPage=($sourceItemId!==''&&$sourceItemId===$pageItemId);
         if(!$sourceAlreadyFiled){
-            $sourceOldName=(string)$source['file_name'];$sourceNewName='TVTK_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$source['source_name']));
+            $sourceOldName=(string)$source['file_name'];$sourcePrefix=($draft['scope_type']??'design')==='construction'?'NHA_THAU_':'TVTK_';$sourceNewName=$sourcePrefix.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$source['source_name']));
             $sourceMoved=ucd_od_move_rename($sourceItemId,$byFolder,$sourceNewName,$od);
             $moved[]=['id'=>$sourceItemId,'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$sourceOldName];
             $sourceItemId=(string)($sourceMoved['id']??$sourceItemId);
@@ -538,7 +538,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
             $si->execute([$group,(int)$draft['project_id'],(string)$source['source_name'],(string)($sourceMoved['name']??$sourceNewName),(int)$source['file_size'],(string)$source['file_sha256'],$sourceItemId,(string)($sourceMoved['webUrl']??$source['onedrive_url']),$byFolder,$userId]);
         }
         if($sameSourceAndPage){
-            // Whole-PDF mode: keep the original in BY TVTK and submit a separate copy.
+            // Whole-PDF mode: keep the original in the source folder (BY TVTK or BY NHA THAU) and submit a separate copy.
             $pageMoved=ucd_od_copy_item($sourceItemId,$pendingFolder,$fileName,$od);
             $createdCopies[]=(string)$pageMoved['id'];
         }else{
