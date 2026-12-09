@@ -298,7 +298,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    }
    $remaining=count($permissions)-$revokedCount;
    if($remaining>0){
-    $_SESSION['release_package_notice']='Link QLTK đã bị vô hiệu hóa. Đã thu hồi '.$revokedCount.'/'.$revokedCount+$remaining.' quyền OneDrive; còn '.$remaining.' quyền cần thử thu hồi lại.';
+    $_SESSION['release_package_notice']='Link QLTK đã bị vô hiệu hóa. Đã thu hồi '.$revokedCount.'/'.count($permissions).' quyền OneDrive; còn '.$remaining.' quyền cần thử thu hồi lại.';
    }else{
     $_SESSION['release_package_notice']='Đã thu hồi link công khai. Link QLTK và các quyền chia sẻ OneDrive đều đã bị vô hiệu hóa.';
    }
