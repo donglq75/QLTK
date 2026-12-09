@@ -25,6 +25,7 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
  $tq=$db->prepare('SELECT t.id,t.schedule_id,t.external_uid,t.task_name,t.outline_level,t.sort_order,s.project_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND t.schedule_id=?');$tq->execute([$taskId,$scheduleId]);$task=$tq->fetch();if(!$task||(int)$task['project_id']!==$pid)throw new RuntimeException('WBS task không thuộc phiên MPP đã chọn.');
  $outlineParts=explode('.',trim((string)$task['outline_number']));array_pop($outlineParts);$parentTask=0;if($outlineParts){$parentQ=$db->prepare('SELECT id FROM project_schedule_tasks WHERE schedule_id=? AND outline_number=? LIMIT 1');$parentQ->execute([$scheduleId,implode('.',$outlineParts)]);$parentTask=(int)$parentQ->fetchColumn();}
  $code=trim((string)($post['target_code']??''));$name=trim((string)($post['target_name']??''));$targetId=0;$targetCode=$code;$targetName=$name;$parentCode='';
+ $oldConsultantQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type='consultant' AND mapping_status='confirmed'");$oldConsultantQ->execute([$taskId,$pid]);$oldConsultantId=(int)$oldConsultantQ->fetchColumn();
  $db->beginTransaction();
  try{
   $db->prepare('UPDATE project_stage_disciplines SET active=0 WHERE source_task_id=?')->execute([$taskId]);
@@ -68,6 +69,7 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
   else throw new RuntimeException('Loại WBS không hợp lệ.');
   $db->prepare("INSERT INTO project_wbs_mappings(schedule_task_id,project_id,parent_schedule_task_id,target_type,mapping_status) VALUES(?,?,?,'unclassified','suggested') ON DUPLICATE KEY UPDATE parent_schedule_task_id=VALUES(parent_schedule_task_id)")->execute([$taskId,$pid,$parentTask?:null]);
   $db->prepare('UPDATE project_wbs_mappings SET target_type=?,target_id=?,target_code=?,target_name=?,parent_code=?,mapping_status=?,mapping_note=?,confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=?')->execute([$type,$targetId?:null,$targetCode,$targetName,$parentCode,$type==='unclassified'?'ignored':'confirmed',trim((string)($post['mapping_note']??'')),$uid,$taskId]);
+  if($oldConsultantId>0&&($type!=='consultant'||$oldConsultantId!==$targetId)){$remain=$db->prepare("SELECT COUNT(*) FROM project_wbs_mappings WHERE project_id=? AND target_type='consultant' AND target_id=? AND mapping_status='confirmed' AND schedule_task_id<>?");$remain->execute([$pid,$oldConsultantId,$taskId]);if((int)$remain->fetchColumn()===0){$db->prepare('UPDATE project_consultant_assignments SET active=0 WHERE project_consultant_id=?')->execute([$oldConsultantId]);$db->prepare('UPDATE project_consultants SET active=0 WHERE id=? AND project_id=?')->execute([$oldConsultantId,$pid]);}}
   $db->commit();
   return $type==='discipline'?'Đã cập nhật bộ môn. Nếu chọn giai đoạn, liên kết bộ môn–giai đoạn cũng đã được lưu.':($type==='consultant'?'Đã cập nhật TVTK và phạm vi phụ trách.':'Đã lưu ánh xạ WBS và cập nhật cấu trúc Project.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
