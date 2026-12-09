@@ -308,7 +308,7 @@ function ucd_get_owned_draft_page(PDO $db,int $draftId,int $pageId): array {
 }
 
 function ucd_list_drafts(PDO $db,int $userId,int $projectId=0): array {
-    $sql="SELECT d.id,d.project_id,d.status,d.updated_at,p.code AS project_code,p.name AS project_name,di.code AS discipline_code,di.name AS discipline_name,ps.stage_code,ps.stage_name,pc.consultant_code,pc.consultant_name,(SELECT COUNT(*) FROM compose_draft_pages x WHERE x.draft_id=d.id) AS page_count,(SELECT COUNT(*) FROM compose_draft_pages x WHERE x.draft_id=d.id AND x.status='submitted') AS submitted_count FROM compose_drafts d JOIN projects p ON p.id=d.project_id JOIN disciplines di ON di.id=d.discipline_id JOIN project_stages ps ON ps.id=d.stage_id JOIN project_consultants pc ON pc.id=d.consultant_id WHERE d.user_id=? AND d.status='draft'";
+    $sql="SELECT d.id,d.project_id,d.scope_type,d.contract_package_id,d.contractor_id,d.status,d.updated_at,p.code AS project_code,p.name AS project_name,di.code AS discipline_code,di.name AS discipline_name,COALESCE(ps.stage_code,'SHOP') AS stage_code,COALESCE(ps.stage_name,'Shop Drawing') AS stage_name,COALESCE(pc.consultant_code,ct.contractor_code) AS consultant_code,COALESCE(pc.consultant_name,ct.contractor_name) AS consultant_name,cp.package_code,cp.package_name,(SELECT COUNT(*) FROM compose_draft_pages x WHERE x.draft_id=d.id) AS page_count,(SELECT COUNT(*) FROM compose_draft_pages x WHERE x.draft_id=d.id AND x.status='submitted') AS submitted_count FROM compose_drafts d JOIN projects p ON p.id=d.project_id JOIN disciplines di ON di.id=d.discipline_id LEFT JOIN project_stages ps ON ps.id=d.stage_id LEFT JOIN project_consultants pc ON pc.id=d.consultant_id LEFT JOIN project_contractors ct ON ct.id=d.contractor_id LEFT JOIN project_contract_packages cp ON cp.id=d.contract_package_id WHERE d.user_id=? AND d.status='draft'";
     $args=[$userId];if($projectId>0){$sql.=' AND d.project_id=?';$args[]=$projectId;}$sql.=' ORDER BY d.updated_at DESC';
     $q=$db->prepare($sql);$q->execute($args);return $q->fetchAll();
 }
@@ -468,7 +468,9 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     $q->execute([$draftId,$group]);$source=$q->fetch();
     if(!$source||empty($source['onedrive_item_id']))ucd_fail('Không tìm thấy PDF nguồn của nhóm trang này trong bản nháp.');
     $title=trim((string)$page['short_title']);$description=(string)($page['description']??'');$changeNote=(string)($page['change_note']??'');
-    $identity=hash('sha256',implode('|',[(string)($draft['scope_type']??'design'),(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)($draft['stage_id']??0),(int)$draft['discipline_id'],(int)($draft['consultant_id']??0),(int)($draft['contract_package_id']??0),(int)($draft['contractor_id']??0),uc_normalize_title($title)]));
+    $identity=($draft['scope_type']??'design')==='construction'
+        ?hash('sha256',implode('|',['construction',(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['discipline_id'],(int)$draft['contract_package_id'],(int)$draft['contractor_id'],uc_normalize_title($title)]))
+        :hash('sha256',implode('|',[(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],uc_normalize_title($title)]));
     if(!empty($draft['update_document_id'])){
         $lockedQ=$db->prepare('SELECT id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1');
         $lockedQ->execute([(int)$draft['update_document_id'],(int)$draft['project_id']]);$locked=$lockedQ->fetch(PDO::FETCH_ASSOC);
