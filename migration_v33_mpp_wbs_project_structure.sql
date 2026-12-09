@@ -54,6 +54,7 @@ CREATE TABLE project_consultant_assignments (
   confirmed_by INT UNSIGNED NULL,
   confirmed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_consultant_scope (project_consultant_id,area_id,building_id,stage_id,discipline_id),
+  UNIQUE KEY uq_pca_source_task (source_task_id),
   KEY idx_pca_project (project_id,active),
   KEY idx_pca_scope (stage_id,discipline_id,active),
   CONSTRAINT fk_pca_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
