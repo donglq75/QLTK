@@ -577,7 +577,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    else{updateDocumentId=0;lockedTitle='';}
    const scopeType=document.getElementById('scope_type');if(scopeType){scopeType.value=d.scope_type||'design';updateScopeFields();}
    ['area_id','building_id','discipline_id','stage_id','consultant_id','contract_package_id','contractor_id'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(d[k]||0);});
-   const pkg=document.getElementById('contract_package_id');if(pkg){const opt=pkg.options[pkg.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),ct=document.getElementById('contractor_id');if(assigned){ct.value=String(assigned);ct.disabled=true;}}
+   const pkg=document.getElementById('contract_package_id');if(pkg){const opt=pkg.options[pkg.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),ct=document.getElementById('contractor_id');if(assigned){ct.value=String(assigned);ct.disabled=true;}else{ct.disabled=false;}}
    rows.innerHTML='';pages.splice(0,pages.length);
    const groups={},existingByGroup={};
    result.pages.forEach((page,index)=>{
