@@ -381,6 +381,24 @@ function qltk_od_create_document_folder(array $project, string $stage, array $di
 }
 
 
+/** Create the standard Shop Drawing folder tree under a construction package. */
+function qltk_od_create_construction_document_folder(array $project,array $package,array $contractor,array $discipline,array $data,array $area=[],array $building=[]):array{
+    $projectFolder=qltk_od_folder_name((string)$project['code'].' - '.(string)$project['name']);
+    $path=[QLTK_ONEDRIVE_FOLDER,'01_DU_AN',$projectFolder,'2. HS thi cong'];
+    if(!empty($area['code']))$path[]=qltk_od_folder_name((string)$area['code'].' - '.(string)($area['name']??''));
+    if(!empty($building['code']))$path[]=qltk_od_folder_name((string)$building['code'].' - '.(string)($building['name']??''));
+    $path[]=qltk_od_folder_name((string)$package['package_code'].' - '.(string)$package['package_name']);
+    $path[]=qltk_od_folder_name((string)$contractor['contractor_code'].' - '.(string)$contractor['contractor_name']);
+    $disciplineFolder=qltk_od_folder_name((string)$discipline['code'].' - '.(string)$discipline['name']);
+    $path[]=$disciplineFolder;
+    $item=qltk_od_ensure_folder($path,$data);
+    $byTvtk=qltk_od_ensure_folder(array_merge($path,['BY NHA THAU']),$data);
+    $pending=qltk_od_ensure_folder(array_merge($path,['PENDING_REVIEW']),$data);
+    $current=qltk_od_ensure_folder(array_merge($path,['CURRENT']),$data);
+    $archive=qltk_od_ensure_folder(array_merge($path,['ARCHIVE']),$data);
+    return ['name'=>$item['name']??$disciplineFolder,'webUrl'=>$item['webUrl']??'','id'=>$item['id']??'','by_tvtk_folder_id'=>$byTvtk['id']??'','pending_folder_id'=>$pending['id']??'','official_folder_id'=>$current['id']??'','archive_folder_id'=>$archive['id']??'','document_folder_id'=>$item['id']??''];
+}
+
 /** Find or create a child folder beneath a known OneDrive item. */
 function qltk_od_ensure_child_folder(string $parentId, string $name, array $data): array {
     $data = qltk_od_token($data);
