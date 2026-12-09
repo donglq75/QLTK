@@ -495,7 +495,7 @@ if($canUpload){
    if(!result.drafts.length){draftList.innerHTML='<span class="scrollnote">Chưa có bản nháp nào của Project này.</span>';return;}
    result.drafts.forEach(d=>{
     const item=document.createElement('div');item.className='draft-item';
-    const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+esc(d.stage_code)+'</b><small>'+esc(d.consultant_code)+' · '+Number(d.page_count)+' trang · cập nhật '+esc(d.updated_at)+'</small>';
+    const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+esc(d.stage_code)+'</b><small>'+(d.scope_type==='construction'?'Gói thầu '+esc(d.package_code||'')+' · Nhà thầu ':'TVTK ')+esc(d.consultant_code||'')+' · '+Number(d.page_count)+' trang · cập nhật '+esc(d.updated_at)+'</small>';
     const actions=document.createElement('div');actions.style.display='flex';actions.style.gap='6px';actions.style.flexWrap='wrap';
     const btn=document.createElement('button');btn.type='button';btn.className='secondary open-draft';btn.dataset.id=d.id;btn.textContent='Mở bản nháp';
     const recover=document.createElement('button');recover.type='button';recover.className='secondary recover-draft';recover.dataset.id=d.id;recover.textContent='Bổ sung PDF nguồn';
