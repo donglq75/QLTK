@@ -83,8 +83,16 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
         $q->execute([$contractorId,$packageId,$projectId]);$package=$q->fetch();if(!$package)ucd_fail('Gói thầu hoặc nhà thầu không thuộc Project, đã ngừng sử dụng, hoặc nhà thầu chưa được gán cho gói.');
         $q=$db->prepare('SELECT COUNT(*) FROM project_package_disciplines WHERE project_id=? AND package_id=? AND discipline_id=? AND active=1');$q->execute([$projectId,$packageId,$disciplineId]);if(!(int)$q->fetchColumn())ucd_fail('Bộ môn chưa được xác nhận tham gia gói thầu trong cấu trúc WBS.');
         $areaId=(int)($package['area_id']??0);$buildingId=(int)($package['building_id']??0);
-        if($areaId){$q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];}
-        if($buildingId){$q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];}
+        if($buildingId){
+            $q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];
+            if(!$building)ucd_fail('Công trình gắn với gói thầu không thuộc Project hiện tại.');
+            if($areaId&&(int)($building['area_id']??0)!==$areaId)ucd_fail('Khu vực và công trình gắn với gói thầu không khớp nhau.');
+            if(!$areaId)$areaId=(int)($building['area_id']??0);
+        }
+        if($areaId){
+            $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];
+            if(!$area)ucd_fail('Khu vực gắn với gói thầu không thuộc Project hiện tại.');
+        }
         $stage=['id'=>null,'stage_code'=>'SHOP','stage_name'=>'Shop Drawing'];
         $consultant=['id'=>null,'consultant_code'=>$package['contractor_code'],'consultant_name'=>$package['contractor_name']];
         return ['scope_type'=>'construction','project_id'=>$projectId,'area_id'=>$areaId?:null,'building_id'=>$buildingId?:null,'discipline_id'=>$disciplineId,'stage_id'=>null,'consultant_id'=>null,'contract_package_id'=>$packageId,'contractor_id'=>$contractorId,'package'=>$package,'contractor'=>['id'=>$contractorId,'contractor_code'=>$package['contractor_code'],'contractor_name'=>$package['contractor_name']],'project'=>$project,'stage'=>$stage,'discipline'=>$discipline,'consultant'=>$consultant,'area'=>$area,'building'=>$building];
