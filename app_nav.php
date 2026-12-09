@@ -53,6 +53,9 @@ function qltk_nav_items(array $roles, string $active): array {
         }
         $add('release_hub','Gói & sản phẩm phát hành','release_packages.php','Phát hành');
     }
+    if ($roles['admin'] || $roles['project_lead'] || $roles['director']) {
+        $add('onedrive_requests','Đề xuất cấu trúc OneDrive','onedrive_structure_requests.php','Quản trị');
+    }
     if ($roles['admin']) {
         $add('users','Tài khoản & phân quyền','user_management.php','Quản trị');
         $add('disciplines','Danh mục bộ môn','index.php?page=disciplines','Quản trị');
