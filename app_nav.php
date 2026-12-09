@@ -38,7 +38,6 @@ function qltk_nav_items(array $roles, string $active): array {
     } elseif ($roles['specialist'] || $roles['director']) {
         $add('schedule','Tiến độ MPP','schedule.php','Dự án');
     }
-    $add('consultants','Hồ sơ TVTK dùng chung','consultant_catalog.php','Dự án');
     if ($roles['admin'] || $roles['specialist']) {
         $add('upload','Tiếp nhận & quản lý hồ sơ','upload_compose.php','Hồ sơ thiết kế');
         $add('resubmit','Hồ sơ bị trả lại · nộp lại','resubmit_rejected.php','Hồ sơ thiết kế');
@@ -58,7 +57,6 @@ function qltk_nav_items(array $roles, string $active): array {
     }
     if ($roles['admin']) {
         $add('users','Tài khoản & phân quyền','user_management.php','Quản trị');
-        $add('disciplines','Danh mục bộ môn','index.php?page=disciplines','Quản trị');
         $add('onedrive','Kết nối OneDrive','index.php?page=onedrive','Quản trị');
     } elseif ($roles['director']) {
         $add('users','Tài khoản & phân vai','user_management.php','Quản trị');
