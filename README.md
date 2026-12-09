@@ -53,6 +53,15 @@ Nếu PHP không thể đọc `schema.sql`, hoặc hosting không cho chạy câ
 
 Sau khi cập nhật mã nguồn, chạy `migration_v5_project_schedule_onedrive.sql` một lần trong phpMyAdmin trên database QLTK. Migration bổ sung liên kết thư mục OneDrive cho dự án/hồ sơ và các bảng lưu lịch sử nhập tiến độ Project, đầu việc và quan hệ predecessor. Không chạy lại migration nếu các cột/bảng đã tồn tại.
 
+## Cấu trúc Project theo MPP/WBS và gói thầu thi công
+
+Sau khi cập nhật mã nguồn tương ứng, chạy lần lượt các migration còn thiếu theo thứ tự phiên bản:
+
+- `migration_v33_mpp_wbs_project_structure.sql`: bổ sung liên kết WBS cha–con, quan hệ bộ môn–giai đoạn và phạm vi TVTK theo khu vực/công trình/giai đoạn/bộ môn.
+- `migration_v34_construction_packages_contractors.sql`: bổ sung danh mục nhà thầu, gói thầu thi công và bộ môn trong từng gói Shop Drawing.
+
+Chỉ chạy mỗi migration một lần trên đúng database QLTK sau khi sao lưu. Không chạy lại nếu các bảng/cột đã tồn tại. Với dữ liệu MPP cũ, cần rà soát và lưu lại các nhánh WBS bộ môn để hệ thống ghi nhận quan hệ cha–con chính xác; không tự suy đoán các liên kết lịch sử.
+
 ## Tiến độ Project và OneDrive
 
 - Mở mục **Tiến độ Project** để nhập file XML được xuất từ Microsoft Project. File `.mpp` cần được mở bằng Microsoft Project và xuất thành XML trước khi nhập.
