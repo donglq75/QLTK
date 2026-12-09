@@ -575,7 +575,13 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         $db->commit();
         $notify=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
         $notify->execute([(int)$draft['project_id'],$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
-        if($leadIds){try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$scope['project']['code']." · ".$scope['project']['name']."\nBản vẽ: ".$title."\nBộ môn: ".$scope['discipline']['name']."\nGiai đoạn: ".$scope['stage']['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}catch(Throwable $ne){error_log('QLTK draft submission notification: '.$ne->getMessage());}}
+        if($leadIds){
+            $scopeNotice=$isConstruction
+                ? "Gói thầu: ".$scope['package']['package_name']."\nNhà thầu: ".$scope['contractor']['contractor_name']
+                : "Giai đoạn: ".$scope['stage']['stage_name'];
+            try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$scope['project']['code']." · ".$scope['project']['name']."\nBản vẽ: ".$title."\nBộ môn: ".$scope['discipline']['name']."\n".$scopeNotice."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}
+            catch(Throwable $ne){error_log('QLTK draft submission notification: '.$ne->getMessage());}
+        }
         return ['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>count($editables)];
     }catch(Throwable $e){
         if($db->inTransaction())$db->rollBack();
