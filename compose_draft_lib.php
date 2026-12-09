@@ -538,12 +538,14 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         $pageItemId=(string)$page['page_onedrive_item_id'];
         $sameSourceAndPage=($sourceItemId!==''&&$sourceItemId===$pageItemId);
         if(!$sourceAlreadyFiled){
-            $sourceOldName=(string)$source['file_name'];$sourcePrefix=($draft['scope_type']??'design')==='construction'?'NHA_THAU_':'TVTK_';$sourceNewName=$sourcePrefix.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',basename((string)$source['source_name']));
-            $sourceMoved=ucd_od_move_rename($sourceItemId,$byFolder,$sourceNewName,$od);
+            $sourceOldName=(string)$source['file_name'];$sourceNewName=basename((string)$source['source_name']);
+            $sourceTargetFolder=$byFolder;
+            if(($draft['scope_type']??'design')==='construction'){$sourceGroupFolder=qltk_od_ensure_child_folder($byFolder,'HS_'.$group,$od);$sourceTargetFolder=(string)($sourceGroupFolder['id']??'');if($sourceTargetFolder==='')ucd_fail('Không tạo được thư mục lưu bộ file gốc của nhà thầu.');}
+            $sourceMoved=ucd_od_move_rename($sourceItemId,$sourceTargetFolder,$sourceNewName,$od);
             $moved[]=['id'=>$sourceItemId,'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$sourceOldName];
             $sourceItemId=(string)($sourceMoved['id']??$sourceItemId);
             $si=$db->prepare('INSERT INTO document_submission_sources(submission_group_key,project_id,source_name,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url,onedrive_folder_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?)');
-            $si->execute([$group,(int)$draft['project_id'],(string)$source['source_name'],(string)($sourceMoved['name']??$sourceNewName),(int)$source['file_size'],(string)$source['file_sha256'],$sourceItemId,(string)($sourceMoved['webUrl']??$source['onedrive_url']),$byFolder,$userId]);
+            $si->execute([$group,(int)$draft['project_id'],(string)$source['source_name'],(string)($sourceMoved['name']??$sourceNewName),(int)$source['file_size'],(string)$source['file_sha256'],$sourceItemId,(string)($sourceMoved['webUrl']??$source['onedrive_url']),$sourceTargetFolder,$userId]);
         }
         if($sameSourceAndPage){
             // Whole-PDF mode: keep the original in the source folder (BY TVTK or BY NHA THAU) and submit a separate copy.
