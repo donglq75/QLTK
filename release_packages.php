@@ -222,6 +222,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='create_public_link'){
    if($pkg['status']!=='released')rp_fail('Chỉ gói đã phát hành mới được cấp link công khai.');
    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được cấp link công khai.');
+   $pendingShareQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
+   $pendingShareQ->execute([$id]);
+   if((int)$pendingShareQ->fetchColumn()>0)rp_fail('Gói còn quyền chia sẻ OneDrive cũ chưa thu hồi. Hãy hoàn tất thu hồi trước khi tạo link mới.');
    $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))rp_fail('Không xác định được tên miền để tạo link.');
    // Create anonymous OneDrive view links for every immutable package file.
    // If tenant policy blocks anonymous sharing, do not issue a public QLTK URL.
@@ -291,10 +294,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    }
    unset($_SESSION['release_public_link_url']);
    if($hadPublicToken||$permissions){
-    $details='Đã vô hiệu hóa link QLTK; thu hồi OneDrive '.$revokedCount.'/'.count($permissions).' quyền.';
-    $eventKey=$revokeErrors?'public_link_revocation_partial':'public_link_revoked';
-    $event=$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,?,'released','released',?,?)");
-    $event->execute([$id,$eventKey,$userId,$details]);
+    try{
+     $details='Đã vô hiệu hóa link QLTK; thu hồi OneDrive '.$revokedCount.'/'.count($permissions).' quyền.';
+     $eventKey=$revokeErrors?'public_link_revocation_partial':'public_link_revoked';
+     $event=$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,?,'released','released',?,?)");
+     $event->execute([$id,$eventKey,$userId,$details]);
+    }catch(Throwable $eventError){error_log('[QLTK_PUBLIC_REVOKE_EVENT] '.$eventError->getMessage());}
    }
    $remaining=count($permissions)-$revokedCount;
    if($remaining>0){
