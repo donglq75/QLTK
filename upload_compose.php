@@ -364,7 +364,7 @@ if($canUpload){
 </section>
 <?php if($canUpload&&$projectId):?>
 <section class="card">
-<h2>2. Chọn PDF TVTK đã nộp</h2>
+<h2>2. Chọn PDF nguồn từ TVTK / nhà thầu</h2>
 <p class="muted">Có thể chọn nhiều PDF. Chọn cách tiếp nhận phù hợp với từng đợt hồ sơ: tách từng trang để quản lý bản vẽ riêng, hoặc giữ nguyên PDF như một hồ sơ thống nhất (phù hợp với Concept).</p>
 <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" checked style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
 <input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote">Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
@@ -472,6 +472,8 @@ if($canUpload){
   document.querySelectorAll('.design-scope-field').forEach(el=>{el.style.display=construction?'none':'';});
   document.getElementById('contract_package_id').parentElement.style.display=construction?'':'none';
   document.getElementById('contractor_id').parentElement.style.display=construction?'':'none';
+  document.getElementById('area_id').parentElement.style.display=construction?'none':'';
+  document.getElementById('building_id').parentElement.style.display=construction?'none':'';
   document.getElementById('stage_id').required=!construction;document.getElementById('consultant_id').required=!construction;
   document.getElementById('contract_package_id').required=construction;document.getElementById('contractor_id').required=construction;
  }
