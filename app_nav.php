@@ -26,7 +26,8 @@ function qltk_nav_items(array $roles, string $active): array {
     $items = [];
     $add = static function (string $key, string $label, string $url, string $group) use (&$items, $active): void {
         foreach ($items as $existing) if ($existing['key'] === $key) return;
-        $items[] = ['key'=>$key,'label'=>$label,'url'=>$url,'group'=>$group,'active'=>$active===$key];
+        $isActive = $active === $key || ($key === 'release_hub' && in_array($active, ['releases','products'], true));
+        $items[] = ['key'=>$key,'label'=>$label,'url'=>$url,'group'=>$group,'active'=>$isActive];
     };
     $add('dashboard','Tổng quan công việc','dashboard.php','Tổng quan');
     if ($roles['admin'] || $roles['project_lead']) {
@@ -46,10 +47,11 @@ function qltk_nav_items(array $roles, string $active): array {
     if ($roles['admin'] || $roles['specialist'] || $roles['project_lead'] || $roles['director']) {
         $add('current_drawings','Bản vẽ CURRENT toàn dự án','specialist_current_drawings.php','Hồ sơ thiết kế');
     }
-    if ($roles['admin'] || $roles['project_lead'] || $roles['director']) {
-        $add('review','Hàng đợi duyệt hồ sơ','document_review.php','Hồ sơ thiết kế');
-        $add('releases','Gói phát hành','release_packages.php','Hồ sơ thiết kế');
-        $add('products','Sản phẩm phát hành','released_products.php','Hồ sơ thiết kế');
+    if ($roles['admin'] || $roles['specialist'] || $roles['project_lead'] || $roles['director']) {
+        if ($roles['admin'] || $roles['project_lead'] || $roles['director']) {
+            $add('review','Hàng đợi duyệt hồ sơ','document_review.php','Hồ sơ thiết kế');
+        }
+        $add('release_hub','Gói & sản phẩm phát hành','release_packages.php','Phát hành');
     }
     if ($roles['admin']) {
         $add('users','Tài khoản & phân quyền','user_management.php','Quản trị');
@@ -76,6 +78,20 @@ function qltk_render_document_tabs(string $active): void {
     echo '<nav class="qltk-doc-tabs" aria-label="Quản lý hồ sơ">';
     foreach ($tabs as $tab) {
         $class = $tab[0] === $active ? 'qltk-doc-tab active' : 'qltk-doc-tab';
+        echo '<a class="'.$class.'" href="'.$tab[2].'"'.($tab[0] === $active ? ' aria-current="page"' : '').'>'.htmlspecialchars($tab[1],ENT_QUOTES,'UTF-8').'</a>';
+    }
+    echo '</nav>';
+}
+
+function qltk_render_release_tabs(string $active): void {
+    $tabs = [
+        ['releases','Quản lý gói & link','release_packages.php'],
+        ['products','Sản phẩm đã phát hành','released_products.php'],
+    ];
+    echo '<style>.qltk-release-tabs{display:flex;gap:7px;overflow-x:auto;margin:14px auto 18px;padding:4px 0;border-bottom:1px solid #dce4ee}.qltk-release-tab{white-space:nowrap;padding:10px 14px;border-radius:9px 9px 0 0;text-decoration:none;color:#52657c;font-size:13px;font-weight:700;border:1px solid transparent}.qltk-release-tab:hover{background:#f1f5fa}.qltk-release-tab.active{color:#1556a2;background:#eaf2fc;border-color:#d7e5f7;border-bottom-color:#eaf2fc}</style>';
+    echo '<nav class="qltk-release-tabs" aria-label="Phát hành">';
+    foreach ($tabs as $tab) {
+        $class = $tab[0] === $active ? 'qltk-release-tab active' : 'qltk-release-tab';
         echo '<a class="'.$class.'" href="'.$tab[2].'"'.($tab[0] === $active ? ' aria-current="page"' : '').'>'.htmlspecialchars($tab[1],ENT_QUOTES,'UTF-8').'</a>';
     }
     echo '</nav>';
