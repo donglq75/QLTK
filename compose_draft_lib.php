@@ -118,7 +118,13 @@ function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, arr
     try{
         if(($scope['scope_type']??'design')==='construction'){
             $package=$scope['package'];$contractor=$scope['contractor'];
-            $folder=qltk_od_ensure_folder([QLTK_ONEDRIVE_FOLDER,'01_DU_AN',qltk_od_folder_name((string)$scope['project']['code'].' - '.(string)$scope['project']['name']),'2. HS thi cong',qltk_od_folder_name((string)$package['package_code'].' - '.(string)$package['package_name']),qltk_od_folder_name((string)$contractor['contractor_code'].' - '.(string)$contractor['contractor_name']),'0. BẢN NHÁP','DRAFT_'.$draftId.'_'.date('Ymd_His')],$od);
+            $draftPath=[QLTK_ONEDRIVE_FOLDER,'01_DU_AN',qltk_od_folder_name((string)$scope['project']['code'].' - '.(string)$scope['project']['name']),'2. HS thi cong'];
+            if(!empty($scope['area']['code']))$draftPath[]=qltk_od_folder_name((string)$scope['area']['code'].' - '.(string)$scope['area']['name']);
+            if(!empty($scope['building']['code']))$draftPath[]=qltk_od_folder_name((string)$scope['building']['code'].' - '.(string)$scope['building']['name']);
+            $draftPath[]=qltk_od_folder_name((string)$package['package_code'].' - '.(string)$package['package_name']);
+            $draftPath[]=qltk_od_folder_name((string)$contractor['contractor_code'].' - '.(string)$contractor['contractor_name']);
+            $draftPath[]='0. BẢN NHÁP';$draftPath[]='DRAFT_'.$draftId.'_'.date('Ymd_His');
+            $folder=qltk_od_ensure_folder($draftPath,$od);
         }else{
             $stageQ=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$stageQ->execute([$scope['project_id']]);$projectStages=$stageQ->fetchAll();
             $path=qltk_od_project_discipline_path($scope['project'],(string)$scope['stage']['stage_name'],$scope['discipline'],$projectStages);
