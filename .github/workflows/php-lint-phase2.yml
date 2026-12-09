@@ -26,6 +26,7 @@ jobs:
           php -l specialist_current_drawings.php
           php -l onedrive_lib.php
           php -l project_structure.php
+          php -l onedrive_structure_requests.php
           php -l release_packages.php
           php -l released_products.php
           php -l public_release.php
