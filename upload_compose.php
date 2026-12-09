@@ -779,6 +779,17 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  async function sendOne(i,fromBatch=false){
   const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]'),state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');
   if(!p||p.uploaded||uploadBusy||(batchRunning&&!fromBatch))return;
+  const constructionScope=document.getElementById('scope_type').value==='construction';
+  // Shop Drawing must use Compose Draft so it can resolve package/contractor
+  // and OneDrive folders; the legacy direct-upload endpoint is design-only.
+  if(constructionScope&&!p.draftPageId){
+   state.textContent='Đang chuẩn bị bản nháp Shop Drawing trên OneDrive…';
+   const prepared=await saveDraftAll();
+   if(!prepared||!p.draftPageId){
+    state.textContent='Chưa chuẩn bị được bản nháp Shop Drawing. Hãy kiểm tra lỗi lưu nháp rồi thử lại.';
+    state.className='page-state fail';p.failed=true;retry.hidden=false;return;
+   }
+  }
   if(p.uncertain){
    const state=row.querySelector('.page-state'),retry=row.querySelector('.retry-one');uploadBusy=true;retry.disabled=true;state.textContent='Đang kiểm tra trạng thái trên máy chủ…';refreshOverall();
    try{const check=await waitForLegacyPage(p,5);if(check.state==='submitted'){markPageUploaded(p,row,check);return;}if(check.state==='processing'){state.textContent='Máy chủ vẫn đang xử lý. Chưa gửi lại để tránh tạo phiên bản trùng.';retry.textContent='Kiểm tra trạng thái';return;}p.uncertain=false;p.failed=false;}
@@ -793,7 +804,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
   if(!title){row.querySelector('.ptitle').focus();overall.textContent='Hãy nhập tên cho bản vẽ này trước khi gửi.';return;}
   const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
-  if(!discipline||!stage||!consultant){overall.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  if(!discipline||(!constructionScope&&(!stage||!consultant))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;retry.disabled=true;retry.hidden=true;
   state.textContent='Đang tải lên…';state.className='page-state';refreshOverall();
   const fd=new FormData();
@@ -844,8 +855,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   if(!selected.length){overall.textContent='Bạn chưa chọn trang nào để gửi.';return;}
   const missing=selected.find(row=>!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ được chọn chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
-  const discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
-  if(!discipline||!stage||!consultant){overall.textContent='Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  const discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value,constructionScope=document.getElementById('scope_type').value==='construction';
+  if(!discipline||(!constructionScope&&(!stage||!consultant))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   // Keep the duplicate guard, then submit each checked page through the exact
   // same sendOne() path used by its individual button (including HTTP 303 retry).
   const seenDraftIds=new Set(),seenSourcePages=new Set();
