@@ -35,10 +35,38 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page' ,'reconcile_upload_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['create_project_contractor','assign_package_contractor','chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page' ,'reconcile_upload_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
+
+  if((string)($_POST['action']??'')==='create_project_contractor'){
+   $pid=(int)($_POST['project_id']??0);$did=(int)($_POST['discipline_id']??0);
+   $code=strtoupper(trim((string)($_POST['contractor_code']??'')));$name=trim((string)($_POST['contractor_name']??''));
+   if($pid<1||$did<1||$code===''||$name==='')throw new RuntimeException('Hãy nhập mã viết tắt, tên nhà thầu và chọn bộ môn.');
+   if(strlen($code)>60||(function_exists('mb_strlen')?mb_strlen($name,'UTF-8'):strlen($name))>190)throw new RuntimeException('Mã nhà thầu tối đa 60 ký tự, tên tối đa 190 ký tự.');
+   if(!preg_match('/^[A-Z0-9._-]+$/',$code))throw new RuntimeException('Mã viết tắt chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.');
+   if(!uc_can_project($db,$userId,$isAdmin,$pid,$did))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn này.');
+   $dup=$db->prepare('SELECT id,contractor_code,contractor_name FROM project_contractors WHERE project_id=? AND active=1 AND (contractor_code=? OR LOWER(contractor_name)=LOWER(?)) LIMIT 1');
+   $dup->execute([$pid,$code,$name]);$existing=$dup->fetch();
+   if($existing){
+    if(strcasecmp((string)$existing['contractor_code'],$code)!==0||strcasecmp((string)$existing['contractor_name'],$name)!==0)throw new RuntimeException('Đã có nhà thầu trùng mã hoặc tên. Hãy chọn bản ghi có sẵn trong danh sách.');
+    uc_json(['ok'=>true,'contractor'=>['id'=>(int)$existing['id'],'code'=>(string)$existing['contractor_code'],'name'=>(string)$existing['contractor_name'],'existing'=>true]]);
+   }
+   $ins=$db->prepare('INSERT INTO project_contractors(project_id,contractor_code,contractor_name,created_by) VALUES(?,?,?,?)');
+   $ins->execute([$pid,$code,$name,$userId]);
+   uc_json(['ok'=>true,'contractor'=>['id'=>(int)$db->lastInsertId(),'code'=>$code,'name'=>$name,'existing'=>false]]);
+  }
+  if((string)($_POST['action']??'')==='assign_package_contractor'){
+   $pid=(int)($_POST['project_id']??0);$did=(int)($_POST['discipline_id']??0);$packageId=(int)($_POST['contract_package_id']??0);$contractorId=(int)($_POST['contractor_id']??0);
+   if(!uc_can_project($db,$userId,$isAdmin,$pid,$did))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn này.');
+   $valid=$db->prepare('SELECT id FROM project_contractors WHERE id=? AND project_id=? AND active=1');$valid->execute([$contractorId,$pid]);if(!$valid->fetchColumn())throw new RuntimeException('Nhà thầu không thuộc Project này hoặc đã ngừng sử dụng.');
+   $up=$db->prepare('UPDATE project_contract_packages SET contractor_id=? WHERE id=? AND project_id=? AND active=1 AND (contractor_id IS NULL OR contractor_id=?)');
+   $up->execute([$contractorId,$packageId,$pid,$contractorId]);
+   $check=$db->prepare('SELECT contractor_id FROM project_contract_packages WHERE id=? AND project_id=? AND active=1');$check->execute([$packageId,$pid]);$assigned=$check->fetchColumn();
+   if(!$assigned||(int)$assigned!==$contractorId)throw new RuntimeException('Gói thầu đã được gán cho nhà thầu khác. Hãy kiểm tra danh mục gói thầu.');
+   uc_json(['ok'=>true,'contractor_id'=>$contractorId]);
+  }
   if((string)($_POST['action']??'')==='chunk_upload'){
    $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
    if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
@@ -351,7 +379,7 @@ if($canUpload){
 <div class="grid" id="metadataFields">
 <label>Loại hồ sơ<select id="scope_type"><option value="design" <?=(!$updateDocument||empty($updateDocument['project_contract_package_id']))?'selected':''?>>Hồ sơ thiết kế</option><option value="construction" <?=($updateDocument&&!empty($updateDocument['project_contract_package_id']))?'selected':''?>>Shop Drawing / hồ sơ thi công</option></select></label>
 <label>Gói thầu thi công<select id="contract_package_id"><option value="">-- Chọn gói thầu --</option><?php foreach($contractPackages as $cp):?><option value="<?=uch($cp['id'])?>" data-contractor="<?=uch($cp['contractor_id']??0)?>" <?=($updateDocument&&(int)$updateDocument['project_contract_package_id']===(int)$cp['id'])?'selected':''?>><?=uch($cp['package_code'].' · '.$cp['package_name'])?></option><?php endforeach?></select></label>
-<label>Nhà thầu thi công<select id="contractor_id"><option value="">-- Chọn nhà thầu --</option><?php foreach($contractors as $ct):?><option value="<?=uch($ct['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_contractor_id']===(int)$ct['id'])?'selected':''?>><?=uch($ct['contractor_code'].' · '.$ct['contractor_name'])?></option><?php endforeach?></select></label>
+<label>Nhà thầu thi công<select id="contractor_id"><option value="">-- Chọn nhà thầu --</option><?php foreach($contractors as $ct):?><option value="<?=uch($ct['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_contractor_id']===(int)$ct['id'])?'selected':''?>><?=uch($ct['contractor_code'].' · '.$ct['contractor_name'])?></option><?php endforeach?></select><button type="button" id="addContractor" class="secondary" style="margin-top:6px;padding:7px 10px">＋ Thêm nhà thầu vào danh mục dự án</button><span class="scrollnote">Danh mục dùng chung trong Project; CV thêm một lần, các bộ môn khác có thể chọn lại.</span></label>
 <label>Khu vực<select id="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=uch($a['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_area_id']===(int)$a['id'])?'selected':''?>><?=uch($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></label>
 <label>Công trình<select id="building_id"><option value="0">-- Không chọn --</option><?php foreach($buildings as $b):?><option value="<?=uch($b['id'])?>" data-area="<?=uch($b['area_id'])?>" <?=($updateDocument&&(int)$updateDocument['project_building_id']===(int)$b['id'])?'selected':''?>><?=uch($b['code'].' · '.$b['name'])?></option><?php endforeach?></select></label>
 <label>Bộ môn<select id="discipline_id" required><option value="">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=uch($d['id'])?>" <?=($updateDocument&&(int)$updateDocument['discipline_id']===(int)$d['id'])?'selected':''?>><?=uch($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></label>
@@ -488,7 +516,23 @@ if($canUpload){
  }
  document.getElementById('contract_package_id').addEventListener('change',function(){
   const opt=this.options[this.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),contractor=document.getElementById('contractor_id');
-  if(assigned){contractor.value=String(assigned);contractor.disabled=true;}else{contractor.disabled=false;}
+  contractor.value=assigned?String(assigned):'';contractor.disabled=!!assigned;
+ });
+ async function assignSelectedContractor(){
+  const packageId=document.getElementById('contract_package_id').value,contractor=document.getElementById('contractor_id'),contractorId=contractor.value,disciplineId=document.getElementById('discipline_id').value;
+  if(!packageId||!contractorId||!disciplineId)return;
+  const fd=new FormData();fd.append('action','assign_package_contractor');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('discipline_id',disciplineId);fd.append('contract_package_id',packageId);fd.append('contractor_id',contractorId);
+  try{await postCompose(fd);document.querySelector('#contract_package_id option:checked').dataset.contractor=contractorId;contractor.disabled=true;}catch(err){alert(err.message);contractor.value='';}
+ }
+ document.getElementById('contractor_id').addEventListener('change',assignSelectedContractor);
+ const addContractorButton=document.getElementById('addContractor');
+ if(addContractorButton)addContractorButton.addEventListener('click',async function(){
+  const disciplineId=document.getElementById('discipline_id').value;if(!disciplineId){alert('Hãy chọn bộ môn trước khi thêm nhà thầu.');return;}
+  const code=prompt('Mã viết tắt nhà thầu (ví dụ AND):');if(code===null||!code.trim())return;
+  const name=prompt('Tên đầy đủ nhà thầu:');if(name===null||!name.trim())return;
+  const fd=new FormData();fd.append('action','create_project_contractor');fd.append('csrf',csrf);fd.append('project_id',projectId);fd.append('discipline_id',disciplineId);fd.append('contractor_code',code.trim());fd.append('contractor_name',name.trim());
+  addContractorButton.disabled=true;
+  try{const result=await postCompose(fd);const item=result.contractor;let option=Array.from(document.getElementById('contractor_id').options).find(o=>o.value===String(item.id));if(!option){option=new Option(item.code+' · '+item.name,String(item.id));document.getElementById('contractor_id').add(option);}document.getElementById('contractor_id').value=String(item.id);await assignSelectedContractor();alert(item.existing?'Nhà thầu đã có trong danh mục, đã chọn lại.':'Đã thêm nhà thầu vào danh mục dùng chung của Project.');}catch(err){alert(err.message);}finally{addContractorButton.disabled=false;}
  });
  document.getElementById('scope_type').addEventListener('change',updateScopeFields);updateScopeFields();
  function lockDraftScope(){
