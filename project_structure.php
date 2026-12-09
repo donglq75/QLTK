@@ -15,13 +15,15 @@ $error='';$notice='';
 function ps_require_project(int $pid,bool $admin,array $leadIds):void{if($pid<1||(!$admin&&!in_array($pid,$leadIds,true)))throw new RuntimeException('Project không thuộc phạm vi phân công của bạn.');}
 function ps_get_stage(PDO $db,int $pid,int $id):array{$q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$q->execute([$id,$pid]);$r=$q->fetch();if(!$r)throw new RuntimeException('Giai đoạn không thuộc Project hoặc đã ngừng hiệu lực.');return $r;}
 function ps_nearest_stage(PDO $db,int $taskId,int $pid):int{
- $q=$db->prepare("SELECT t.schedule_id,t.sort_order,t.outline_level FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND s.project_id=?");$q->execute([$taskId,$pid]);$t=$q->fetch();if(!$t)return 0;
- $q=$db->prepare("SELECT m.target_id FROM project_schedule_tasks a JOIN project_wbs_mappings m ON m.schedule_task_id=a.id WHERE a.schedule_id=? AND a.sort_order<? AND a.outline_level<? AND m.project_id=? AND m.target_type='stage' AND m.mapping_status='confirmed' ORDER BY a.outline_level DESC,a.sort_order DESC LIMIT 1");
- $q->execute([(int)$t['schedule_id'],(int)$t['sort_order'],(int)$t['outline_level'],$pid]);return (int)$q->fetchColumn();
+ $q=$db->prepare("SELECT t.schedule_id,t.outline_number FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND s.project_id=?");$q->execute([$taskId,$pid]);$t=$q->fetch();if(!$t)return 0;
+ $parts=explode('.',trim((string)$t['outline_number']));array_pop($parts);
+ $q=$db->prepare("SELECT m.target_id FROM project_schedule_tasks a JOIN project_wbs_mappings m ON m.schedule_task_id=a.id WHERE a.schedule_id=? AND a.outline_number=? AND m.project_id=? AND m.target_type='stage' AND m.mapping_status='confirmed' LIMIT 1");
+ while(count($parts)>0){$outline=implode('.',$parts);$q->execute([(int)$t['schedule_id'],$outline,$pid]);$stageId=(int)$q->fetchColumn();if($stageId>0)return $stageId;array_pop($parts);}
+ return 0;
 }
 function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,string $type,array $post):string{
  $tq=$db->prepare('SELECT t.id,t.schedule_id,t.external_uid,t.task_name,t.outline_level,t.sort_order,s.project_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND t.schedule_id=?');$tq->execute([$taskId,$scheduleId]);$task=$tq->fetch();if(!$task||(int)$task['project_id']!==$pid)throw new RuntimeException('WBS task không thuộc phiên MPP đã chọn.');
- $parentQ=$db->prepare('SELECT id FROM project_schedule_tasks WHERE schedule_id=? AND sort_order<? AND outline_level<? ORDER BY outline_level DESC,sort_order DESC LIMIT 1');$parentQ->execute([$scheduleId,(int)$task['sort_order'],(int)$task['outline_level']]);$parentTask=(int)$parentQ->fetchColumn();
+ $outlineParts=explode('.',trim((string)$task['outline_number']));array_pop($outlineParts);$parentTask=0;if($outlineParts){$parentQ=$db->prepare('SELECT id FROM project_schedule_tasks WHERE schedule_id=? AND outline_number=? LIMIT 1');$parentQ->execute([$scheduleId,implode('.',$outlineParts)]);$parentTask=(int)$parentQ->fetchColumn();}
  $code=trim((string)($post['target_code']??''));$name=trim((string)($post['target_name']??''));$targetId=0;$targetCode=$code;$targetName=$name;$parentCode='';
  $db->beginTransaction();
  try{
