@@ -350,7 +350,7 @@ if($canUpload){
 <?php if($projectId):?>
 <div class="grid" id="metadataFields">
 <label>Loại hồ sơ<select id="scope_type"><option value="design">Hồ sơ thiết kế</option><option value="construction">Shop Drawing / hồ sơ thi công</option></select></label>
-<label>Gói thầu thi công<select id="contract_package_id"><option value="">-- Chọn gói thầu --</option><?php foreach($contractPackages as $cp):?><option value="<?=uch($cp['id'])?>"><?=uch($cp['package_code'].' · '.$cp['package_name'])?></option><?php endforeach?></select></label>
+<label>Gói thầu thi công<select id="contract_package_id"><option value="">-- Chọn gói thầu --</option><?php foreach($contractPackages as $cp):?><option value="<?=uch($cp['id'])?>" data-contractor="<?=uch($cp['contractor_id']??0)?>"><?=uch($cp['package_code'].' · '.$cp['package_name'])?></option><?php endforeach?></select></label>
 <label>Nhà thầu thi công<select id="contractor_id"><option value="">-- Chọn nhà thầu --</option><?php foreach($contractors as $ct):?><option value="<?=uch($ct['id'])?>"><?=uch($ct['contractor_code'].' · '.$ct['contractor_name'])?></option><?php endforeach?></select></label>
 <label>Khu vực<select id="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=uch($a['id'])?>" <?=($updateDocument&&(int)$updateDocument['project_area_id']===(int)$a['id'])?'selected':''?>><?=uch($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></label>
 <label>Công trình<select id="building_id"><option value="0">-- Không chọn --</option><?php foreach($buildings as $b):?><option value="<?=uch($b['id'])?>" data-area="<?=uch($b['area_id'])?>" <?=($updateDocument&&(int)$updateDocument['project_building_id']===(int)$b['id'])?'selected':''?>><?=uch($b['code'].' · '.$b['name'])?></option><?php endforeach?></select></label>
@@ -475,6 +475,10 @@ if($canUpload){
   document.getElementById('stage_id').required=!construction;document.getElementById('consultant_id').required=!construction;
   document.getElementById('contract_package_id').required=construction;document.getElementById('contractor_id').required=construction;
  }
+ document.getElementById('contract_package_id').addEventListener('change',function(){
+  const opt=this.options[this.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),contractor=document.getElementById('contractor_id');
+  if(assigned){contractor.value=String(assigned);contractor.disabled=true;}else{contractor.disabled=false;}
+ });
  document.getElementById('scope_type').addEventListener('change',updateScopeFields);updateScopeFields();
  function lockDraftScope(){
   document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId||!!updateDocumentId;});
