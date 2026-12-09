@@ -19,8 +19,8 @@ function ps_nearest_mapping_target(PDO $db,int $taskId,int $pid,string $targetTy
  $q=$db->prepare("SELECT t.schedule_id,t.outline_number FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=? AND s.project_id=?");$q->execute([$taskId,$pid]);$task=$q->fetch();if(!$task)return 0;
  $parentQ=$db->prepare("SELECT parent_schedule_task_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=?");
  $targetQ=$db->prepare("SELECT target_id FROM project_wbs_mappings WHERE schedule_task_id=? AND project_id=? AND target_type=? AND mapping_status='confirmed' LIMIT 1");
- $seen=[];$cursor=$taskId;
- while($cursor>0&&!isset($seen[$cursor])){$seen[$cursor]=true;$targetQ->execute([$cursor,$pid,$targetType]);$id=(int)$targetQ->fetchColumn();if($id>0)return $id;$parentQ->execute([$cursor,$pid]);$parent=(int)$parentQ->fetchColumn();if($parent>0){$cursor=$parent;continue;}break;}
+ $seen=[];$parentQ->execute([$taskId,$pid]);$cursor=(int)$parentQ->fetchColumn();
+ while($cursor>0&&!isset($seen[$cursor])){$seen[$cursor]=true;$targetQ->execute([$cursor,$pid,$targetType]);$id=(int)$targetQ->fetchColumn();if($id>0)return $id;$parentQ->execute([$cursor,$pid]);$cursor=(int)$parentQ->fetchColumn();}
  $parts=explode('.',trim((string)$task['outline_number']));array_pop($parts);
  $fallback=$db->prepare("SELECT m.target_id FROM project_schedule_tasks a JOIN project_wbs_mappings m ON m.schedule_task_id=a.id WHERE a.schedule_id=? AND a.outline_number=? AND m.project_id=? AND m.target_type=? AND m.mapping_status='confirmed' LIMIT 1");
  while(count($parts)>0){$fallback->execute([(int)$task['schedule_id'],implode('.',$parts),$pid,$targetType]);$id=(int)$fallback->fetchColumn();if($id>0)return $id;array_pop($parts);}
