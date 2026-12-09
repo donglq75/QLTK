@@ -81,7 +81,17 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
         if($packageId<1||$contractorId<1)ucd_fail('Shop Drawing cần chọn gói thầu và nhà thầu thi công.');
         $q=$db->prepare("SELECT cp.*,pc.contractor_code,pc.contractor_name,pc.id AS selected_contractor_id FROM project_contract_packages cp JOIN project_contractors pc ON pc.id=? AND pc.project_id=cp.project_id AND pc.active=1 WHERE cp.id=? AND cp.project_id=? AND cp.active=1 AND (cp.contractor_id IS NULL OR cp.contractor_id=pc.id)");
         $q->execute([$contractorId,$packageId,$projectId]);$package=$q->fetch();if(!$package)ucd_fail('Gói thầu hoặc nhà thầu không thuộc Project, đã ngừng sử dụng, hoặc nhà thầu chưa được gán cho gói.');
-        $q=$db->prepare('SELECT COUNT(*) FROM project_package_disciplines WHERE project_id=? AND package_id=? AND discipline_id=? AND active=1');$q->execute([$projectId,$packageId,$disciplineId]);if(!(int)$q->fetchColumn())ucd_fail('Bộ môn chưa được xác nhận tham gia gói thầu trong cấu trúc WBS.');
+        // A package may be a general / cross-discipline Shop Drawing scope.
+        // Enforce WBS discipline membership only when the package has at least
+        // one active discipline explicitly mapped; an unmapped package remains
+        // valid and the submitting specialist's own discipline is retained.
+        $mappedQ=$db->prepare('SELECT COUNT(*) FROM project_package_disciplines WHERE project_id=? AND package_id=? AND active=1');
+        $mappedQ->execute([$projectId,$packageId]);
+        if((int)$mappedQ->fetchColumn()>0){
+            $q=$db->prepare('SELECT COUNT(*) FROM project_package_disciplines WHERE project_id=? AND package_id=? AND discipline_id=? AND active=1');
+            $q->execute([$projectId,$packageId,$disciplineId]);
+            if(!(int)$q->fetchColumn())ucd_fail('Bộ môn này chưa được xác nhận tham gia gói thầu trong cấu trúc WBS. Hãy kiểm tra ánh xạ bộ môn của gói thầu.');
+        }
         $areaId=(int)($package['area_id']??0);$buildingId=(int)($package['building_id']??0);
         if($buildingId){
             $q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];
