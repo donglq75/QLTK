@@ -168,6 +168,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=(strpos((string)$action,'onedrive_')===0||$action==='delete_project')?$e->getMessage():'Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
 }
 $page=$_GET['page']??'home';
+if(in_array((string)$page,['disciplines','project_setup','project_definition'],true)){header('Location: project_structure.php');exit;}
 require_once __DIR__.'/app_nav.php';
 $navRoles=qltk_nav_roles($db);
 if(empty($_SESSION['uid'])){ /* login form is rendered below */ }
