@@ -836,11 +836,14 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   const constructionScope=document.getElementById('scope_type').value==='construction';
   // Shop Drawing must use Compose Draft so it can resolve package/contractor
   // and OneDrive folders; the legacy direct-upload endpoint is design-only.
-  if(constructionScope&&!p.draftPageId){
-   state.textContent='Đang chuẩn bị bản nháp Shop Drawing trên OneDrive…';
+  // For an individually retried Shop Drawing, always persist the current
+  // form first. This also uploads newly selected editable files on an
+  // already-open draft; draftPageId alone does not mean the row is up to date.
+  if(constructionScope&&!fromBatch){
+   state.textContent='Đang đồng bộ PDF và file nguồn của Shop Drawing…';
    const prepared=await saveDraftAll();
-   if(!prepared||!p.draftPageId){
-    state.textContent='Chưa chuẩn bị được bản nháp Shop Drawing. Hãy kiểm tra lỗi lưu nháp rồi thử lại.';
+   if(!prepared||!p.draftPageId||!p.draftSaved){
+    state.textContent='Chưa đồng bộ đủ bản nháp Shop Drawing. Hãy kiểm tra PDF nguồn/file đính kèm rồi thử lại.';
     state.className='page-state fail';p.failed=true;retry.hidden=false;return;
    }
   }
@@ -920,6 +923,23 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    const sourcePage=String(p.bundleKey)+'|'+String(p.pageNo);
    if(seenSourcePages.has(sourcePage)){overall.textContent='Đã dừng: PDF nguồn có số trang bị lặp trong danh sách. Chưa có hồ sơ nào được gửi.';return;}
    seenSourcePages.add(sourcePage);
+  }
+  // Save the complete Shop Drawing draft once before batch submission.
+  // This persists new CAD/PSD attachments even when the draft was reopened
+  // and every page already has a draftPageId.
+  if(constructionScope){
+   overall.textContent='Đang lưu PDF và các file nguồn mới chọn trước khi gửi…';
+   const prepared=await saveDraftAll();
+   if(!prepared){
+    overall.textContent='Chưa gửi: bản nháp chưa đồng bộ đủ. Kiểm tra thông báo lưu nháp và bổ sung PDF nguồn nếu được yêu cầu.';
+    return;
+   }
+   const notReady=selected.find(row=>{const p=pages[Number(row.dataset.index)];return !p||!p.draftPageId||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
+   if(notReady){
+    const p=pages[Number(notReady.dataset.index)];
+    overall.textContent='Chưa gửi: '+(p&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved?'PDF nguồn gốc chưa được lưu trong bản nháp.':'PDF trang chưa được lưu trong bản nháp.');
+    return;
+   }
   }
   batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;
   let sentThisRun=0;
