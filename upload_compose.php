@@ -323,10 +323,10 @@ if($projectId){
 }
 $withdrawableDrafts=[];
 if($canUpload){
- $withdrawSql="SELECT d.id,d.updated_at,p.code AS project_code,p.name AS project_name,di.name AS discipline_name,ps.stage_name,pc.consultant_name,COUNT(f.id) AS page_count FROM compose_drafts d JOIN projects p ON p.id=d.project_id JOIN disciplines di ON di.id=d.discipline_id JOIN project_stages ps ON ps.id=d.stage_id JOIN project_consultants pc ON pc.id=d.consultant_id JOIN compose_draft_pages dp ON dp.draft_id=d.id AND dp.status='submitted' JOIN document_files f ON f.id=dp.document_file_id AND f.uploaded_by=d.user_id AND f.review_status='pending_lead' WHERE d.user_id=? AND d.status='submitted'";
+ $withdrawSql="SELECT d.id,d.updated_at,p.code AS project_code,p.name AS project_name,di.name AS discipline_name,COALESCE(ps.stage_name,'Shop Drawing') AS stage_name,COALESCE(pc.consultant_name,ct.contractor_name) AS consultant_name,cp.package_code,cp.package_name,COUNT(f.id) AS page_count FROM compose_drafts d JOIN projects p ON p.id=d.project_id JOIN disciplines di ON di.id=d.discipline_id LEFT JOIN project_stages ps ON ps.id=d.stage_id LEFT JOIN project_consultants pc ON pc.id=d.consultant_id LEFT JOIN project_contractors ct ON ct.id=d.contractor_id LEFT JOIN project_contract_packages cp ON cp.id=d.contract_package_id JOIN compose_draft_pages dp ON dp.draft_id=d.id AND dp.status='submitted' JOIN document_files f ON f.id=dp.document_file_id AND f.uploaded_by=d.user_id AND f.review_status='pending_lead' WHERE d.user_id=? AND d.status='submitted'";
  $withdrawArgs=[$userId];
  if($projectId>0){$withdrawSql.=' AND d.project_id=?';$withdrawArgs[]=$projectId;}
- $withdrawSql.=" GROUP BY d.id,d.updated_at,p.code,p.name,di.name,ps.stage_name,pc.consultant_name HAVING COUNT(f.id)=(SELECT COUNT(*) FROM compose_draft_pages allp WHERE allp.draft_id=d.id) ORDER BY d.updated_at DESC";
+ $withdrawSql.=" GROUP BY d.id,d.updated_at,p.code,p.name,di.name,ps.stage_name,pc.consultant_name,ct.contractor_name,cp.package_code,cp.package_name HAVING COUNT(f.id)=(SELECT COUNT(*) FROM compose_draft_pages allp WHERE allp.draft_id=d.id) ORDER BY d.updated_at DESC";
  $withdrawQ=$db->prepare($withdrawSql);$withdrawQ->execute($withdrawArgs);$withdrawableDrafts=$withdrawQ->fetchAll();
 }
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiếp nhận bản vẽ · QLTK</title>
