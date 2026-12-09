@@ -247,6 +247,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 </head>
 <body>
 <?php qltk_render_app_nav($db,'products',(string)($cfg['app_name']??'QLTK')); ?>
+<?php qltk_render_release_tabs('products'); ?>
 <main>
 <h1>Sản phẩm phát hành</h1>
 <p class="muted">Danh mục gồm các gói đã phát hành: gói phối hợp nội bộ do CN phê duyệt và gói phát hành cho đơn vị bên ngoài do GĐB phê duyệt. Nội dung sản phẩm được xem ở chế độ chỉ đọc; trạng thái triển khai thực tế vẫn được theo dõi riêng trong hồ sơ gói.</p>
