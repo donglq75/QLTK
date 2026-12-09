@@ -76,24 +76,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_create_tree'){
-   $pid=(int)($_POST['project_id']??0);
-   $od=qltk_od_read();
-   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi tạo thư mục.');
-   $pq=$db->prepare('SELECT * FROM projects WHERE id=?');$pq->execute([$pid]);$project=$pq->fetch();
-   if(!$project)throw new RuntimeException('Không tìm thấy dự án.');
-   $dq=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');
-   $dq->execute([$pid]);$projectDisciplines=$dq->fetchAll();
-
-   // OneDrive mirrors only the Project structure explicitly confirmed in project_structure.php.
-   // MPP suggestions are previewed and confirmed before becoming canonical Project disciplines.
-   if(!$projectDisciplines)throw new RuntimeException('Dự án chưa được cấu hình bộ môn. Hãy vào Bộ môn dự án trước.');
-   $sq=$db->prepare("SELECT DISTINCT ps.stage_code,ps.stage_name,ps.sort_order,ps.id FROM project_stages ps INNER JOIN project_wbs_mappings wm ON wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id WHERE ps.project_id=? AND ps.active=1 AND TRIM(ps.stage_code)<>'' AND TRIM(ps.stage_name)<>'' ORDER BY ps.sort_order,ps.id");$sq->execute([$pid]);$projectStages=$sq->fetchAll();
-   $aq=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$aq->execute([$pid]);$projectAreasForDrive=$aq->fetchAll();
-   $bq=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$bq->execute([$pid]);$projectBuildingsForDrive=$bq->fetchAll();
-   $folder=qltk_od_create_project_tree($project,$projectDisciplines,$od,$projectStages,$projectAreasForDrive,$projectBuildingsForDrive);
-   $db->prepare('UPDATE projects SET onedrive_folder_url=? WHERE id=?')->execute([$folder['webUrl']??'',$pid]);
-   $_SESSION['od_notice']='Đã tạo/cập nhật cấu trúc thư mục OneDrive cho '.$project['code'].' · '.$project['name'].'.';
-   header('Location: index.php?page=onedrive');exit;
+   throw new RuntimeException('Không còn cho phép đồng bộ trực tiếp. Hãy tạo đề xuất, chờ GĐB duyệt và thực hiện tại trang Đề xuất cấu trúc OneDrive.');
   }
   elseif($action==='onedrive_archive_old_versions'){
    $pid=(int)($_POST['project_id']??0);$od=qltk_od_read();
@@ -296,7 +279,7 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <?php if($odConnected):?>
 <?php foreach($projects as $p):?><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #e5ebf2;padding:10px 0">
 <div><b><?=h($p['code'].' · '.$p['name'])?></b><?php if(!empty($p['onedrive_folder_url'])):?> · <a href="<?=safe_url($p['onedrive_folder_url'])?>" target="_blank" rel="noopener">Mở thư mục dự án</a><?php endif?></div>
-<div style="display:flex;gap:7px;flex-wrap:wrap"><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_create_tree"><input type="hidden" name="return_page" value="onedrive"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><button type="submit">Tạo / cập nhật thư mục</button></form><form method="post" onsubmit="return confirm('Chuyển các phiên bản cũ hơn CURRENT của dự án này từ PENDING_REVIEW/CURRENT sang ARCHIVE? Phiên bản mới hơn đang chờ duyệt sẽ được giữ nguyên.');"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_archive_old_versions"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><button class="secondary" type="submit">Rà soát phiên bản cũ → ARCHIVE</button></form></div>
+<div style="display:flex;gap:7px;flex-wrap:wrap"><a class="btn" href="onedrive_structure_requests.php">Xem đề xuất đã duyệt / thực hiện</a><form method="post" onsubmit="return confirm('Chuyển các phiên bản cũ hơn CURRENT của dự án này từ PENDING_REVIEW/CURRENT sang ARCHIVE? Phiên bản mới hơn đang chờ duyệt sẽ được giữ nguyên.');"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="onedrive_archive_old_versions"><input type="hidden" name="project_id" value="<?=h($p['id'])?>"><button class="secondary" type="submit">Rà soát phiên bản cũ → ARCHIVE</button></form></div>
 </div><?php endforeach?>
 <?php else:?><p class="muted">Kết nối OneDrive thành công để tạo cấu trúc thư mục.</p><?php endif?>
 </section>
