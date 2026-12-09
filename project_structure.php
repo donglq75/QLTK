@@ -59,7 +59,7 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
    if($companyId){$q=$db->prepare('SELECT id FROM project_consultants WHERE project_id=? AND (company_id=? OR consultant_code=?) ORDER BY (company_id IS NOT NULL) DESC,id LIMIT 1');$q->execute([$pid,$companyId,$code]);}
    else{$q=$db->prepare('SELECT id FROM project_consultants WHERE project_id=? AND consultant_code=?');$q->execute([$pid,$code]);}
    $targetId=(int)$q->fetchColumn();
-   if($targetId)$db->prepare('UPDATE project_consultants SET company_id=?,consultant_code=?,consultant_name=?,active=1 WHERE id=?')->execute([$companyId?:null,$code,$name,$targetId]);
+   if($targetId)$db->prepare('UPDATE project_consultants SET company_id=COALESCE(?,company_id),consultant_code=?,consultant_name=?,active=1 WHERE id=?')->execute([$companyId?:null,$code,$name,$targetId]);
    else{$db->prepare('INSERT INTO project_consultants(project_id,company_id,consultant_code,consultant_name,created_by) VALUES(?,?,?,?,?)')->execute([$pid,$companyId?:null,$code,$name,$uid]);$targetId=(int)$db->lastInsertId();}
    $areaId=(int)($post['area_id']??0);$buildingId=(int)($post['building_id']??0);$stageId=(int)($post['stage_id']??0);$disciplineId=(int)($post['discipline_id']??0);
    if(!$stageId)$stageId=ps_nearest_stage($db,$taskId,$pid);
