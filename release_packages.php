@@ -56,7 +56,7 @@ if(!$isAdmin&&!$isLead&&!$isSpecialist&&!$isDirector){http_response_code(403);ex
 $error='';$notice=$_SESSION['release_package_notice']??'';unset($_SESSION['release_package_notice']);
 $formValues=$_SERVER['REQUEST_METHOD']==='POST'?$_POST:[];$rpCreateStep='';
 $purposeLabels=['coordination_internal'=>'Phối hợp giữa các bộ môn trong Ban','coordination_external'=>'Phối hợp với Ban/đơn vị khác','tender'=>'Phục vụ đấu thầu','legal'=>'Phục vụ thủ tục pháp lý','quantity_survey'=>'Phục vụ QS / tính khối lượng','construction'=>'Phát hành thi công'];
-$statusLabels=['draft'=>'Đang lập gói','returned_to_specialist'=>'Yêu cầu chỉnh sửa','pending_lead'=>'Chờ Chủ nhiệm duyệt','pending_director'=>'Chờ GĐB duyệt','approved_for_release'=>'Đã duyệt, chờ phát hành','released'=>'Đã phát hành'];
+$statusLabels=['draft'=>'Đang lập gói','returned_to_specialist'=>'Yêu cầu chỉnh sửa','pending_lead'=>'Chờ Chủ nhiệm duyệt','pending_director'=>'Chờ GĐB duyệt','approved_for_release'=>'Đã duyệt, chờ phát hành','released'=>'Đã phát hành','cancelled'=>'Đã hủy'];
 $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);$packageId=(int)($_GET['package_id']??$_POST['package_id']??0);
 function rp_can_project(PDO $db,int $uid,bool $admin,bool $director,int $projectId):bool{
  if($admin||$director)return true;
@@ -119,6 +119,81 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $pid=(int)($_POST['project_id']??0);$id=(int)($_POST['package_id']??0);
   $q=$db->prepare('SELECT * FROM design_release_packages WHERE id=? AND project_id=?');$q->execute([$id,$pid]);$pkg=$q->fetch();if(!$pkg)rp_fail('Không tìm thấy gói phát hành.');
   if(!rp_can_project($db,$userId,$isAdmin,$isDirector,$pid))rp_fail('Bạn không được truy cập Project này.');
+  if($action==='request_cancel'){
+   $reason=trim((string)($_POST['cancel_reason']??''));
+   if($reason==='')rp_fail('Bắt buộc ghi lý do đề xuất hủy gói.');
+   if(strlen($reason)>5000)rp_fail('Lý do đề xuất hủy tối đa 5.000 ký tự.');
+   $isAssignedSpecialist=rp_can_specialist($db,$userId,false,$pid,(int)$pkg['issuing_discipline_id']);
+   $isAssignedLead=rp_can_lead($db,$userId,false,$pid);
+   if(!$isAssignedSpecialist&&!$isAssignedLead)rp_fail('Chỉ Chuyên viên được phân công hoặc Chủ nhiệm dự án mới được đề xuất hủy gói.');
+   $db->beginTransaction();
+   $lockQ=$db->prepare('SELECT status,package_code,title FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
+   $lockQ->execute([$id,$pid]);$lockedPackage=$lockQ->fetch();
+   if(!$lockedPackage)rp_fail('Không tìm thấy gói phát hành.');
+   $cancellableStatuses=['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'];
+   if(!in_array($lockedPackage['status'],$cancellableStatuses,true))rp_fail('Gói đã phát hành, đã hủy hoặc đã khóa nên không thể đề xuất hủy.');
+   $pendingQ=$db->prepare("SELECT id FROM design_release_package_cancellations WHERE package_id=? AND status='pending' LIMIT 1");
+   $pendingQ->execute([$id]);if($pendingQ->fetchColumn())rp_fail('Gói đã có đề xuất hủy đang chờ duyệt.');
+   $insert=$db->prepare("INSERT INTO design_release_package_cancellations(package_id,requested_by,reason,status) VALUES(?,?,?,'pending')");
+   $insert->execute([$id,$userId,$reason]);$cancelId=(int)$db->lastInsertId();
+   $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'cancellation_requested',?,?,?,?)")
+      ->execute([$id,$lockedPackage['status'],$lockedPackage['status'],$userId,'Đề xuất hủy · '.$reason]);
+   $db->commit();
+   try{
+    if(in_array($lockedPackage['status'],['pending_director','approved_for_release'],true)){
+     $approvers=$db->query("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1")->fetchAll(PDO::FETCH_COLUMN);
+     $target='GĐB';
+    }else{
+     $notifyQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");
+     $notifyQ->execute([$pid]);$approvers=$notifyQ->fetchAll(PDO::FETCH_COLUMN);$target='Chủ nhiệm';
+    }
+    qltk_create_project_notifications($db,$pid,'action_required','Đề xuất hủy gói cần '.$target.' duyệt: '.$lockedPackage['package_code'],
+     'Gói '.$lockedPackage['package_code'].' · '.$lockedPackage['title'].' có đề xuất hủy. Lý do: '.$reason,
+     'release_packages.php?project_id='.$pid.'&package_id='.$id,array_map('intval',$approvers),'release_package_cancellation',$cancelId);
+   }catch(Throwable $notifyError){error_log('[QLTK_PACKAGE_CANCELLATION_NOTIFY] '.$notifyError->getMessage());}
+   $_SESSION['release_package_notice']='Đã gửi đề xuất hủy gói. Gói tạm khóa các thao tác khác trong khi chờ cấp có thẩm quyền quyết định.';
+   header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+  }
+  if($action==='decide_cancel'){
+   $cancelId=(int)($_POST['cancellation_id']??0);$decision=(string)($_POST['decision']??'');
+   $reviewComment=trim((string)($_POST['cancel_review_comment']??''));
+   if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định hủy gói không hợp lệ.');
+   if($decision==='rejected'&&$reviewComment==='')rp_fail('Khi từ chối đề xuất hủy, bắt buộc ghi lý do.');
+   $db->beginTransaction();
+   $cancelQ=$db->prepare("SELECT c.*,rp.status package_status,rp.package_code,rp.title,rp.created_by FROM design_release_package_cancellations c JOIN design_release_packages rp ON rp.id=c.package_id WHERE c.id=? AND c.package_id=? FOR UPDATE");
+   $cancelQ->execute([$cancelId,$id]);$cancel=$cancelQ->fetch();
+   if(!$cancel||$cancel['status']!=='pending')rp_fail('Đề xuất hủy không còn ở trạng thái chờ duyệt.');
+   if(in_array($cancel['package_status'],['pending_director','approved_for_release'],true)){
+    if(!$isDirector)rp_fail('Gói đã chuyển tới cấp GĐB; chỉ GĐB được quyết định đề xuất hủy.');
+    $reviewLevel='director';
+   }else{
+    if(!rp_can_lead($db,$userId,false,$pid))rp_fail('Gói chưa chuyển tới GĐB; chỉ Chủ nhiệm dự án được quyết định đề xuất hủy.');
+    $reviewLevel='lead';
+   }
+   if(!in_array($cancel['package_status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'],true))rp_fail('Gói đã phát hành/khóa nên không thể hủy.');
+   $nextStatus=$decision==='approved'?'cancelled':$cancel['package_status'];
+   $db->prepare("UPDATE design_release_package_cancellations SET status=?,reviewed_by=?,reviewed_at=NOW(),review_comment=? WHERE id=? AND status='pending'")
+      ->execute([$decision,$userId,$reviewComment,$cancelId]);
+   if($decision==='approved'){
+    $update=$db->prepare("UPDATE design_release_packages SET status='cancelled' WHERE id=? AND status=?");
+    $update->execute([$id,$cancel['package_status']]);
+    if($update->rowCount()!==1)rp_fail('Trạng thái gói đã thay đổi. Hãy tải lại và kiểm tra trước khi quyết định.');
+   }
+   $eventDetails=($decision==='approved'?'Đã duyệt hủy. ':'Từ chối đề xuất hủy. ').'Lý do đề xuất: '.$cancel['reason'].($reviewComment!==''?' · Ý kiến duyệt: '.$reviewComment:'');
+   $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,?,?,?,?,?)")
+      ->execute([$id,$decision==='approved'?'cancellation_approved':'cancellation_rejected',$cancel['package_status'],$nextStatus,$userId,$eventDetails]);
+   $db->commit();
+   try{
+    $recipients=array_values(array_unique([(int)$cancel['requested_by'],(int)$cancel['created_by']]));
+    qltk_create_project_notifications($db,$pid,'review_result',($decision==='approved'?'Đề xuất hủy gói đã được duyệt: ':'Đề xuất hủy gói bị từ chối: ').$cancel['package_code'],
+     'Gói '.$cancel['package_code'].' · '.$cancel['title'].'. '.($decision==='approved'?'Gói đã chuyển sang trạng thái Đã hủy.':'Gói tiếp tục ở trạng thái trước đó.').' '.$reviewComment,
+     'release_packages.php?project_id='.$pid.'&package_id='.$id,$recipients,'release_package_cancellation',$cancelId);
+   }catch(Throwable $notifyError){error_log('[QLTK_PACKAGE_CANCELLATION_RESULT_NOTIFY] '.$notifyError->getMessage());}
+   $_SESSION['release_package_notice']=$decision==='approved'?'Đã duyệt hủy. Gói chuyển sang Đã hủy và toàn bộ hồ sơ/lịch sử được giữ nguyên.':'Đã từ chối đề xuất hủy. Gói tiếp tục ở trạng thái trước đó.';
+   header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+  }
+  $pendingCancelCheck=$db->prepare("SELECT id FROM design_release_package_cancellations WHERE package_id=? AND status='pending' LIMIT 1");
+  $pendingCancelCheck->execute([$id]);if($pendingCancelCheck->fetchColumn())rp_fail('Gói đang chờ duyệt đề xuất hủy; tạm thời không thể thực hiện thao tác khác.');
   $editable=in_array($pkg['status'],['draft','returned_to_specialist'],true);
   if($action==='update_implementation'){
    if($pkg['purpose']!=='coordination_internal')rp_fail('Trạng thái triển khai theo dõi tại gói phối hợp nội bộ.');
@@ -418,6 +493,9 @@ if($projectId){
   if($package){
    $pendingPermissionQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
    $pendingPermissionQ->execute([$packageId]);$package['public_pending_permission_count']=(int)$pendingPermissionQ->fetchColumn();
+   $cancelHistoryQ=$db->prepare("SELECT c.*,u.name requester_name,ru.name reviewer_name FROM design_release_package_cancellations c LEFT JOIN users u ON u.id=c.requested_by LEFT JOIN users ru ON ru.id=c.reviewed_by WHERE c.package_id=? ORDER BY c.id DESC LIMIT 1");
+   $cancelHistoryQ->execute([$packageId]);$latestCancellation=$cancelHistoryQ->fetch()?:null;
+   $package['pending_cancellation']=$latestCancellation&&$latestCancellation['status']==='pending'?$latestCancellation:null;
   }
  }
  if($package){
@@ -431,12 +509,13 @@ if($projectId){
   $q=$db->prepare('SELECT e.*,u.name actor_name FROM design_release_package_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.package_id=? ORDER BY e.created_at DESC,e.id DESC');$q->execute([$packageId]);$events=$q->fetchAll();
  }
 }
-$editable=$package&&in_array($package['status'],['draft','returned_to_specialist'],true);
+$hasPendingCancellation=$package&&!empty($package['pending_cancellation']);
+$editable=$package&&in_array($package['status'],['draft','returned_to_specialist'],true)&&!$hasPendingCancellation;
 $canCreate=$selectedProject&&rp_can_lead($db,$userId,$isAdmin,$projectId);
-$canAdd=$package&&in_array($package['status'],['draft','returned_to_specialist'],true)&&rp_can_specialist($db,$userId,$isAdmin,$projectId,(int)$package['issuing_discipline_id']);
-$canLead=$package&&$package['status']==='pending_lead'&&rp_can_lead($db,$userId,$isAdmin,$projectId);
-$canDirector=$package&&$package['status']==='pending_director'&&($isDirector||$isAdmin);
-$canSubmit=$package&&in_array($package['status'],['draft','returned_to_specialist'],true)&&rp_can_specialist($db,$userId,$isAdmin,$projectId,(int)$package['issuing_discipline_id'])&&count($items)>0;
+$canAdd=$package&&!$hasPendingCancellation&&in_array($package['status'],['draft','returned_to_specialist'],true)&&rp_can_specialist($db,$userId,$isAdmin,$projectId,(int)$package['issuing_discipline_id']);
+$canLead=$package&&!$hasPendingCancellation&&$package['status']==='pending_lead'&&rp_can_lead($db,$userId,$isAdmin,$projectId);
+$canDirector=$package&&!$hasPendingCancellation&&$package['status']==='pending_director'&&($isDirector||$isAdmin);
+$canSubmit=$package&&!$hasPendingCancellation&&in_array($package['status'],['draft','returned_to_specialist'],true)&&rp_can_specialist($db,$userId,$isAdmin,$projectId,(int)$package['issuing_discipline_id'])&&count($items)>0;
 ?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gói phát hành · QLTK</title>
 <style>
 .section-title{font-size:14px;font-weight:bold;margin:4px 0 12px;color:#244d78}.card hr{border:0;border-top:1px solid var(--line);margin:14px 0}#internalFields,#externalFields{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;margin:10px 0}#externalFields[hidden]{display:none}.field textarea{min-height:64px}
@@ -477,6 +556,13 @@ $canSubmit=$package&&in_array($package['status'],['draft','returned_to_specialis
 <div class="field"><label>Ghi chú chung (không bắt buộc)</label><textarea name="basis_notes" placeholder="Cơ sở, điều kiện hoặc lưu ý kèm theo gói..."><?=rph($formValues['basis_notes']??'')?></textarea></div>
 <button type="submit">Tạo gói phát hành</button></form></section><?php endif?>
 <?php if($package):?><section class="card"><div class="row" style="justify-content:space-between"><div><span class="tag"><?=rph($statusLabels[$package['status']]??$package['status'])?></span><h2 style="margin-top:9px"><?=rph($package['package_code'].' · '.$package['title'])?></h2></div><span class="small muted"><?=rph($package['issuing_discipline'])?> · <?=rph($purposeLabels[$package['purpose']]??$package['purpose'])?></span></div>
+<?php if(!empty($package['pending_cancellation'])):$pc=$package['pending_cancellation'];$cancelNeedsDirector=in_array($package['status'],['pending_director','approved_for_release'],true);$canDecideCancel=$cancelNeedsDirector?$isDirector:rp_can_lead($db,$userId,false,$projectId); ?>
+<div class="item" style="border-color:#e7c98d;background:#fffaf0"><b>Đang chờ <?=($cancelNeedsDirector?'GĐB':'Chủ nhiệm')?> duyệt đề xuất hủy</b><p class="small">Người đề xuất: <?=rph($pc['requester_name']??'')?> · <?=rph($pc['created_at'])?></p><p><b>Lý do:</b><br><?=nl2br(rph($pc['reason']))?></p>
+<?php if($canDecideCancel):?><form method="post" onsubmit="return confirm('Xác nhận quyết định đối với đề xuất hủy gói này?')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="decide_cancel"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><input type="hidden" name="cancellation_id" value="<?=$pc['id']?>"><div class="field"><label>Ý kiến của cấp duyệt (bắt buộc nếu từ chối)</label><textarea name="cancel_review_comment" placeholder="Nêu căn cứ quyết định..."></textarea></div><div class="row"><button name="decision" value="approved" class="btn danger">Duyệt hủy gói</button><button name="decision" value="rejected" class="btn secondary">Từ chối đề xuất</button></div></form><?php endif?></div>
+<?php elseif($package['status']==='cancelled'):?><div class="item" style="border-color:#e3b5b5;background:#fff5f5"><b>Gói đã hủy · nội dung được khóa</b><?php if($latestCancellation):?><p><b>Lý do đề xuất:</b><br><?=nl2br(rph($latestCancellation['reason']))?></p><p class="small muted">Người đề xuất: <?=rph($latestCancellation['requester_name']??'')?> · Người duyệt: <?=rph($latestCancellation['reviewer_name']??'')?> · <?=rph($latestCancellation['reviewed_at']??'')?></p><?php if($latestCancellation['review_comment']):?><p><b>Ý kiến duyệt:</b><br><?=nl2br(rph($latestCancellation['review_comment']))?></p><?php endif?><?php endif?></div>
+<?php elseif(in_array($package['status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'],true)&&(rp_can_specialist($db,$userId,false,$projectId,(int)$package['issuing_discipline_id'])||rp_can_lead($db,$userId,false,$projectId))):?>
+<div class="item"><h3>Đề xuất hủy gói</h3><p class="small muted">Chỉ đề xuất khi gói không còn cần thiết. <?=in_array($package['status'],['pending_director','approved_for_release'],true)?'Đề xuất sẽ do GĐB quyết định.':'Đề xuất sẽ do Chủ nhiệm dự án quyết định.'?> Gói sẽ tạm khóa thao tác khác trong khi chờ duyệt.</p><form method="post" onsubmit="return confirm('Gửi đề xuất hủy gói để cấp có thẩm quyền xem xét?')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="request_cancel"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><div class="field"><label>Lý do đề xuất hủy (bắt buộc)</label><textarea name="cancel_reason" required maxlength="5000" placeholder="Nêu lý do không tiếp tục gói phát hành này..."></textarea></div><button class="btn danger" type="submit">Gửi đề xuất hủy</button></form></div>
+<?php endif?>
 <?php if($package['status']==='released'&&($isAdmin||$isDirector||rp_can_lead($db,$userId,$isAdmin,$projectId))):?><div class="item"><h3>Link chia sẻ công khai</h3><p class="small muted">Ai có link đều có thể xem danh mục và mở/tải tệp, không cần tài khoản QLTK. Chuyển tiếp link đồng nghĩa chuyển tiếp quyền truy cập.</p>
 <?php if(!empty($package['public_token_hash'])):?><?php $savedToken=rp_public_decrypt($package['public_token_ciphertext']??null);if($savedToken!==''):$scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=(string)($_SERVER['HTTP_HOST']??'');$basePath=rtrim(str_replace('\\\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');$savedPublicUrl=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$savedToken;?><div class="notice"><b>Link công khai đang hoạt động:</b><input readonly value="<?=rph($savedPublicUrl)?>" onclick="this.select()"><button type="button" class="btn secondary" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>alert('Đã sao chép link'))">Sao chép link</button></div><?php else:?><span class="tag">Link đang hoạt động · chưa lưu được mã hiển thị</span><p class="small muted">Link đã cấp trước bản sửa này. Khôi phục mã QLTK mới, giữ nguyên quyền chia sẻ OneDrive hiện có.</p><form method="post" style="margin-top:8px" onsubmit="return confirm('Tạo lại mã link QLTK? Các quyền chia sẻ OneDrive hiện có sẽ được giữ nguyên.')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="restore_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn" type="submit">Khôi phục link hiển thị</button></form><?php endif?><form method="post" style="margin-top:8px" onsubmit="if(!confirm('Thu hồi link hiện tại? Người đã nhận link sẽ không mở được nữa.'))return false;var b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Đang thu hồi…';}return true;"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="revoke_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn danger" type="submit">Thu hồi link</button></form>
 <?php elseif((int)($package['public_pending_permission_count']??0)>0):?><span class="tag">Link QLTK đã thu hồi</span><p class="small muted">Còn <?=rph($package['public_pending_permission_count'])?> quyền chia sẻ OneDrive chưa thu hồi được. Hãy hoàn tất thao tác này trước khi tạo link mới.</p><form method="post" style="margin-top:8px" onsubmit="if(!confirm('Thử thu hồi các quyền chia sẻ OneDrive còn lại?'))return false;var b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Đang thu hồi…';}return true;"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="revoke_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn danger" type="submit">Hoàn tất thu hồi OneDrive</button></form><?php else:?><span class="tag">Chưa cấp link</span><form method="post" style="margin-top:8px" onsubmit="return confirm('Tạo link công khai: bất kỳ ai có link đều xem và tải được tài liệu?')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="create_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn" type="submit">Tạo link công khai</button></form><?php endif?></div><?php endif?>\n<p class="small muted">Giai đoạn thiết kế: <?=rph($package['design_stage']?:'Chưa khai báo')?> · TVTK: <?=rph($package['consultant_name']??'Chưa khai báo')?> · Phiên bản gói: <?=rph($package['package_version']??'Chưa khai báo')?></p><?php if($package['purpose']==='coordination_internal'):?><p class="small muted">Tình trạng triển khai: <?=rph($package['implementation_status'])?></p><?php endif?><p class="small muted">WBS: <?=rph($package['area_label']?:'Toàn Project')?> · <?=rph($package['building_label']?:'Không giới hạn công trình')?> · <?=rph($package['wbs_stage_label']?:'Không giới hạn giai đoạn')?></p><p><b>Phạm vi:</b> <?=rph($package['scope_description']?:'Chưa khai báo')?></p><p><b>Cơ sở thiết kế:</b><br><?=nl2br(rph($package['basis_notes']??''))?></p><?php if($recipients):?><p><b>Đơn vị/bộ môn nhận:</b> <?php foreach($recipients as $ri):?><?=rph($ri['discipline_name']?:$ri['organization_name'])?><?=!empty($ri['recipient_note'])?' · '.rph($ri['recipient_note']):''?>; <?php endforeach?></p><?php endif?>
