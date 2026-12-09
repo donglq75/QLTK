@@ -365,10 +365,10 @@ if($canUpload){
 <?php if($canUpload&&$projectId):?>
 <section class="card">
 <h2>2. Chọn PDF nguồn từ TVTK / nhà thầu</h2>
-<p class="muted">Có thể chọn nhiều PDF. Chọn cách tiếp nhận phù hợp với từng đợt hồ sơ: tách từng trang để quản lý bản vẽ riêng, hoặc giữ nguyên PDF như một hồ sơ thống nhất (phù hợp với Concept).</p>
-<label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" checked style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
-<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote">Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
-<p class="scrollnote">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
+<p class="muted" id="uploadScopeHint">Có thể chọn nhiều PDF. Với hồ sơ thiết kế, có thể tách trang hoặc giữ nguyên PDF; với Shop Drawing, mỗi PDF được tiếp nhận nguyên bộ, không tách trang.</p>
+<label id="splitPdfLabel" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" checked style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
+<input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote" id="uploadFileHint">Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
+<p class="scrollnote" id="uploadProcessHint">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
 <div class="draft-panel"><h3>Bản nháp đang soạn</h3><p class="scrollnote">Lưu thông tin, PDF từng trang và file editable lên OneDrive trong khu vực 0. BẢN NHÁP. Có thể đóng màn hình và mở lại để tiếp tục.</p><button type="button" id="saveDraft" class="secondary" disabled>Lưu bản nháp</button><span id="draftState" class="muted"></span><div id="draftList" class="draft-list"></div><div id="draftRecovery" class="draft-recovery"></div></div><div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="uploadAll" disabled>Gửi các trang vào hàng chờ duyệt</button><span id="overallState" class="muted"></span></div>
 </section>
@@ -397,7 +397,8 @@ if($canUpload){
   const sourceMeta=bundle.sourceMeta||bundle;
   const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:Number(bundle.pageNo||0),pageCount:Number(bundle.pageCount||0),wholePdf:!!bundle.wholePdf,sourceIndex:bundle.sourceIndex,sourceMeta:sourceMeta})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
-  row.innerHTML='<div class="thumb"><span class="muted">Trang '+(idx+1)+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>Tên bản vẽ ngắn gọn *<input class="ptitle" maxlength="80" placeholder="VD: MB tầng 1" required></label><label>Mô tả nội dung<textarea class="pdesc" rows="2" placeholder="Mô tả ngắn nội dung bản vẽ"></textarea></label><label class="wide">Thay đổi so với phiên bản trước<textarea class="pchange" rows="2" placeholder="VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước..."></textarea></label><label class="wide">File nguồn editable (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể chọn nhiều file nguồn tương ứng bản vẽ này: DWG, RVT, IFC, XLSX… File được lưu trên OneDrive và liên kết với đúng phiên bản PDF.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại bản vẽ này</button></div></div>';
+  const constructionScope=document.getElementById('scope_type').value==='construction';
+  row.innerHTML='<div class="thumb"><span class="muted">'+(constructionScope?'Bộ hồ sơ':'Trang '+(idx+1))+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>'+(constructionScope?'Tên bộ hồ sơ *':'Tên bản vẽ ngắn gọn *')+'<input class="ptitle" maxlength="80" placeholder="'+(constructionScope?'VD: Shop Drawing hệ thống điều hòa':'VD: MB tầng 1')+'" required></label><label>'+(constructionScope?'Nội dung nhà thầu trình / comment':'Mô tả nội dung')+'<textarea class="pdesc" rows="2" placeholder="'+(constructionScope?'Tóm tắt nội dung trình, phạm vi và đề nghị KSTK xem xét':'Mô tả ngắn nội dung bản vẽ')+'"></textarea></label><label class="wide">'+(constructionScope?'Ghi chú / phản hồi cần lưu ý':'Thay đổi so với phiên bản trước')+'<textarea class="pchange" rows="2" placeholder="'+(constructionScope?'Ghi chú thêm (nếu có)':'VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước...')+'"></textarea></label><label class="wide">File nguồn / tài liệu kèm theo (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.psd,.ai,.indd,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể đính kèm nhiều file nguồn như DWG, PSD, RVT, IFC… Các file được lưu trên OneDrive và liên kết với phiên bản PDF này.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại hồ sơ này</button></div></div>';
   if(updateDocumentId){const titleInput=row.querySelector('.ptitle');titleInput.value=lockedTitle;titleInput.readOnly=true;titleInput.title='Tên bản vẽ được khóa theo định danh bản CURRENT';}rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
  }
  async function uploadPdfInChunks(file,draftId,onProgress){
@@ -476,6 +477,14 @@ if($canUpload){
   document.getElementById('building_id').parentElement.style.display=construction?'none':'';
   document.getElementById('stage_id').required=!construction;document.getElementById('consultant_id').required=!construction;
   document.getElementById('contract_package_id').required=construction;document.getElementById('contractor_id').required=construction;
+  // Design submissions may be split; Shop Drawing is always one complete PDF per submission.
+  const splitLabel=document.getElementById('splitPdfLabel'),splitHint=document.getElementById('uploadProcessHint'),scopeHint=document.getElementById('uploadScopeHint'),fileHint=document.getElementById('uploadFileHint');
+  splitPdfPages.disabled=construction;if(construction)splitPdfPages.checked=false;
+  splitLabel.style.display=construction?'none':'flex';
+  splitHint.textContent=construction?'Shop Drawing được giữ nguyên PDF nhiều trang; không tách thành các bản vẽ con.':'Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.';
+  scopeHint.textContent=construction?'Mỗi lần trình Shop Drawing là một bộ hồ sơ: một PDF nguyên bộ nhiều trang kèm các file nguồn/tài liệu như DWG, PSD…':'Có thể chọn nhiều PDF. Với hồ sơ thiết kế, có thể tách trang hoặc giữ nguyên PDF như một hồ sơ thống nhất.';
+  fileHint.textContent=construction?'Chọn PDF trình của nhà thầu; các file CAD/PSD và tài liệu liên quan sẽ đính kèm ở mục File nguồn / tài liệu kèm theo.':'Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.';
+  send.textContent=construction?'Gửi hồ sơ vào hàng chờ duyệt':'Gửi các trang vào hàng chờ duyệt';
  }
  document.getElementById('contract_package_id').addEventListener('change',function(){
   const opt=this.options[this.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),contractor=document.getElementById('contractor_id');
@@ -484,7 +493,8 @@ if($canUpload){
  document.getElementById('scope_type').addEventListener('change',updateScopeFields);updateScopeFields();
  function lockDraftScope(){
   document.querySelectorAll('#metadataFields select').forEach(el=>{el.disabled=!!activeDraftId||!!updateDocumentId;});
-  if(splitPdfPages){splitPdfPages.disabled=!!updateDocumentId;if(updateDocumentId)splitPdfPages.checked=false;}
+  updateScopeFields();
+  if(splitPdfPages&&updateDocumentId){splitPdfPages.disabled=true;splitPdfPages.checked=false;}
  }
  lockDraftScope();
  async function refreshDrafts(){
@@ -495,7 +505,7 @@ if($canUpload){
    if(!result.drafts.length){draftList.innerHTML='<span class="scrollnote">Chưa có bản nháp nào của Project này.</span>';return;}
    result.drafts.forEach(d=>{
     const item=document.createElement('div');item.className='draft-item';
-    const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+esc(d.stage_code)+'</b><small>'+(d.scope_type==='construction'?'Gói thầu '+esc(d.package_code||'')+' · Nhà thầu ':'TVTK ')+esc(d.consultant_code||'')+' · '+Number(d.page_count)+' trang · cập nhật '+esc(d.updated_at)+'</small>';
+    const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+(d.scope_type==='construction'?'Shop Drawing':'Giai đoạn '+esc(d.stage_code))+'</b><small>'+(d.scope_type==='construction'?'Gói thầu '+esc(d.package_code||'')+' · Nhà thầu '+esc(d.contractor_code||''):'TVTK '+esc(d.consultant_code||''))+' · '+Number(d.page_count)+' trang · cập nhật '+esc(d.updated_at)+'</small>';
     const actions=document.createElement('div');actions.style.display='flex';actions.style.gap='6px';actions.style.flexWrap='wrap';
     const btn=document.createElement('button');btn.type='button';btn.className='secondary open-draft';btn.dataset.id=d.id;btn.textContent='Mở bản nháp';
     const recover=document.createElement('button');recover.type='button';recover.className='secondary recover-draft';recover.dataset.id=d.id;recover.textContent='Bổ sung PDF nguồn';
