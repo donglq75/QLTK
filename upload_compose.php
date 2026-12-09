@@ -315,6 +315,8 @@ if($projectId){
  else{$q=$db->prepare("SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 AND EXISTS (SELECT 1 FROM project_user_roles r WHERE r.discipline_id=d.id AND r.project_id=pd.project_id AND r.user_id=? AND r.role_key='specialist' AND r.active=1) ORDER BY d.sort_order,d.name");$q->execute([$projectId,$userId]);}
  $disciplines=$q->fetchAll();
  $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE project_id=? AND active=1 ORDER BY consultant_name');$q->execute([$projectId]);$consultants=$q->fetchAll();
+ $stageDisciplineOptions=[];$q=$db->prepare('SELECT stage_id,discipline_id FROM project_stage_disciplines WHERE project_id=? AND active=1');$q->execute([$projectId]);foreach($q->fetchAll() as $x)$stageDisciplineOptions[(int)$x['stage_id']][]=(int)$x['discipline_id'];
+ $consultantScopeOptions=[];$q=$db->prepare('SELECT project_consultant_id,area_id,building_id,stage_id,discipline_id FROM project_consultant_assignments WHERE project_id=? AND active=1');$q->execute([$projectId]);foreach($q->fetchAll() as $x)$consultantScopeOptions[(int)$x['project_consultant_id']][]=['area_id'=>(int)($x['area_id']??0),'building_id'=>(int)($x['building_id']??0),'stage_id'=>(int)($x['stage_id']??0),'discipline_id'=>(int)($x['discipline_id']??0)];
 }
 $withdrawableDrafts=[];
 if($canUpload){
@@ -380,7 +382,7 @@ if($canUpload){
  const addButton=document.getElementById('addPdfButton');
  const splitPdfPages=document.getElementById('splitPdfPages');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
- const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
+ const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,stageDisciplineOptions=<?=json_encode($stageDisciplineOptions??[],JSON_UNESCAPED_UNICODE)?>,consultantScopeOptions=<?=json_encode($consultantScopeOptions??[],JSON_UNESCAPED_UNICODE)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
  const pages=[];let activeDraftId=0,draftBusy=false;const draftClientKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
  const saveDraftButton=document.getElementById('saveDraft'),draftState=document.getElementById('draftState'),draftList=document.getElementById('draftList'),draftRecovery=document.getElementById('draftRecovery');
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -856,5 +858,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  refreshDrafts();
  const area=document.getElementById('area_id'),building=document.getElementById('building_id');
  if(area&&building)area.addEventListener('change',function(){Array.from(building.options).forEach((o,i)=>{if(i===0)return;o.hidden=!!o.dataset.area&&o.dataset.area!==area.value;});if(building.selectedOptions[0]&&building.selectedOptions[0].hidden)building.value='0';});
+ const stage=document.getElementById('stage_id'),discipline=document.getElementById('discipline_id'),consultant=document.getElementById('consultant_id');
+ function refreshStructureChoices(){if(stage&&discipline){const ids=stageDisciplineOptions[String(stage.value)]||[];Array.from(discipline.options).forEach(function(o,i){if(i===0)return;o.hidden=ids.length>0&&ids.indexOf(Number(o.value))<0;});if(discipline.selectedOptions[0]&&discipline.selectedOptions[0].hidden)discipline.value='';}if(consultant){const a=area?Number(area.value):0,b=building?Number(building.value):0,s=stage?Number(stage.value):0,d=discipline?Number(discipline.value):0;Array.from(consultant.options).forEach(function(o,i){if(i===0)return;const rows=consultantScopeOptions[String(o.value)]||[];const match=!rows.length||rows.some(function(x){return(!x.area_id||x.area_id===a)&&(!x.building_id||x.building_id===b)&&(!x.stage_id||x.stage_id===s)&&(!x.discipline_id||x.discipline_id===d);});o.hidden=!match;});if(consultant.selectedOptions[0]&&consultant.selectedOptions[0].hidden)consultant.value='';}}
+ [stage,discipline,area,building].forEach(function(el){if(el)el.addEventListener('change',refreshStructureChoices);});refreshStructureChoices();
 })();
 </script></body></html>
