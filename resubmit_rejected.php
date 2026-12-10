@@ -41,7 +41,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'resubmitted',?,?,?,?)")->execute([$fileId,(string)$last['review_status'],'pending_lead',$userId,'Nộp lại sau khi bị trả; QLTK tự tăng phiên bản và sinh tên file: '.$fileName]);
   $db->commit();
   $nq=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");$nq->execute([(int)$doc['project_id'],$userId]);$ids=array_map('intval',$nq->fetchAll(PDO::FETCH_COLUMN));
-  if($ids){try{qltk_notify_users($db,$ids,'QLTK: Bản vẽ đã được nộp lại',"Dự án: ".$doc['project_name']."\nBản vẽ: ".$doc['title']."\nPhiên bản: ".$revision."\nTệp: ".$fileName);}catch(Throwable $e){error_log('QLTK resubmit notification: '.$e->getMessage());}}
+  if($ids){try{qltk_notify_project_event($db,(int)$doc['project_id'],'action_required',$ids,'Bản vẽ đã được nộp lại',"Dự án: ".$doc['project_name']."\nBản vẽ: ".$doc['title']."\nPhiên bản: ".$revision."\nTệp: ".$fileName,'document_review.php');}catch(Throwable $e){error_log('QLTK resubmit notification: '.$e->getMessage());}}
   $_SESSION['resubmit_rejected_notice']='Đã nộp lại '.$revision.' vào hàng chờ Chủ nhiệm duyệt. Phiên bản bị trả lại vẫn được giữ trong lịch sử.';
   header('Location: resubmit_rejected.php');exit;
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
