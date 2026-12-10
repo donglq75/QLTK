@@ -15,6 +15,67 @@ function qltk_notify_user(PDO $db, int $userId, string $subject, string $body): 
     catch(Throwable $logError){error_log('[QLTK_EMAIL_LOG] '.$logError->getMessage());}
     return $status==='sent';
 }
+/**
+ * Catch up actionable pending-review email after a project lead enables email.
+ * The delivery ledger makes retries idempotent for each pending document.
+ */
+function qltk_notify_pending_review_backlog(PDO $db, int $projectId, int $userId): int {
+    if ($projectId < 1 || $userId < 1) return 0;
+    $db->exec("CREATE TABLE IF NOT EXISTS email_event_delivery_log (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        project_id INT NOT NULL, user_id INT NOT NULL, event_key VARCHAR(64) NOT NULL,
+        source_type VARCHAR(64) NOT NULL, source_id BIGINT NOT NULL,
+        recipient_email VARCHAR(254) NOT NULL, subject VARCHAR(220) NOT NULL,
+        body MEDIUMTEXT NOT NULL, delivery_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        error_text VARCHAR(500) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        sent_at DATETIME NULL,
+        UNIQUE KEY uq_email_event_recipient (project_id,user_id,event_key,source_type,source_id),
+        KEY idx_email_event_status (user_id,delivery_status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pref=$db->prepare("SELECT usr.email FROM users usr
+        JOIN project_user_roles r ON r.user_id=usr.id AND r.project_id=? AND r.role_key='project_lead' AND r.active=1
+        JOIN project_directory_members m ON m.project_id=? AND m.user_id=usr.id AND m.active=1
+        JOIN project_directory_units u ON u.id=m.unit_id AND u.project_id=m.project_id AND u.active=1
+        JOIN project_notification_preferences p ON p.project_id=m.project_id AND p.member_id=m.id
+          AND p.event_key='action_required' AND p.channel_key='email' AND p.enabled=1
+        WHERE usr.id=? AND usr.active=1 LIMIT 1");
+    $pref->execute([$projectId,$projectId,$userId]);
+    $email=(string)$pref->fetchColumn();
+    if(!filter_var($email,FILTER_VALIDATE_EMAIL))return 0;
+    $smtp=qltk_smtp_read_config();
+    if(empty($smtp['email_enabled'])||empty($smtp['app_password'])||(int)($smtp['test_recipient_user_id']??0)!==$userId)return 0;
+
+    $q=$db->prepare("SELECT f.id,f.revision,d.doc_code,d.title,p.code project_code,p.name project_name
+        FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id
+        WHERE d.project_id=? AND f.review_status='pending_lead' ORDER BY f.uploaded_at,f.id");
+    $q->execute([$projectId]);
+    $insert=$db->prepare("INSERT IGNORE INTO email_event_delivery_log
+        (project_id,user_id,event_key,source_type,source_id,recipient_email,subject,body,delivery_status)
+        VALUES(?,?,'action_required','document_file',?,?,?,?,'pending')");
+    $find=$db->prepare("SELECT id,delivery_status FROM email_event_delivery_log
+        WHERE project_id=? AND user_id=? AND event_key='action_required' AND source_type='document_file' AND source_id=? LIMIT 1");
+    $mark=$db->prepare("UPDATE email_event_delivery_log SET delivery_status=?,error_text=?,sent_at=IF(?='sent',NOW(),sent_at) WHERE id=?");
+    $sent=0;
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row){
+        $subject='QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt';
+        $body="Dự án: ".$row['project_code']." · ".$row['project_name']."\n".
+            "Hồ sơ: ".$row['doc_code']." · ".$row['title']."\n".
+            "Phiên bản: ".$row['revision']."\n\nMở QLTK: document_review.php";
+        $insert->execute([$projectId,$userId,(int)$row['id'],$email,$subject,$body]);
+        $find->execute([$projectId,$userId,(int)$row['id']]);$log=$find->fetch(PDO::FETCH_ASSOC);
+        if(!$log||$log['delivery_status']==='sent')continue;
+        try{
+            $ok=qltk_notify_user($db,$userId,$subject,$body);
+            $mark->execute([$ok?'sent':'failed',$ok?'':'SMTP gửi email không thành công hoặc bị chặn bởi chính sách pilot.',$ok?'sent':'failed',(int)$log['id']]);
+            if($ok)$sent++;
+        }catch(Throwable $e){
+            $mark->execute(['failed',substr($e->getMessage(),0,500),'failed',(int)$log['id']]);
+            error_log('[QLTK_EMAIL_BACKLOG] '.$e->getMessage());
+        }
+    }
+    return $sent;
+}
+
 function qltk_notify_users(PDO $db, array $userIds, string $subject, string $body): void {
     foreach(array_unique(array_map('intval',$userIds)) as $userId)if($userId>0)qltk_notify_user($db,$userId,$subject,$body);
 }
