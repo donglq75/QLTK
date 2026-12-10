@@ -591,7 +591,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
             $scopeNotice=$isConstruction
                 ? "Gói thầu: ".$scope['package']['package_name']."\nNhà thầu: ".$scope['contractor']['contractor_name']
                 : "Giai đoạn: ".$scope['stage']['stage_name'];
-            try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$scope['project']['code']." · ".$scope['project']['name']."\nBản vẽ: ".$title."\nBộ môn: ".$scope['discipline']['name']."\n".$scopeNotice."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}
+            try{qltk_notify_project_event($db,(int)$draft['project_id'],'action_required',$leadIds,'Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$scope['project']['code']." · ".$scope['project']['name']."\nBản vẽ: ".$title."\nBộ môn: ".$scope['discipline']['name']."\n".$scopeNotice."\nPhiên bản: ".$revision."\nTệp: ".$fileName,'document_review.php');}
             catch(Throwable $ne){error_log('QLTK draft submission notification: '.$ne->getMessage());}
         }
         return ['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>count($editables)];
