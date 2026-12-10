@@ -122,6 +122,9 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_json(['ok'=>true]+$result);
   }
   if($action==='save_draft_editable'){
+   // Let OneDrive verification/upload and the DB confirmation finish even on shared hosting defaults.
+   @set_time_limit(240);
+   @ignore_user_abort(true);
    $result=ucd_save_editable($db,$userId,$isAdmin,(int)($_POST['draft_id']??0),(int)($_POST['draft_page_id']??0),$_FILES,$od);
    uc_json(['ok'=>true]+$result);
   }
