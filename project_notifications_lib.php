@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/notifications_lib.php';
 
 /**
  * Create in-app notifications for workflow-selected users.
@@ -29,7 +30,11 @@ function qltk_create_project_notifications(PDO $db, int $projectId, string $even
     $q = $db->prepare($sql);
     $q->execute(array_merge([$projectId, $eventKey], $candidateUserIds));
     $recipients = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-    if (!$recipients) return 0;
+    if (!$recipients) {
+        try { qltk_notify_project_event($db,$projectId,$eventKey,$candidateUserIds,$title,$body,$targetUrl); }
+        catch (Throwable $emailError) { error_log('[QLTK_EMAIL_EVENT] '.$emailError->getMessage()); }
+        return 0;
+    }
     $insert = $db->prepare('INSERT INTO project_notifications(project_id,user_id,event_key,title,body,target_url,source_type,source_id) VALUES(?,?,?,?,?,?,?,?)');
     $count = 0;
     $duplicate = $db->prepare("SELECT id FROM project_notifications
@@ -43,6 +48,8 @@ function qltk_create_project_notifications(PDO $db, int $projectId, string $even
         $insert->execute([$projectId,$recipientId,$eventKey,mb_substr($title,0,220,'UTF-8'),$body,$targetUrl,$sourceType,$sourceId]);
         $count++;
     }
+    try { qltk_notify_project_event($db,$projectId,$eventKey,$candidateUserIds,$title,$body,$targetUrl); }
+    catch (Throwable $emailError) { error_log('[QLTK_EMAIL_EVENT] '.$emailError->getMessage()); }
     return $count;
 }
 
@@ -212,7 +219,11 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
     $q = $db->prepare($sql);
     $q->execute(array_merge([$projectId], $candidateUserIds));
     $recipients = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-    if (!$recipients) return 0;
+    if (!$recipients) {
+        try { qltk_notify_project_event($db,$projectId,'review_result',$candidateUserIds,$title,$body,$targetUrl); }
+        catch (Throwable $emailError) { error_log('[QLTK_EMAIL_REVIEW_RESULT] '.$emailError->getMessage()); }
+        return 0;
+    }
 
     $sourceType = $reviewStage === 'project_lead' ? 'review_result_lead_queue' : 'review_result_director_queue';
     $legacyLike = $reviewStage === 'project_lead' ? '%Cấp duyệt: Chủ nhiệm dự án%' : '%Cấp duyệt: Giám đốc Ban%';
@@ -249,6 +260,8 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
         }
         $count++;
     }
+    try { qltk_notify_project_event($db,$projectId,'review_result',$candidateUserIds,$title,$body,$targetUrl); }
+    catch (Throwable $emailError) { error_log('[QLTK_EMAIL_REVIEW_RESULT] '.$emailError->getMessage()); }
     return $count;
 }
 
