@@ -4,9 +4,10 @@ require_once __DIR__.'/smtp_mailer_lib.php';
 /** Fail-closed email pilot: only the single CN selected by Admin can receive automated mail. */
 function qltk_notify_user(PDO $db, int $userId, string $subject, string $body): bool {
     $smtp=qltk_smtp_read_config();
-    if($userId<1 || empty($smtp['app_password']) || (int)($smtp['test_recipient_user_id']??0)!==$userId) return false;
+    if($userId<1 || empty($smtp['email_enabled']) || empty($smtp['app_password']) || (int)($smtp['test_recipient_user_id']??0)!==$userId) return false;
     $q=$db->prepare('SELECT id,email,name FROM users WHERE id=? AND active=1 LIMIT 1');$q->execute([$userId]);$user=$q->fetch(PDO::FETCH_ASSOC);
     if(!$user || !filter_var($user['email'],FILTER_VALIDATE_EMAIL))return false;
+    $subject=function_exists('mb_substr')?mb_substr($subject,0,220,'UTF-8'):substr($subject,0,220);
     $status='failed';$error='';
     try{qltk_smtp_send_email($smtp,(string)$user['email'],$subject,$body);$status='sent';}
     catch(Throwable $e){$error=substr($e->getMessage(),0,480);error_log('[QLTK_EMAIL] '.$error);}
