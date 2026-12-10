@@ -15,9 +15,10 @@ $cfgFile=__DIR__.'/config.php';
 if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
 $appCfg=require $cfgFile;
 $db=new PDO('mysql:host='.$appCfg['db_host'].';dbname='.$appCfg['db_name'].';charset=utf8mb4',$appCfg['db_user'],$appCfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
-$userQ=$db->prepare("SELECT email,name FROM users WHERE id=? AND active=1 AND role='admin' LIMIT 1");
-$userQ->execute([(int)$_SESSION['uid']]);$admin=$userQ->fetch();
-if(!$admin || !filter_var($admin['email'],FILTER_VALIDATE_EMAIL)){http_response_code(403);exit('Không tìm thấy email Admin hợp lệ để nhận thư kiểm tra.');}
+$leadQ=$db->query("SELECT DISTINCT u.id,u.name,u.email,GROUP_CONCAT(DISTINCT p.code ORDER BY p.code SEPARATOR ', ') projects
+ FROM project_user_roles r JOIN users u ON u.id=r.user_id LEFT JOIN projects p ON p.id=r.project_id
+ WHERE r.role_key='project_lead' AND r.active=1 AND u.active=1 GROUP BY u.id,u.name,u.email ORDER BY u.name,u.id");
+$leadAccounts=$leadQ->fetchAll();
 require_once __DIR__.'/smtp_mailer_lib.php';
 function sth($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 if(empty($_SESSION['smtp_test_csrf'])) $_SESSION['smtp_test_csrf']=bin2hex(random_bytes(32));
@@ -26,17 +27,19 @@ $existing=qltk_smtp_read_config();
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals($_SESSION['smtp_test_csrf'],(string)($_POST['csrf']??''))) throw new RuntimeException('Phiên làm việc hết hạn. Tải lại trang.');
+  $recipientId=(int)($_POST['recipient_user_id']??0);
+  $recipientQ=$db->prepare("SELECT u.id,u.email,u.name FROM users u JOIN project_user_roles r ON r.user_id=u.id WHERE u.id=? AND u.active=1 AND r.role_key='project_lead' AND r.active=1 AND u.email<>'' GROUP BY u.id,u.email,u.name");
+  $recipientQ->execute([$recipientId]);$recipient=$recipientQ->fetch();
+  if(!$recipient || !filter_var($recipient['email'],FILTER_VALIDATE_EMAIL))throw new RuntimeException('Chọn một tài khoản Chủ nhiệm có email hợp lệ.');
   $password=trim((string)($_POST['app_password']??''));
   if($password!==''){
    $clean=preg_replace('/\\s+/','',$password);
-   if(!preg_match('/^[A-Za-z0-9]{16}$/',$clean)) throw new RuntimeException('App Password phải gồm đúng 16 ký tự. Nhập lại, bỏ khoảng trắng nếu có.');
-   qltk_smtp_write_config($clean);
-   $existing=qltk_smtp_read_config();
-  } elseif(empty($existing['app_password'])) {
-   throw new RuntimeException('Bạn cần nhập App Password lần đầu.');
-  }
-  qltk_smtp_send_test($existing,$admin['email']);
-  $message='Google SMTP đã chấp nhận email kiểm tra gửi tới '.$admin['email'].'. Hãy mở hộp thư đến và Spam để xác nhận nhận thư.';
+   if(!preg_match('/^[A-Za-z0-9]{16}$/',$clean))throw new RuntimeException('App Password phải gồm đúng 16 ký tự. Nhập lại, bỏ khoảng trắng nếu có.');
+   qltk_smtp_write_config($clean);$existing=qltk_smtp_read_config();
+  }elseif(empty($existing['app_password']))throw new RuntimeException('Bạn cần nhập App Password lần đầu.');
+  qltk_smtp_set_test_recipient($recipientId);$existing=qltk_smtp_read_config();
+  qltk_smtp_send_test($existing,$recipient['email']);
+  $message='Google SMTP đã chấp nhận email kiểm tra gửi tới Chủ nhiệm '.$recipient['name'].' ('.$recipient['email'].'). Trong giai đoạn thử nghiệm, email tự động chỉ gửi tới tài khoản CN đã chọn.';
  }catch(Throwable $e){$error=$e->getMessage();}
 }
 ?><!doctype html>
@@ -45,14 +48,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 body{font-family:Arial,sans-serif;background:#f4f6f8;color:#17212b;margin:0;padding:24px}.wrap{max-width:620px;margin:30px auto;background:#fff;border:1px solid #dfe5eb;border-radius:12px;padding:24px;box-shadow:0 4px 18px #14202b0c}h1{font-size:23px;margin:0 0 8px}.muted{color:#5d6873;line-height:1.55}.row{margin:18px 0}label{display:block;font-weight:600;margin-bottom:8px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd3dc;border-radius:8px;font-size:16px}button{background:#155eef;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-size:15px;font-weight:600;cursor:pointer}.notice,.error{padding:12px;border-radius:8px;margin:16px 0;line-height:1.5}.notice{background:#eaf7ef;color:#17663a}.error{background:#fff0ef;color:#a12c24}.meta{background:#f5f7fa;padding:12px;border-radius:8px;line-height:1.7}
 </style></head><body><main class="wrap">
 <h1>Kiểm tra email QLTK</h1><p class="muted">Trang này chỉ dành cho Admin QLTK. Cấu hình được lưu ngoài thư mục public_html, không đưa App Password vào mã nguồn.</p>
-<div class="meta"><b>Tài khoản gửi:</b> qltk@ezc.vn<br><b>SMTP:</b> smtp.gmail.com:587 (STARTTLS)<br><b>Email nhận thử:</b> <?=sth($admin['email'])?><br><b>Trạng thái cấu hình:</b> <?=!empty($existing['app_password'])?'Đã lưu App Password':'Chưa cấu hình'?></div>
+<div class="meta"><b>Tài khoản gửi:</b> qltk@ezc.vn<br><b>SMTP:</b> smtp.gmail.com:587 (STARTTLS)<br><b>Email nhận thử:</b> <?=!empty($existing['test_recipient_user_id'])?'Đã chọn tài khoản CN thử nghiệm #'.(int)$existing['test_recipient_user_id']:'Chưa chọn Chủ nhiệm'?><br><b>Trạng thái cấu hình:</b> <?=!empty($existing['app_password'])?'Đã lưu App Password':'Chưa cấu hình'?></div>
 <?php if($message!==''):?><div class="notice"><?=sth($message)?></div><?php endif;?>
 <?php if($error!==''):?><div class="error"><?=sth($error)?></div><?php endif;?>
 <form method="post" autocomplete="off">
 <input type="hidden" name="csrf" value="<?=sth($_SESSION['smtp_test_csrf'])?>">
+<div class="row"><label for="recipient_user_id">Tài khoản Chủ nhiệm nhận email thử</label><select id="recipient_user_id" name="recipient_user_id" required style="width:100%;padding:12px;border:1px solid #cbd3dc;border-radius:8px;font-size:16px"><option value="">-- Chọn một Chủ nhiệm --</option><?php foreach($leadAccounts as $lead):?><option value="<?=sth($lead['id'])?>" <?=((int)($existing['test_recipient_user_id']??0)===(int)$lead['id'])?'selected':''?>><?=sth($lead['name'].' · '.$lead['email'].' · '.($lead['projects']??'CN toàn hệ thống'))?></option><?php endforeach?></select><p class="muted">Chỉ một tài khoản CN được nhận email tự động trong giai đoạn thử nghiệm.</p></div>
 <div class="row"><label for="app_password">Google App Password (16 ký tự)</label><input id="app_password" name="app_password" type="password" maxlength="32" autocomplete="new-password" placeholder="<?=!empty($existing['app_password'])?'Đã có cấu hình; để trống nếu không muốn thay đổi':'Nhập App Password của qltk@ezc.vn'?>"><p class="muted">Chỉ nhập ở đây qua HTTPS. Mật khẩu được lưu trong thư mục riêng qltk_private, không hiển thị lại.</p></div>
-<button type="submit">Lưu cấu hình và gửi email thử</button>
+<button type="submit">Lưu cấu hình và gửi email thử tới CN</button>
 </form>
-<p class="muted">Email thử chỉ được gửi tới địa chỉ email của tài khoản Admin đang đăng nhập. Không cho phép nhập người nhận tùy ý.</p>
+<p class="muted">Chỉ tài khoản CN được chọn ở trên nhận email tự động trong giai đoạn thử nghiệm. Các tài khoản khác bị chặn ở tầng gửi SMTP.</p>
 <p><a href="index.php">← Quay lại QLTK</a></p>
 </main></body></html>
