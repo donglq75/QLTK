@@ -39,6 +39,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }elseif(empty($existing['app_password']))throw new RuntimeException('Bạn cần nhập App Password lần đầu.');
   qltk_smtp_set_test_recipient($recipientId);$existing=qltk_smtp_read_config();
   qltk_smtp_send_test($existing,$recipient['email']);
+  qltk_smtp_enable_email_pilot();
   $message='Google SMTP đã chấp nhận email kiểm tra gửi tới Chủ nhiệm '.$recipient['name'].' ('.$recipient['email'].'). Trong giai đoạn thử nghiệm, email tự động chỉ gửi tới tài khoản CN đã chọn.';
  }catch(Throwable $e){$error=$e->getMessage();}
 }
