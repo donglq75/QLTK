@@ -285,7 +285,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    $db->commit();
    $notify=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");
    $notify->execute([$projectId,$userId]);$leadIds=array_map('intval',$notify->fetchAll(PDO::FETCH_COLUMN));
-   if($leadIds){try{qltk_notify_users($db,$leadIds,'QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName."\nĐăng nhập QLTK để xem và xử lý.");}catch(Throwable $notifyError){error_log('QLTK upload notification: '.$notifyError->getMessage());}}
+   if($leadIds){try{qltk_notify_project_event($db,$projectId,'action_required',$leadIds,'Có bản vẽ mới chờ Chủ nhiệm duyệt',"Dự án: ".$project['code']." · ".$project['name']."\nBản vẽ: ".$title."\nBộ môn: ".$discipline['name']."\nGiai đoạn: ".$stage['stage_name']."\nPhiên bản: ".$revision."\nTệp: ".$fileName,'document_review.php');}catch(Throwable $notifyError){error_log('QLTK upload notification: '.$notifyError->getMessage());}}
    $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
    $releaseRequest=$db->prepare('SELECT RELEASE_LOCK(?)');$releaseRequest->execute([$requestLockName]);$requestLockAcquired=false;
    uc_json(['ok'=>true,'document_file_id'=>$fileId,'revision'=>$revision,'file_name'=>$fileName,'editable_count'=>$editableCount,'message'=>'Đã gửi '.$revision.' vào hàng chờ Chủ nhiệm duyệt'.($editableCount?' kèm '.$editableCount.' file editable':'').'.']);
@@ -317,7 +317,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='with
   $db->prepare("UPDATE compose_drafts SET status='withdrawn',updated_at=NOW() WHERE id=? AND user_id=? AND status='submitted'")->execute([$draftId,$userId]);
   $db->commit();
   $leadQ=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1 AND user_id<>?");$leadQ->execute([(int)$lockedDraft['project_id'],$userId]);$leadIds=array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN));
-  if($leadIds){$mailBody='Bản trình Compose Draft #'.$draftId.' đã được Chuyên viên thu hồi. Số hồ sơ: '.count($submittedFiles)."\nLý do: ".$reason."\n\nDanh sách hồ sơ:\n- ".implode("\n- ",$summary);try{qltk_notify_users($db,$leadIds,'QLTK: Chuyên viên đã thu hồi bản trình PDF',$mailBody);}catch(Throwable $notifyError){error_log('QLTK compose withdrawal notification: '.$notifyError->getMessage());}}
+  if($leadIds){$mailBody='Bản trình Compose Draft #'.$draftId.' đã được Chuyên viên thu hồi. Số hồ sơ: '.count($submittedFiles)."\nLý do: ".$reason."\n\nDanh sách hồ sơ:\n- ".implode("\n- ",$summary);try{qltk_notify_project_event($db,(int)$lockedDraft['project_id'],'action_required',$leadIds,'Chuyên viên đã thu hồi bản trình PDF',$mailBody,'upload_compose.php?project_id='.(int)$lockedDraft['project_id']);}catch(Throwable $notifyError){error_log('QLTK compose withdrawal notification: '.$notifyError->getMessage());}}
   header('Location: upload_compose.php?project_id='.(int)$lockedDraft['project_id'].'&submission_withdrawn=1');exit;
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
 }
