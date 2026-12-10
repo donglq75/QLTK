@@ -451,7 +451,7 @@ function qltk_od_verify_uploaded_item(string $itemId,string $folderId,int $expec
     return ['id'=>(string)$item['id'],'name'=>(string)($item['name']??''),'size'=>(int)$item['size'],'webUrl'=>(string)($item['webUrl']??''),'quickXorHash'=>(string)($item['file']['hashes']['quickXorHash']??'')];
 }
 
-function qltk_od_upload_to_folder(string $localPath, string $originalName, string $folderId, array $data): array {
+function qltk_od_upload_to_folder(string $localPath, string $originalName, string $folderId, array $data, string $conflictBehavior = 'rename'): array {
     $data = qltk_od_token($data);
     $size = @filesize($localPath);
     if ($size === false || $size < 1) throw new RuntimeException('Tệp tải lên rỗng hoặc không đọc được.');
@@ -475,7 +475,7 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
         $session = qltk_od_http($urlBase . ':/createUploadSession', [
             'Authorization: Bearer ' . $data['access_token'],
             'Content-Type: application/json',
-        ], json_encode(['item'=>['@microsoft.graph.conflictBehavior'=>'rename','name'=>$safeName]], JSON_UNESCAPED_SLASHES), 'POST');
+        ], json_encode(['item'=>['@microsoft.graph.conflictBehavior'=>($conflictBehavior==='replace'?'replace':'rename'),'name'=>$safeName]], JSON_UNESCAPED_SLASHES), 'POST');
         $uploadUrl = (string)($session['json']['uploadUrl'] ?? '');
         if ($uploadUrl === '') throw new RuntimeException('Microsoft không trả về đường dẫn upload session.');
         $chunkSize = 5 * 1024 * 1024;
