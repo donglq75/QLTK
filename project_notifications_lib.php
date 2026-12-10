@@ -48,8 +48,10 @@ function qltk_create_project_notifications(PDO $db, int $projectId, string $even
         $insert->execute([$projectId,$recipientId,$eventKey,mb_substr($title,0,220,'UTF-8'),$body,$targetUrl,$sourceType,$sourceId]);
         $count++;
     }
-    try { qltk_notify_project_event($db,$projectId,$eventKey,$candidateUserIds,$title,$body,$targetUrl); }
-    catch (Throwable $emailError) { error_log('[QLTK_EMAIL_EVENT] '.$emailError->getMessage()); }
+    if ($count > 0) {
+        try { qltk_notify_project_event($db,$projectId,$eventKey,$candidateUserIds,$title,$body,$targetUrl); }
+        catch (Throwable $emailError) { error_log('[QLTK_EMAIL_EVENT] '.$emailError->getMessage()); }
+    }
     return $count;
 }
 
@@ -239,6 +241,7 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
         VALUES(?,?,'review_result',?,?,?,?,?)");
     $update = $db->prepare("UPDATE project_notifications SET title=?,body=?,target_url=? WHERE id=?");
     $count = 0;
+    $emailEventNew = false;
     $line = trim($body);
     foreach ($recipients as $recipientId) {
         $retireLegacy->execute([$recipientId,$projectId,$legacyLike]);
@@ -253,15 +256,19 @@ function qltk_upsert_review_result_notification(PDO $db, int $projectId, string 
                 $entryCount=substr_count($combined,'Dự án:');
                 $digestTitle=mb_substr($title,0,175,'UTF-8').' · '.$entryCount.' hồ sơ';
                 $update->execute([$digestTitle,$combined,$targetUrl,(int)$existing['id']]);
+                $emailEventNew = true;
             }
         } else {
             $digestTitle=mb_substr($title,0,175,'UTF-8').' · 1 hồ sơ';
             $insert->execute([$projectId,$recipientId,$digestTitle,$line,$targetUrl,$sourceType,$projectId]);
+            $emailEventNew = true;
         }
         $count++;
     }
-    try { qltk_notify_project_event($db,$projectId,'review_result',$candidateUserIds,$title,$body,$targetUrl); }
-    catch (Throwable $emailError) { error_log('[QLTK_EMAIL_REVIEW_RESULT] '.$emailError->getMessage()); }
+    if ($emailEventNew) {
+        try { qltk_notify_project_event($db,$projectId,'review_result',$candidateUserIds,$title,$body,$targetUrl); }
+        catch (Throwable $emailError) { error_log('[QLTK_EMAIL_REVIEW_RESULT] '.$emailError->getMessage()); }
+    }
     return $count;
 }
 
