@@ -219,7 +219,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
    }else{
     $documentId=(int)$doc['id'];
     $maxSeqQ=$db->prepare('SELECT COALESCE(MAX(sequence_no),0) FROM document_files WHERE document_id=?');$maxSeqQ->execute([$documentId]);
-    $lastSequence=max((int)$doc['last_sequence_no'],(int)$maxSeqQ->fetchColumn());
+    $lastSequence=(int)$maxSeqQ->fetchColumn();
     // The document may already exist because an earlier page in this PDF
     // created it, or a previous upload reached the database before the client
     // timed out. Always reuse its stable code; never leave $docCode undefined.
