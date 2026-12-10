@@ -60,13 +60,22 @@ function qltk_smtp_command($socket,string $command,array $expected): string {
     return $response;
 }
 function qltk_smtp_set_test_recipient(int $userId): void {
-    $cfg=qltk_smtp_read_config();$cfg['test_recipient_user_id']=max(0,$userId);$cfg['updated_at']=date('c');
+    $cfg=qltk_smtp_read_config();$cfg['test_recipient_user_id']=max(0,$userId);$cfg['email_enabled']=false;$cfg['updated_at']=date('c');
     $dir=qltk_smtp_storage_dir();
     if(!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir)) throw new RuntimeException('Không tạo được thư mục cấu hình riêng bên ngoài web.');
     $json=json_encode($cfg,JSON_UNESCAPED_SLASHES);if($json===false) throw new RuntimeException('Không tạo được dữ liệu cấu hình SMTP.');
     $file=qltk_smtp_config_file();$tmp=$file.'.tmp';
     if(@file_put_contents($tmp,$json,LOCK_EX)===false) throw new RuntimeException('Không ghi được cấu hình người nhận thử.');
     @chmod($tmp,0600);if(!@rename($tmp,$file)){@unlink($tmp);throw new RuntimeException('Không cập nhật được người nhận thử.');}@chmod($file,0600);
+}
+function qltk_smtp_enable_email_pilot(): void {
+    $cfg=qltk_smtp_read_config();
+    if(empty($cfg['app_password']) || (int)($cfg['test_recipient_user_id']??0)<1) throw new RuntimeException('Chưa có cấu hình SMTP và người nhận thử hợp lệ.');
+    $cfg['email_enabled']=true;$cfg['updated_at']=date('c');
+    $dir=qltk_smtp_storage_dir();if(!is_dir($dir)&&!@mkdir($dir,0700,true)&&!is_dir($dir))throw new RuntimeException('Không tạo được thư mục cấu hình riêng bên ngoài web.');
+    $json=json_encode($cfg,JSON_UNESCAPED_SLASHES);$file=qltk_smtp_config_file();$tmp=$file.'.tmp';
+    if($json===false||@file_put_contents($tmp,$json,LOCK_EX)===false)throw new RuntimeException('Không bật được email pilot.');
+    @chmod($tmp,0600);if(!@rename($tmp,$file)){@unlink($tmp);throw new RuntimeException('Không hoàn tất bật email pilot.');}@chmod($file,0600);
 }
 function qltk_smtp_send_email(array $cfg,string $recipient,string $subjectText,string $body): void {
     foreach(['host','port','username','app_password','from_email','from_name'] as $key) if(empty($cfg[$key])) throw new RuntimeException('Thiếu cấu hình SMTP: '.$key);
