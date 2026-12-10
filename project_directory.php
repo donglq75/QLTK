@@ -8,6 +8,7 @@ $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);ex
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
+require_once __DIR__.'/notifications_lib.php';
 function pdh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function pd_notification_form(array $m,int $projectId,string $csrf,array $prefs,bool $isInternal):string{
  $events=[
@@ -126,7 +127,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $db->commit();
    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
    pd_event($db,$projectId,$userId,'notification_preferences_updated','Cập nhật cấu hình thông báo cho '.$member['display_name']);
-   $_SESSION['project_directory_notice']='Đã lưu cấu hình thông báo cho '.$member['display_name'].'.';
+   $backlogSent=0;
+   if((int)($member['user_id']??0)>0 && in_array('action_required',$events,true) && in_array('email',$channels,true)){
+    try{$backlogSent=qltk_notify_pending_review_backlog($db,$projectId,(int)$member['user_id']);}
+    catch(Throwable $mailError){error_log('[QLTK_EMAIL_BACKLOG_TRIGGER] '.$mailError->getMessage());}
+   }
+   $_SESSION['project_directory_notice']='Đã lưu cấu hình thông báo cho '.$member['display_name'].'.'.($backlogSent?' Đã gửi bổ sung '.$backlogSent.' email hồ sơ đang chờ duyệt.':'');
    header('Location: project_directory.php?project_id='.$projectId);exit;
   }
   if($action==='deactivate_member'){
