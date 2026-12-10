@@ -4,7 +4,7 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}$cfg=require $cfgFile;
-require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/app_nav.php';
+require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/app_nav.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function os_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function os_csrf():string{if(empty($_SESSION['odsr_csrf']))$_SESSION['odsr_csrf']=bin2hex(random_bytes(32));return $_SESSION['odsr_csrf'];}
@@ -29,7 +29,10 @@ function os_structure(PDO $db,int $pid):array{
 function os_json(array $data):string{return json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);}
 function os_notify(PDO $db,int $pid,array $users,string $title,string $body,int $sourceId):void{
  $q=$db->prepare("INSERT INTO project_notifications(project_id,user_id,event_key,title,body,target_url,source_type,source_id) VALUES(?,?,'action_required',?,?,?,'onedrive_structure_request',?)");
- foreach(array_unique(array_map('intval',$users)) as $to)if($to>0)$q->execute([$pid,$to,mb_substr($title,0,220,'UTF-8'),$body,'onedrive_structure_requests.php',$sourceId]);
+ $targets=array_values(array_unique(array_filter(array_map('intval',$users),static function($id){return $id>0;})));
+ foreach($targets as $to)$q->execute([$pid,$to,mb_substr($title,0,220,'UTF-8'),$body,'onedrive_structure_requests.php',$sourceId]);
+ try{qltk_notify_project_event($db,$pid,'action_required',$targets,$title,$body,'onedrive_structure_requests.php');}
+ catch(Throwable $e){error_log('[QLTK_EMAIL_ONEDRIVE_STRUCTURE] '.$e->getMessage());}
 }
 $error='';$notice='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
