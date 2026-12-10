@@ -168,9 +168,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $notifyIds,(int)$fileId);
   } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_REVIEW_NOTIFY] '.$notifyError->getMessage()); }
   qltk_resolve_document_review_notifications($db,$userId,(int)$fileId);
-  // Email delivery follows the in-app review result. Pilot allow-list is one CN account only.
-  try { qltk_notify_users($db,$notifyIds,'QLTK: '.$reviewSummary,$reviewSummary."\n\nĐăng nhập QLTK để xem hồ sơ và lịch sử duyệt."); }
-  catch(Throwable $emailError) { error_log('[QLTK_EMAIL_REVIEW_NOTIFY] '.$emailError->getMessage()); }
+   // Email is dispatched by the central review-result notification helper.
   if($roleStage==='project_lead' && $decision==='approved'){
    foreach($directorIds as $directorId){ qltk_sync_pending_review_notifications($db,(int)$directorId); }
   }
