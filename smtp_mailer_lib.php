@@ -77,7 +77,7 @@ function qltk_smtp_enable_email_pilot(): void {
     if($json===false||@file_put_contents($tmp,$json,LOCK_EX)===false)throw new RuntimeException('Không bật được email pilot.');
     @chmod($tmp,0600);if(!@rename($tmp,$file)){@unlink($tmp);throw new RuntimeException('Không hoàn tất bật email pilot.');}@chmod($file,0600);
 }
-function qltk_smtp_send_email(array $cfg,string $recipient,string $subjectText,string $body): void {
+function qltk_smtp_send_email(array $cfg,string $recipient,string $subjectText,string $body,?string $htmlBody=null): void {
     foreach(['host','port','username','app_password','from_email','from_name'] as $key) if(empty($cfg[$key])) throw new RuntimeException('Thiếu cấu hình SMTP: '.$key);
     if(!filter_var($recipient,FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Địa chỉ email nhận không hợp lệ.');
     $errno=0;$errstr='';$socket=@stream_socket_client('tcp://'.$cfg['host'].':'.(int)$cfg['port'],$errno,$errstr,25,STREAM_CLIENT_CONNECT);
@@ -91,8 +91,19 @@ function qltk_smtp_send_email(array $cfg,string $recipient,string $subjectText,s
         qltk_smtp_command($socket,base64_encode($cfg['username']),[334]);qltk_smtp_command($socket,base64_encode($cfg['app_password']),[235]);
         qltk_smtp_command($socket,'MAIL FROM:<'.$cfg['from_email'].'>',[250]);qltk_smtp_command($socket,'RCPT TO:<'.$recipient.'>',[250,251]);qltk_smtp_command($socket,'DATA',[354]);
         $subject='=?UTF-8?B?'.base64_encode($subjectText).'?=';$fromName='=?UTF-8?B?'.base64_encode($cfg['from_name']).'?=';
-        $headers=['Date: '.date(DATE_RFC2822),'From: '.$fromName.' <'.$cfg['from_email'].'>','To: <'.$recipient.'>','Subject: '.$subject,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: 8bit'];
-        $message=implode("\r\n",$headers)."\r\n\r\n".$body;$message=preg_replace('/(?m)^\\./','..',$message);
+        $headers=['Date: '.date(DATE_RFC2822),'From: '.$fromName.' <'.$cfg['from_email'].'>','To: <'.$recipient.'>','Subject: '.$subject,'MIME-Version: 1.0'];
+        if($htmlBody!==null && trim($htmlBody)!==''){
+            $boundary='qltk_'.bin2hex(random_bytes(12));
+            $headers[]='Content-Type: multipart/alternative; boundary="'.$boundary.'"';
+            $message=implode("\r\n",$headers)."\r\n\r\n";
+            $message.='--'.$boundary."\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n".chunk_split(base64_encode($body));
+            $message.='--'.$boundary."\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n".chunk_split(base64_encode($htmlBody));
+            $message.='--'.$boundary."--\r\n";
+        }else{
+            $headers[]='Content-Type: text/plain; charset=UTF-8';$headers[]='Content-Transfer-Encoding: 8bit';
+            $message=implode("\r\n",$headers)."\r\n\r\n".$body;
+        }
+        $message=preg_replace('/(?m)^\\./','..',$message);
         if(fwrite($socket,$message."\r\n.\r\n")===false)throw new RuntimeException('Không gửi được nội dung email.');
         [$dataCode,$dataResponse]=qltk_smtp_read_response($socket);if($dataCode!==250)throw new RuntimeException('Google SMTP chưa chấp nhận email: '.substr($dataResponse,0,300));
         qltk_smtp_command($socket,'QUIT',[221]);
