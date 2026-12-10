@@ -2,14 +2,14 @@
 declare(strict_types=1);
 require_once __DIR__.'/smtp_mailer_lib.php';
 /** Fail-closed email pilot: only the single CN selected by Admin can receive automated mail. */
-function qltk_notify_user(PDO $db, int $userId, string $subject, string $body): bool {
+function qltk_notify_user(PDO $db, int $userId, string $subject, string $body, ?string $htmlBody = null): bool {
     $smtp=qltk_smtp_read_config();
     if($userId<1 || empty($smtp['email_enabled']) || empty($smtp['app_password']) || (int)($smtp['test_recipient_user_id']??0)!==$userId) return false;
     $q=$db->prepare('SELECT id,email,name FROM users WHERE id=? AND active=1 LIMIT 1');$q->execute([$userId]);$user=$q->fetch(PDO::FETCH_ASSOC);
     if(!$user || !filter_var($user['email'],FILTER_VALIDATE_EMAIL))return false;
     $subject=function_exists('mb_substr')?mb_substr($subject,0,220,'UTF-8'):substr($subject,0,220);
     $status='failed';$error='';
-    try{qltk_smtp_send_email($smtp,(string)$user['email'],$subject,$body);$status='sent';}
+    try{qltk_smtp_send_email($smtp,(string)$user['email'],$subject,$body,$htmlBody);$status='sent';}
     catch(Throwable $e){$error=substr($e->getMessage(),0,480);error_log('[QLTK_EMAIL] '.$error);}
     try{$log=$db->prepare('INSERT INTO email_notifications(user_id,recipient_email,subject,body,delivery_status,error_text) VALUES(?,?,?,?,?,?)');$log->execute([(int)$user['id'],$user['email'],$subject,$body,$status,$error]);}
     catch(Throwable $logError){error_log('[QLTK_EMAIL_LOG] '.$logError->getMessage());}
@@ -60,12 +60,14 @@ function qltk_notify_pending_review_backlog(PDO $db, int $projectId, int $userId
         $subject='QLTK: Có bản vẽ mới chờ Chủ nhiệm duyệt';
         $body="Dự án: ".$row['project_code']." · ".$row['project_name']."\n".
             "Hồ sơ: ".$row['doc_code']." · ".$row['title']."\n".
-            "Phiên bản: ".$row['revision']."\n\nMở QLTK: document_review.php";
+            "Phiên bản: ".$row['revision']."\n\nMở hồ sơ cần duyệt: https://pm.ezc.vn/document_review.php";
         $insert->execute([$projectId,$userId,(int)$row['id'],$email,$subject,$body]);
         $find->execute([$projectId,$userId,(int)$row['id']]);$log=$find->fetch(PDO::FETCH_ASSOC);
         if(!$log||$log['delivery_status']==='sent')continue;
         try{
-            $ok=qltk_notify_user($db,$userId,$subject,$body);
+            $reviewUrl='https://pm.ezc.vn/document_review.php';
+            $html='<p>'.nl2br(htmlspecialchars($body,ENT_QUOTES,'UTF-8')).'</p><p><a href="'.$reviewUrl.'" style="display:inline-block;padding:12px 18px;background:#1556a2;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold">Mở hồ sơ cần duyệt</a></p>';
+            $ok=qltk_notify_user($db,$userId,$subject,$body,$html);
             $mark->execute([$ok?'sent':'failed',$ok?'':'SMTP gửi email không thành công hoặc bị chặn bởi chính sách pilot.',$ok?'sent':'failed',(int)$log['id']]);
             if($ok)$sent++;
         }catch(Throwable $e){
@@ -104,5 +106,8 @@ function qltk_notify_project_event(PDO $db, int $projectId, string $eventKey, ar
     $q->execute(array_merge([$projectId,$eventKey],$ids));
     $eligible=array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN));
     if(!$eligible)return;
-    qltk_notify_users($db,$eligible,'QLTK: '.$title,trim($body)."\n\nMở QLTK để xem chi tiết: ".trim($targetUrl));
+    $absoluteUrl='https://pm.ezc.vn/'.ltrim(trim($targetUrl),'/');
+    $plain=trim($body)."\n\nMở QLTK để xem chi tiết: ".$absoluteUrl;
+    $html='<p>'.nl2br(htmlspecialchars(trim($body),ENT_QUOTES,'UTF-8')).'</p><p><a href="'.htmlspecialchars($absoluteUrl,ENT_QUOTES,'UTF-8').'" style="display:inline-block;padding:12px 18px;background:#1556a2;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold">Mở chi tiết trên QLTK</a></p>';
+    foreach($eligible as $recipientId) qltk_notify_user($db,$recipientId,'QLTK: '.$title,$plain,$html);
 }
