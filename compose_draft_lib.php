@@ -305,6 +305,21 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
     return ['saved'=>true];
 }
 
+/** Find a completed draft file by its deterministic name after an interrupted request. */
+function ucd_find_draft_editable_item(string $folderId,string $storedName,int $expectedSize,array $od): array {
+    if($folderId===''||$storedName==='')ucd_fail('Thiếu thông tin thư mục hoặc tên file editable.');
+    $token=qltk_od_token($od);
+    $safeName=str_replace(' ', '_', qltk_od_folder_name(basename($storedName)));
+    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).':/'.rawurlencode($safeName). '?$select=id,name,size,webUrl,parentReference,file';
+    $result=qltk_od_http($url,['Authorization: Bearer '.$token['access_token']],null,'GET',true);
+    if((int)$result['status']===404)return [];
+    $item=$result['json'];
+    if((string)($item['parentReference']['id']??'')!==$folderId)ucd_fail('File cùng tên được tìm thấy nhưng không thuộc đúng thư mục bản nháp.');
+    if((int)($item['size']??0)!==$expectedSize)ucd_fail('File cùng tên đã tồn tại trên OneDrive nhưng dung lượng không khớp file đang chọn. QLTK dừng để tránh ghi nhận nhầm.');
+    if(empty($item['id']))ucd_fail('File đã có trên OneDrive nhưng thiếu mã item để đồng bộ vào QLTK.');
+    return ['id'=>(string)$item['id'],'name'=>(string)($item['name']??$safeName),'size'=>(int)$item['size'],'webUrl'=>(string)($item['webUrl']??''),'reused_existing'=>true];
+}
+
 function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $files,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
     if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
@@ -315,15 +330,30 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
     if(!in_array($ext,$allowed,true))ucd_fail('Định dạng editable không hỗ trợ: '.$original);
     if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
-    $sha=hash_file('sha256',$tmp)?:'';$check=$db->prepare('SELECT id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);if($check->fetchColumn())return ['saved'=>true,'duplicate'=>true];
-    $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
-    $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);$stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($sha,0,12).'_'.$safe;
-    $uploaded=qltk_od_upload_to_folder($tmp,$stored,(string)$draft['onedrive_folder_id'],$od);
-    $mime=function_exists('mime_content_type')?(mime_content_type($tmp)?:'application/octet-stream'):'application/octet-stream';
-    $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
-    $ins->execute([$pageId,$original,$ext,(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
-    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
-    return ['saved'=>true,'duplicate'=>false];
+    $sha=hash_file('sha256',$tmp)?:'';if($sha==='')ucd_fail('Không thể kiểm tra nội dung file editable.');
+    $check=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);$known=$check->fetch();
+    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+    $lockName='qltk_edit_'.substr(hash('sha256',$draftId.'|'.$pageId.'|'.$sha),0,48);
+    $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
+    if((int)$lockQ->fetchColumn()!==1)ucd_fail('File nguồn này đang được đồng bộ. Hãy đợi một chút rồi kiểm tra lại bản nháp.');
+    try{
+        // Recheck after acquiring the per-file lock to make concurrent retries safe.
+        $check->execute([$pageId,$sha]);$known=$check->fetch();
+        if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+        $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
+        $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);$stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($sha,0,12).'_'.$safe;
+        // If OneDrive completed the previous request but PHP/DB timed out, reuse that item.
+        $uploaded=ucd_find_draft_editable_item((string)$draft['onedrive_folder_id'],$stored,$size,$od);
+        if(!$uploaded)$uploaded=qltk_od_upload_to_folder($tmp,$stored,(string)$draft['onedrive_folder_id'],$od,'replace');
+        if((int)($uploaded['size']??0)!==$size)ucd_fail('OneDrive xác nhận dung lượng file không khớp; chưa ghi nhận file nguồn.');
+        $mime=function_exists('mime_content_type')?(mime_content_type($tmp)?:'application/octet-stream'):'application/octet-stream';
+        $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
+        $ins->execute([$pageId,$original,$ext,$size,$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+        $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+        return ['saved'=>true,'duplicate'=>false,'reused_existing'=>!empty($uploaded['reused_existing'])];
+    }finally{
+        $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
+    }
 }
 
 function ucd_get_owned_draft_page(PDO $db,int $draftId,int $pageId): array {
@@ -531,7 +561,7 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
             $ins=$db->prepare("INSERT INTO documents(project_id,doc_code,title,stage,discipline,consultant,current_revision,current_status,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,document_identity_key,submission_group_key,submission_source_name,submission_page_no,submission_page_count,short_title,description,last_sequence_no,project_contract_package_id,project_contractor_id) VALUES(?,?,?,?,?,?, '', 'Chưa nộp',?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)");
             $ins->execute([(int)$draft['project_id'],$docCode,$title,(string)$scope['stage']['stage_name'],(string)$scope['discipline']['name'],(string)$scope['consultant']['consultant_name'],$draft['area_id']?:null,$draft['building_id']?:null,$isConstruction?null:(int)$draft['stage_id'],(int)$draft['discipline_id'],$isConstruction?null:(int)$draft['consultant_id'],$identity,$group,(string)$page['original_page_name'],(int)$page['source_page_no'],(int)$page['source_page_count'],$title,$description,$isConstruction?(int)$draft['contract_package_id']:null,$isConstruction?(int)$draft['contractor_id']:null]);
             $documentId=(int)$db->lastInsertId();$lastSequence=0;
-        }else{$documentId=(int)$doc['id'];$lastSequence=(int)$doc['last_sequence_no'];}
+        }else{$documentId=(int)$doc['id'];$maxSeqQ=$db->prepare('SELECT COALESCE(MAX(sequence_no),0) FROM document_files WHERE document_id=?');$maxSeqQ->execute([$documentId]);$lastSequence=max((int)$doc['last_sequence_no'],(int)$maxSeqQ->fetchColumn());}
         $sequence=$lastSequence+1;$revision='v'.$sequence;$fileName=$docCode.'_'.$revision.'.pdf';
         if($isConstruction){
             $folder=qltk_od_create_construction_document_folder(['code'=>$scope['project']['code'],'name'=>$scope['project']['name']],$scope['package'],$scope['contractor'],['code'=>$scope['discipline']['code'],'name'=>$scope['discipline']['name']],$od,$scope['area'],$scope['building']);
