@@ -297,7 +297,7 @@ function qltk_sync_package_update_assessment_notifications(PDO $db, int $userId)
             $q->execute([(int)$role['project_id'],(int)$role['discipline_id']]);
             foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$pending[(int)$row['project_id']][(int)$row['package_id'].'|'.$row['doc_code']]=$row;
         }
-        $find=$db->prepare("SELECT id FROM project_notifications WHERE user_id=? AND project_id=?
+        $find=$db->prepare("SELECT id,body,read_at FROM project_notifications WHERE user_id=? AND project_id=?
             AND event_key='action_required' AND source_type='package_update_assessment_queue' AND source_id=? LIMIT 1");
         $insert=$db->prepare("INSERT INTO project_notifications(project_id,user_id,event_key,title,body,target_url,source_type,source_id)
             VALUES(?,?,'action_required',?,?,?,'package_update_assessment_queue',?)");
@@ -315,9 +315,7 @@ function qltk_sync_package_update_assessment_notifications(PDO $db, int $userId)
               AND (m.id IS NULL OR (m.active=1 AND u.active=1 AND (pref.id IS NULL OR pref.enabled=1)))");
         foreach($pending as $projectId=>$rows){
             if(!$rows)continue;
-            $allowedQ->execute([(int)$projectId,$userId]);
-            if(!$allowedQ->fetchColumn())continue;
-            $first=reset($rows);$count=count($rows);$active[]=(int)$projectId;
+            $first=reset($rows);$count=count($rows);
             $lines=[];
             foreach(array_slice(array_values($rows),0,25) as $row){
                 $lines[]=$row['package_code'].' · '.$row['package_title'].' — '.$row['doc_code'].' · '.$row['drawing_title'].' ('.$row['old_revision'].' → '.$row['new_revision'].')';
@@ -325,9 +323,19 @@ function qltk_sync_package_update_assessment_notifications(PDO $db, int $userId)
             if($count>25)$lines[]='… và '.($count-25).' nội dung đánh giá khác';
             $title='Có '.$count.' nội dung cần đánh giá ảnh hưởng · '.$first['project_code'];
             $body=$first['project_code'].' · '.$first['project_name']."\nTổng số gói/bản vẽ cần đánh giá: ".$count."\n".implode("\n",$lines);
-            $find->execute([$userId,(int)$projectId,(int)$projectId]);$existingId=(int)$find->fetchColumn();
-            if($existingId)$update->execute([mb_substr($title,0,220,'UTF-8'),$body,'specialist_current_drawings.php?project_id='.(int)$projectId,$existingId]);
-            else $insert->execute([(int)$projectId,$userId,mb_substr($title,0,220,'UTF-8'),$body,'specialist_current_drawings.php?project_id='.(int)$projectId,(int)$projectId]);
+            $target='specialist_current_drawings.php?project_id='.(int)$projectId;
+            $find->execute([$userId,(int)$projectId,(int)$projectId]);$existing=$find->fetch(PDO::FETCH_ASSOC);
+            $emailEventNew=!$existing || (string)$existing['body']!==$body;
+            $allowedQ->execute([(int)$projectId,$userId]);
+            if($allowedQ->fetchColumn()){
+                $active[]=(int)$projectId;
+                if($existing)$update->execute([mb_substr($title,0,220,'UTF-8'),$body,$target,(int)$existing['id']]);
+                else $insert->execute([(int)$projectId,$userId,mb_substr($title,0,220,'UTF-8'),$body,$target,(int)$projectId]);
+            }
+            if($emailEventNew){
+                try{qltk_notify_project_event($db,(int)$projectId,'action_required',[$userId],$title,$body,$target);}
+                catch(Throwable $emailError){error_log('[QLTK_EMAIL_PACKAGE_ASSESSMENT] '.$emailError->getMessage());}
+            }
         }
         $all=$db->prepare("SELECT DISTINCT source_id FROM project_notifications WHERE user_id=? AND event_key='action_required' AND source_type='package_update_assessment_queue'");
         $all->execute([$userId]);
