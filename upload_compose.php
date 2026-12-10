@@ -839,11 +839,11 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   // For an individually retried Shop Drawing, always persist the current
   // form first. This also uploads newly selected editable files on an
   // already-open draft; draftPageId alone does not mean the row is up to date.
-  if(constructionScope&&!fromBatch){
-   state.textContent='Đang đồng bộ PDF và file nguồn của Shop Drawing…';
+  if(!fromBatch){
+   state.textContent='Đang đồng bộ PDF và file nguồn lên OneDrive…';
    const prepared=await saveDraftAll();
    if(!prepared||!p.draftPageId||!p.draftSaved){
-    state.textContent='Chưa đồng bộ đủ bản nháp Shop Drawing. Hãy kiểm tra PDF nguồn/file đính kèm rồi thử lại.';
+    state.textContent='Chưa đồng bộ đủ bản nháp lên OneDrive. Hãy kiểm tra PDF nguồn/file đính kèm rồi thử lại.';
     state.className='page-state fail';p.failed=true;retry.hidden=false;return;
    }
   }
@@ -924,11 +924,11 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    if(seenSourcePages.has(sourcePage)){overall.textContent='Đã dừng: PDF nguồn có số trang bị lặp trong danh sách. Chưa có hồ sơ nào được gửi.';return;}
    seenSourcePages.add(sourcePage);
   }
-  // Save the complete Shop Drawing draft once before batch submission.
-  // This persists new CAD/PSD attachments even when the draft was reopened
-  // and every page already has a draftPageId.
-  if(constructionScope){
-   overall.textContent='Đang lưu PDF và các file nguồn mới chọn trước khi gửi…';
+  // Persist every design and Shop Drawing submission as a draft first.
+  // PDFs use direct/chunked OneDrive upload; CAD/editable files are uploaded
+  // separately, so large source PDFs never share one oversized PHP request.
+  {
+   overall.textContent='Đang lưu PDF và các file nguồn lên OneDrive trước khi gửi…';
    const prepared=await saveDraftAll();
    if(!prepared){
     overall.textContent='Chưa gửi: bản nháp chưa đồng bộ đủ. Kiểm tra thông báo lưu nháp và bổ sung PDF nguồn nếu được yêu cầu.';
