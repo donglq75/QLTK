@@ -31,7 +31,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối.');
   $parts=[rrsegment((string)$doc['project_code']),rrsegment((string)$doc['area_code']),rrsegment((string)$doc['building_code']),rrsegment((string)$doc['discipline_code']),rrsegment((string)(!empty($doc['project_contract_package_id'])?'SHOP':$doc['stage_code'])),rrsegment((string)(!empty($doc['project_contract_package_id'])?$doc['package_code']:$doc['consultant_code'])),rrsegment((string)(!empty($doc['project_contract_package_id'])?$doc['contractor_code']:'')),rrsegment((string)($doc['short_title']?:$doc['title']))];
   $parts=array_values(array_filter($parts,static function($v){return $v!=='';}));$base=implode('_',$parts);
-  $sequence=max((int)$doc['last_sequence_no'],(int)$last['sequence_no'])+1;$revision='v'.$sequence;$fileName=$base.'_'.$revision.'.pdf';
+  $sequence=(int)$last['sequence_no']+1;$revision='v'.$sequence;$fileName=$base.'_'.$revision.'.pdf';
   $pending=(string)$last['pending_folder_id'];$official=(string)$last['official_folder_id'];$archive=(string)$last['archive_folder_id'];
   if($pending===''||$official===''||$archive==='')throw new RuntimeException('Thiếu thông tin thư mục OneDrive của hồ sơ. Hãy báo Admin kiểm tra.');
   $uploaded=qltk_od_upload_to_folder($tmp,$fileName,$pending,$od);$sha=hash_file('sha256',$tmp)?:'';$mime='application/pdf';
