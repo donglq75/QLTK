@@ -487,7 +487,7 @@ if($canUpload){
    if(!response.ok||!result.ok)throw new Error(result.message||'Không thực hiện được thao tác (HTTP '+response.status+').');
    return result;
   }catch(err){
-   if(err&&err.name==='AbortError')throw new Error('Quá thời gian chờ khi máy chủ xử lý yêu cầu. PDF chưa được xác nhận lưu; hãy kiểm tra trạng thái bản nháp trước khi gửi lại.');
+   if(err&&err.name==='AbortError')throw new Error('Quá thời gian chờ phản hồi từ máy chủ. Chưa thể kết luận thao tác đã thất bại; hãy mở lại bản nháp và kiểm tra trạng thái trước khi thử lại để tránh tải trùng.');
    if(err instanceof TypeError)throw new Error('Mất kết nối khi gọi hosting (Failed to fetch). Có thể phiên đăng nhập/WebView hoặc kết nối mạng bị gián đoạn. Hãy mở lại bản nháp để kiểm tra file đã lưu, tránh gửi trùng.');
    throw err;
   }finally{if(timer)clearTimeout(timer);}
@@ -607,7 +607,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
      for(let ei=0;ei<newEditables.length;ei++){
       const file=newEditables[ei];draftState.textContent='Đang tải file nguồn '+(ei+1)+'/'+newEditables.length+': '+file.name+'…';
       const ef=new FormData();ef.append('action','save_draft_editable');ef.append('csrf',csrf);ef.append('draft_id',activeDraftId);ef.append('draft_page_id',p.draftPageId);ef.append('editable_file',file,file.name);
-      await postCompose(ef);
+      await postCompose(ef,180000);
      }
      if(newEditables.length)editableInput.value='';
      row.querySelector('.page-state').textContent='Đã lưu nháp trên OneDrive · PDF và file nguồn đã được đồng bộ';row.querySelector('.page-state').className='page-state success';saved++;
