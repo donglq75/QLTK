@@ -12,6 +12,10 @@ session_set_cookie_params([
     'samesite' => 'Lax',
 ]);
 session_start();
+// Prevent authenticated pages and the login screen from being restored from browser cache after logout.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 $cfgFile=__DIR__.'/config.php'; if(!file_exists($cfgFile)){http_response_code(503);exit('Chưa cấu hình. Làm theo README.md.');}
 $cfg=require $cfgFile;
 require_once __DIR__ . '/onedrive_lib.php';
@@ -32,7 +36,7 @@ $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals($_SESSION['csrf']??'',(string)($_POST['csrf']??''))){$error='Phiên biểu mẫu hết hạn; vui lòng thử lại.';}
  elseif(isset($_POST['login'])){$q=$db->prepare('SELECT * FROM users WHERE email=? AND active=1');$q->execute([trim($_POST['email']??'')]);$u=$q->fetch();if($u&&password_verify((string)($_POST['password']??''),$u['password_hash'])){session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['name']=$u['name'];$_SESSION['role']=$u['role'];header('Location: index.php');exit;}else $error='Email hoặc mật khẩu không đúng.';}
- elseif(isset($_POST['logout'])){session_destroy();header('Location: index.php');exit;}
+ elseif(isset($_POST['logout'])){$_SESSION=[];if(ini_get('session.use_cookies')){$p=session_get_cookie_params();setcookie(session_name(),'',time()-42000,$p['path'],$p['domain'],$p['secure'],$p['httponly']);}session_destroy();header('Location: index.php?screen=login',true,303);exit;}
  else{need_login();if(($_SESSION['role']??'')!=='admin'){$error='Tài khoản hiện chỉ có quyền xem; cần quyền quản trị để thay đổi dữ liệu.';}else{$action=$_POST['action']??'';try{
   if($action==='onedrive_save'){
    $secret=trim((string)($_POST['client_secret']??''));
@@ -185,7 +189,7 @@ if($page==='onedrive'&&$odConnected){try{$odStorageUsage=qltk_od_storage_usage($
 $odStorageLimit=(float)($odPageData['storage_limit_gb']??250);$odStorageAlert=(int)($odPageData['storage_alert_percent']??95);
 $odNotice=$_SESSION['od_notice']??'';unset($_SESSION['od_notice']);
 $odLastUpload=$_SESSION['od_last_upload']??null;unset($_SESSION['od_last_upload']);
-if(empty($_SESSION['uid'])){?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập QLTK</title><style>body{font:16px Arial;background:#f3f6fb;color:#17304e}.box{max-width:420px;margin:10vh auto;background:#fff;padding:30px;border-radius:16px;box-shadow:0 8px 32px #17375e18}input{box-sizing:border-box;width:100%;padding:12px;margin:7px 0 16px;border:1px solid #c9d5e5;border-radius:8px}button{background:#1458a6;color:white;border:0;padding:12px 18px;border-radius:8px;font-weight:bold}.err{color:#9b1c1c}</style><div class="box"><h1><?=h($cfg['app_name'])?></h1><p>Đăng nhập để quản lý hồ sơ dự án.</p><?php if($error):?><p class="err"><?=h($error)?></p><?php endif?><form method="post"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><label>Email</label><input type="email" name="email" required><label>Mật khẩu</label><input type="password" name="password" required><button name="login" value="1">Đăng nhập</button></form><p><a href="forgot_password.php">Quên mật khẩu?</a></p></div></html><?php exit;}
+if(empty($_SESSION['uid'])){if(($_GET['screen']??'')!=='login'&&$_SERVER['REQUEST_METHOD']!=='POST'){header('Location: index.php?screen=login',true,302);exit;}?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập QLTK</title><style>body{font:16px Arial;background:#f3f6fb;color:#17304e}.box{max-width:420px;margin:10vh auto;background:#fff;padding:30px;border-radius:16px;box-shadow:0 8px 32px #17375e18}input{box-sizing:border-box;width:100%;padding:12px;margin:7px 0 16px;border:1px solid #c9d5e5;border-radius:8px}button{background:#1458a6;color:white;border:0;padding:12px 18px;border-radius:8px;font-weight:bold}.err{color:#9b1c1c}</style><div class="box"><h1><?=h($cfg['app_name'])?></h1><p>Đăng nhập để quản lý hồ sơ dự án.</p><?php if($error):?><p class="err"><?=h($error)?></p><?php endif?><form method="post" action="index.php?screen=login" autocomplete="off"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><label>Email</label><input type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required><label>Mật khẩu</label><input type="password" name="password" autocomplete="off" required><button name="login" value="1">Đăng nhập</button></form><p><a href="forgot_password.php">Quên mật khẩu?</a></p></div></html><?php exit;}
 $projects=$db->query('SELECT * FROM projects ORDER BY created_at DESC')->fetchAll();
 $projectAreas=$db->query('SELECT a.*,p.code project_code,p.name project_name FROM project_areas a JOIN projects p ON p.id=a.project_id ORDER BY p.name,a.sort_order,a.name')->fetchAll();
 $projectBuildings=$db->query('SELECT b.*,a.name area_name,p.code project_code,p.name project_name FROM project_buildings b JOIN projects p ON p.id=b.project_id LEFT JOIN project_areas a ON a.id=b.area_id ORDER BY p.name,a.sort_order,b.sort_order,b.name')->fetchAll();
