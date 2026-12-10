@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.Build;
 import android.graphics.Color;
 import android.util.Log;
 import android.view.Gravity;
@@ -110,6 +111,7 @@ public class MainActivity extends Activity {
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
+        settings.setSaveFormData(false);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setLoadWithOverviewMode(true);
@@ -157,6 +159,12 @@ public class MainActivity extends Activity {
                 progressBar.setVisibility(View.GONE);
                 if (!loadFailed) errorPanel.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    boolean loginScreen = url != null && url.contains("screen=login");
+                    webView.setImportantForAutofill(loginScreen
+                            ? View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                            : View.IMPORTANT_FOR_AUTOFILL_AUTO);
+                }
                 Log.i(TAG, "Page finished: " + url);
             }
 
@@ -369,8 +377,19 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
+        if (webView != null) {
+            String currentUrl = webView.getUrl();
+            // At the login screen, Back exits QLTK instead of exposing a previous account's page.
+            if (currentUrl != null && currentUrl.contains("screen=login")) {
+                finish();
+                return;
+            }
+            if (webView.canGoBack()) {
+                webView.goBack();
+                return;
+            }
+        }
+        super.onBackPressed();
     }
 
     @Override
