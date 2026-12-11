@@ -33,10 +33,9 @@ function qltk_nav_items(array $roles, string $active): array {
     if ($roles['admin'] || $roles['project_lead']) {
         $add('workspace','Project được giao','project_workspace.php','Dự án');
         $add('directory','Project Directory','project_directory.php','Dự án');
-        $add('schedule','Tiến độ MPP','schedule.php','Dự án');
-        $add('structure','Cấu trúc Project / WBS','project_structure.php','Dự án');
+        $add('schedule','Tiến độ & WBS','schedule.php','Dự án');
     } elseif ($roles['specialist'] || $roles['director']) {
-        $add('schedule','Tiến độ MPP','schedule.php','Dự án');
+        $add('schedule','Tiến độ & WBS','schedule.php','Dự án');
     }
     if ($roles['admin'] || $roles['specialist']) {
         $add('upload','Tiếp nhận & quản lý hồ sơ','upload_compose.php','Hồ sơ thiết kế');

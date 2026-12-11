@@ -113,18 +113,46 @@ $specialistQ = $db->prepare("SELECT DISTINCT project_id FROM project_user_roles 
 $specialistQ->execute([(int)$_SESSION['uid']]);
 $specialistProjectIds = array_values(array_unique(array_map('intval', $specialistQ->fetchAll(PDO::FETCH_COLUMN))));
 $viewProjectIds = array_values(array_unique(array_merge($leadProjectIds, $specialistProjectIds)));
-$canManageProject = $isSystemAdmin || count($leadProjectIds) > 0;
+$canManageProject = count($leadProjectIds) > 0; // Chỉ CNDA được khởi tạo/điều chỉnh MPP; Admin chỉ xử lý cấu trúc OneDrive.
 $error = '';
 $notice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals((string)($_SESSION['schedule_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) {
         $error = 'Phiên biểu mẫu hết hạn. Hãy tải lại trang.';
     } elseif (!$canManageProject) {
-        $error = 'Chỉ Chủ nhiệm được phân công dự án hoặc Admin hệ thống mới được nhập tiến độ và liên kết gói phát hành.';
+        $error = 'Chỉ CNDA được phân công dự án mới được khởi tạo hoặc điều chỉnh tiến độ.';
     } else {
         $action = (string)($_POST['action'] ?? '');
         try {
-            if ($action === 'import_schedule') {
+            if ($action === 'create_native_schedule') {
+                $projectId = (int)($_POST['project_id'] ?? 0);
+                if ($projectId < 1 || !in_array($projectId, $leadProjectIds, true)) {
+                    throw new RuntimeException('Chỉ CNDA được phân công dự án mới được tạo tiến độ.');
+                }
+                $title = trim((string)($_POST['schedule_title'] ?? ''));
+                if ($title === '' || mb_strlen($title, 'UTF-8') > 255) {
+                    throw new RuntimeException('Tên tiến độ không được để trống và tối đa 255 ký tự.');
+                }
+                $startRaw = trim((string)($_POST['source_start'] ?? ''));
+                $finishRaw = trim((string)($_POST['source_finish'] ?? ''));
+                $parseDate = static function(string $value): ?string {
+                    if ($value === '') return null;
+                    $date = DateTime::createFromFormat('!Y-m-d', $value);
+                    if (!$date || $date->format('Y-m-d') !== $value) throw new RuntimeException('Ngày bắt đầu/kết thúc không hợp lệ.');
+                    return $date->format('Y-m-d 00:00:00');
+                };
+                $startAt = $parseDate($startRaw);
+                $finishAt = $parseDate($finishRaw);
+                if ($startAt && $finishAt && strtotime($finishAt) < strtotime($startAt)) {
+                    throw new RuntimeException('Ngày kết thúc dự án không được trước ngày bắt đầu.');
+                }
+                $hash = sha1('QLTK-NATIVE|' . $projectId . '|' . $title . '|' . microtime(true) . '|' . bin2hex(random_bytes(8)));
+                $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,0,0,?)')
+                    ->execute([$projectId, 'QLTK · ' . $title, $title, $hash, $startAt, $finishAt, (int)$_SESSION['uid']]);
+                $scheduleId = (int)$db->lastInsertId();
+                header('Location: schedule.php?project_id=' . $projectId . '&schedule_id=' . $scheduleId . '&created=1');
+                exit;
+            } elseif ($action === 'import_schedule') {
                 // Diagnostic logging goes to the hosting PHP/Apache error log.
                 // Never log credentials, XML contents, or user-submitted field values.
                 $diagStage = 'request_received';
@@ -160,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=?');
                 $projectCheck->execute([$projectId]);
                 if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
-                if (!$isSystemAdmin && !in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được phân công quản lý Project này.');
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý tiến độ Project này.');
                 if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('Chưa chọn được file XML tiến độ.');
                 if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
                 $filename = (string)$_FILES['schedule_xml']['name'];
@@ -297,7 +325,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
                 $scopeQ->execute([$scheduleId,$projectId]);
                 if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
-                if (!$isSystemAdmin && !in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Bạn không có quyền chỉnh sửa MPP của dự án này.');
+                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Chỉ CNDA được phân công mới được chỉnh sửa MPP của dự án này.');
                 $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
                 $latestQ->execute([$projectId]);
                 if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất. Hãy chọn phiên mới nhất trước.');
@@ -538,7 +566,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$taskScope) throw new RuntimeException('Không tìm thấy đầu việc MPP.');
                 $projectId = (int)$taskScope['project_id'];
                 if ((int)$taskScope['is_summary'] === 1) throw new RuntimeException('Chỉ liên kết gói với đầu việc chi tiết, không liên kết vào dòng nhóm WBS.');
-                if (!$isSystemAdmin && !in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được phân công quản lý Project này.');
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý Project này.');
                 if ($packageIds) {
                     $marks = implode(',', array_fill(0, count($packageIds), '?'));
                     $check = $db->prepare('SELECT COUNT(*) FROM design_release_packages WHERE project_id=? AND id IN ('.$marks.')');
@@ -650,7 +678,7 @@ if ($schedule) {
         if (empty($taskPackages[(int)$task['id']])) $unlinkedTasks[] = $task;
     }
 }
-if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ MPP. Các liên kết gói phát hành được kế thừa theo UID nếu đầu việc còn tồn tại; hãy rà soát các cảnh báo và liên kết mới.';
+if (isset($_GET['created'])) $notice = 'Đã tạo khung tiến độ mới trong QLTK. Hãy thêm các nhóm WBS và đầu việc để hoàn thiện kế hoạch.';\nif (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ MPP. Các liên kết gói phát hành được kế thừa theo UID nếu đầu việc còn tồn tại; hãy rà soát các cảnh báo và liên kết mới.';
 if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong một phiên MPP mới; lịch sử trước đó được giữ nguyên.';
 ?>
 <!doctype html>
@@ -663,7 +691,17 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <main>
 <?php if($error):?><div class="error"><?=sh($error)?></div><?php endif?>
 <?php if($notice):?><div class="notice"><?=sh($notice)?></div><?php endif?>
-<section class="card"><h2>1. Nhập tiến độ Microsoft Project</h2><p class="muted">Xuất file từ Microsoft Project dưới định dạng XML rồi nhập vào dự án tương ứng. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.</p>
+<section class="card"><h2>1. Tạo tiến độ trực tiếp trong QLTK</h2>
+<p class="muted">Không cần Microsoft Project. Tạo khung tiến độ, sau đó thêm các nhóm WBS và đầu việc, khai báo thời gian, thời lượng, quan hệ trước–sau và tiến độ ngay trong QLTK.</p>
+<?php if($canManageProject):?>
+<form method="post"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="create_native_schedule">
+<div class="row"><div><label>Dự án QLTK</label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
+<div><label>Tên tiến độ</label><input name="schedule_title" maxlength="255" required placeholder="Ví dụ: Tiến độ tổng thể thiết kế"></div>
+<div><label>Ngày bắt đầu</label><input type="date" name="source_start"></div><div><label>Ngày kết thúc dự kiến</label><input type="date" name="source_finish"></div>
+<div style="flex:0 0 auto"><button type="submit">Tạo tiến độ QLTK</button></div></div></form>
+<?php else:?><p class="muted">Chỉ CNDA được phân công dự án mới có quyền tạo hoặc điều chỉnh tiến độ.</p><?php endif?>
+</section>
+<section class="card"><h2>2. Nhập tiến độ từ Microsoft Project (tùy chọn)</h2><p class="muted">Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.</p>
 <?php if($canManageProject):?>
 <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="import_schedule">
 <div class="row"><div><label>Dự án QLTK</label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><div><label>File tiến độ XML</label><input type="file" name="schedule_xml" accept=".xml,text/xml,application/xml" required></div><div style="flex:0 0 auto"><button type="submit">Nhập tiến độ</button></div></div>
