@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/phase2-upload-composition
+      - feature/mpp-wbs-native-editor-v36
   pull_request:
 
 jobs:
@@ -29,6 +30,7 @@ jobs:
           php -l specialist_current_drawings.php
           php -l onedrive_lib.php
           php -l project_structure.php
+          php -l schedule.php
           php -l onedrive_structure_requests.php
           php -l release_packages.php
           php -l released_products.php
