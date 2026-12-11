@@ -692,6 +692,7 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <main>
 <?php if($error):?><div class="error"><?=sh($error)?></div><?php endif?>
 <?php if($notice):?><div class="notice"><?=sh($notice)?></div><?php endif?>
+<div class="row" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap"><a class="btn" href="schedule.php?project_id=<?=sh($projectId)?>&amp;schedule_id=<?=sh($scheduleId)?>" aria-current="page">Tiến độ MPP</a><a class="btn secondary" href="project_structure.php?project_id=<?=sh($projectId)?>&amp;schedule_id=<?=sh($scheduleId)?>">Ánh xạ WBS &amp; cấu trúc</a></div>
 <section class="card"><h2>1. Tạo tiến độ trực tiếp trong QLTK</h2>
 <p class="muted">Không cần Microsoft Project. Tạo khung tiến độ, sau đó thêm các nhóm WBS và đầu việc, khai báo thời gian, thời lượng, quan hệ trước–sau và tiến độ ngay trong QLTK.</p>
 <?php if($canManageProject):?>
@@ -709,14 +710,14 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 </form>
 <?php else:?><p class="muted">Tài khoản hiện tại có quyền xem.</p><?php endif?>
 </section>
-<section class="card"><h2>2. Tiến độ đã nhập</h2>
+<section class="card"><h2>3. Danh sách phiên bản tiến độ</h2>
 <form method="get" class="row"><div><label>Chọn dự án</label><select name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
-<?php if($schedules):?><div><label>Lần nhập</label><select name="schedule_id" onchange="this.form.submit()"><?php foreach($schedules as $s):?><option value="<?=sh($s['id'])?>" <?=$scheduleId===(int)$s['id']?'selected':''?>><?=sh(date('d/m/Y H:i',strtotime($s['imported_at'])).' · '.$s['source_filename'])?></option><?php endforeach?></select></div><?php endif?></form>
+<?php if($schedules):?><div><label>Phiên bản tiến độ</label><select name="schedule_id" onchange="this.form.submit()"><?php foreach($schedules as $s):?><option value="<?=sh($s['id'])?>" <?=$scheduleId===(int)$s['id']?'selected':''?>><?=sh(date('d/m/Y H:i',strtotime($s['imported_at'])).' · '.$s['source_filename'])?></option><?php endforeach?></select></div><?php endif?></form>
 <?php if(!$project):?><p class="muted">Chưa có dự án. Hãy tạo dự án trước.</p>
-<?php elseif(!$schedule):?><p class="muted">Dự án này chưa có tiến độ Project được nhập.</p>
+<?php elseif(!$schedule):?><p class="muted">Dự án này chưa có phiên bản tiến độ nào.</p>
 <?php else:?>
 <div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
-<p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?> · Dữ liệu kế hoạch từ Microsoft Project.</p>
+<p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Tạo / nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?>.</p>
 <div class="notice"><b>Báo cáo cảnh báo tiến độ · lần nhập MPP đang xem</b><div class="stats"><div class="stat"><b><?=count($lateTasks)?></b> đầu việc quá hạn, MPP ghi nhận chưa hoàn thành</div><div class="stat"><b><?=count($upcomingTasks)?></b> đầu việc đến hạn trong 14 ngày</div><div class="stat"><b><?=count($unlinkedTasks)?></b> đầu việc chi tiết chưa gắn gói phát hành</div><div class="stat"><b><?=$actualReportedTasks?></b> đầu việc đã có tiến độ thực tế</div></div>
 <div class="small">Cảnh báo quá hạn ưu tiên % thực tế đã cập nhật; nếu chưa có, tạm dùng % từ file MPP và cần xác nhận. “Chưa gắn gói” là tín hiệu rà soát, không tự kết luận thiếu hồ sơ.</div>
 <?php if($lateTasks):?><details open><summary><b>Đầu việc quá hạn</b></summary><?php foreach($lateTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — hạn <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
