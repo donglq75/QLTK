@@ -25,7 +25,9 @@ $isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
 $roleQ = $db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
 $roleQ->execute([(int)$_SESSION['uid']]);
 $leadProjectIds = array_values(array_unique(array_map('intval', $roleQ->fetchAll(PDO::FETCH_COLUMN))));
-$isDirector = (($_SESSION['role'] ?? '') === 'director');
+$directorQ = $db->prepare("SELECT COUNT(*) FROM project_user_roles WHERE user_id=? AND role_key='director' AND active=1");
+$directorQ->execute([(int)$_SESSION['uid']]);
+$isDirector = (int)$directorQ->fetchColumn() > 0;
 $canManageProject = count($leadProjectIds) > 0;
 $canViewAllProjects = $isSystemAdmin || $isDirector;
 $error = '';
@@ -33,12 +35,41 @@ $notice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals((string)($_SESSION['schedule_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) {
         $error = 'Phiên biểu mẫu hết hạn. Hãy tải lại trang.';
-    } elseif (!$canManageProject) {
-        $error = 'Chỉ Chủ nhiệm được phân công dự án hoặc Admin hệ thống mới được nhập tiến độ và liên kết hồ sơ.';
+    } elseif (in_array((string)($_POST['action'] ?? ''), ['approve_schedule','reject_schedule'], true) && !$isDirector) {
+        $error = 'Chỉ GĐB được phê duyệt hoặc từ chối tiến độ MPP.';
+    } elseif (!in_array((string)($_POST['action'] ?? ''), ['approve_schedule','reject_schedule'], true) && !$canManageProject) {
+        $error = 'Chỉ CNDA được phân công dự án mới được khởi tạo, điều chỉnh tiến độ và liên kết hồ sơ.';
     } else {
         $action = (string)($_POST['action'] ?? '');
         try {
-            if ($action === 'import_schedule') {
+            if ($action === 'submit_schedule') {
+                $projectId = (int)($_POST['project_id'] ?? 0);
+                $scheduleId = (int)($_POST['schedule_id'] ?? 0);
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được quản lý Project này.');
+                $q = $db->prepare('SELECT approval_status FROM project_schedules WHERE id=? AND project_id=?');
+                $q->execute([$scheduleId, $projectId]); $status = $q->fetchColumn();
+                if (!$status) throw new RuntimeException('Không tìm thấy phiên MPP.');
+                if (!in_array($status, ['draft','rejected'], true)) throw new RuntimeException('Chỉ phiên MPP ở trạng thái Nháp hoặc Bị từ chối mới được trình GĐB.');
+                $db->beginTransaction();
+                $db->prepare("UPDATE project_schedules SET approval_status='pending_approval',submitted_by=?,submitted_at=NOW(),approved_by=NULL,approved_at=NULL,approval_note='' WHERE id=?")->execute([(int)$_SESSION['uid'],$scheduleId]);
+                $db->prepare("INSERT INTO project_schedule_approval_events(schedule_id,event_key,actor_id,note) VALUES(?,'submitted',?,?)")->execute([$scheduleId,(int)$_SESSION['uid'],trim((string)($_POST['approval_note']??''))]);
+                $db->commit();
+                header('Location: schedule.php?project_id='.$projectId.'&schedule_id='.$scheduleId.'&submitted=1'); exit;
+            } elseif ($action === 'approve_schedule' || $action === 'reject_schedule') {
+                $scheduleId = (int)($_POST['schedule_id'] ?? 0);
+                $q = $db->prepare('SELECT project_id,approval_status FROM project_schedules WHERE id=?');
+                $q->execute([$scheduleId]); $row = $q->fetch();
+                if (!$row) throw new RuntimeException('Không tìm thấy phiên MPP.');
+                if ($row['approval_status'] !== 'pending_approval') throw new RuntimeException('Phiên MPP không ở trạng thái chờ GĐB phê duyệt.');
+                $decision = $action === 'approve_schedule' ? 'approved' : 'rejected';
+                $note = trim((string)($_POST['approval_note'] ?? ''));
+                if ($decision === 'rejected' && $note === '') throw new RuntimeException('GĐB cần ghi rõ lý do từ chối để CNDA hoàn thiện.');
+                $db->beginTransaction();
+                $db->prepare('UPDATE project_schedules SET approval_status=?,approved_by=?,approved_at=NOW(),approval_note=? WHERE id=?')->execute([$decision,(int)$_SESSION['uid'],$note,$scheduleId]);
+                $db->prepare('INSERT INTO project_schedule_approval_events(schedule_id,event_key,actor_id,note) VALUES(?,?,?,?)')->execute([$scheduleId,$decision === 'approved' ? 'approved' : 'rejected',(int)$_SESSION['uid'],$note]);
+                $db->commit();
+                header('Location: schedule.php?project_id='.(int)$row['project_id'].'&schedule_id='.$scheduleId.'&decision='.$decision); exit;
+            } elseif ($action === 'import_schedule') {
                 // Diagnostic logging goes to the hosting PHP/Apache error log.
                 // Never log credentials, XML contents, or user-submitted field values.
                 $diagStage = 'request_received';
@@ -125,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $previousMappingQ = $db->prepare('SELECT m.* FROM project_schedule_tasks t JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=? AND t.external_uid=? LIMIT 1');
                 $mappingCopyInsert = $db->prepare('INSERT INTO project_wbs_mappings(schedule_task_id,project_id,target_type,target_id,target_code,target_name,parent_code,mapping_status,mapping_note,confirmed_by,confirmed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
                 $diagStage = 'db_transaction_started';
-                $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,?,?,?)');
+                $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by,approval_status) VALUES(?,?,?,?,?,?,?,?,?,'draft')');
                 $ins->execute([$projectId, substr(basename($filename),0,255), $sourceTitle, sha1_file((string)$_FILES['schedule_xml']['tmp_name']), $toDate($sourceStart), $toDate($sourceFinish), count($taskNodes), 0, (int)$_SESSION['uid']]);
                 $scheduleId = (int)$db->lastInsertId();
                 $diagStage = 'schedule_row_inserted';
@@ -298,7 +329,10 @@ if ($schedule && count($schedules) > 1) {
         $scheduleDiff = ['previous'=>$schedules[$currentIndex + 1]['source_filename'],'added'=>$added,'changed'=>$changed,'removed'=>$removed];
     }
 }
-if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ liệu gốc được giữ nguyên; các mốc và quan hệ được hiển thị để liên kết với danh mục hồ sơ QLTK.';
+if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project ở trạng thái Nháp. CNDA cần rà soát WBS và trình GĐB phê duyệt.';
+if (isset($_GET['submitted'])) $notice = 'Đã trình phiên MPP cho GĐB phê duyệt.';
+if (isset($_GET['decision']) && $_GET['decision']==='approved') $notice = 'GĐB đã phê duyệt phiên MPP.';
+if (isset($_GET['decision']) && $_GET['decision']==='rejected') $notice = 'GĐB đã từ chối phiên MPP. CNDA có thể chỉnh sửa và trình lại.';
 ?>
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiến độ Project · QLTK</title>
@@ -323,7 +357,8 @@ if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ 
 <?php if(!$project):?><p class="muted">Chưa có dự án. Hãy tạo dự án trước.</p>
 <?php elseif(!$schedule):?><p class="muted">Dự án này chưa có tiến độ Project được nhập.</p>
 <?php else:?>
-<div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
+<div class="stats"><div class="stat"><b>Trạng thái: <?=sh(['draft'=>'Nháp','pending_approval'=>'Chờ GĐB phê duyệt','approved'=>'Đã phê duyệt','rejected'=>'Bị từ chối'][$schedule['approval_status']??'draft']??'Nháp')?></b></div><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
+<?php if($canManageProject && in_array(($schedule['approval_status']??'draft'),['draft','rejected'],true)):?><form method="post" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:10px 0"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="submit_schedule"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><div style="flex:1;min-width:220px"><label>Ghi chú khi trình GĐB</label><input name="approval_note" placeholder="Tóm tắt nội dung cập nhật / điểm cần lưu ý"></div><button type="submit" onclick="return confirm('Trình phiên MPP và WBS này cho GĐB phê duyệt? Sau khi trình, CNDA không thể sửa cho đến khi có kết quả.')">Trình GĐB phê duyệt</button></form><?php elseif($isDirector && ($schedule['approval_status']??'')==='pending_approval'):?><form method="post" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:10px 0"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><div style="flex:1;min-width:220px"><label>Ý kiến phê duyệt / lý do từ chối</label><input name="approval_note" placeholder="Bắt buộc ghi lý do nếu từ chối"></div><button name="action" value="approve_schedule" type="submit" onclick="return confirm('Phê duyệt phiên MPP và WBS này?')">GĐB phê duyệt</button><button class="secondary" name="action" value="reject_schedule" type="submit" onclick="return confirm('Từ chối và yêu cầu CNDA hoàn thiện?')">Từ chối</button></form><?php endif?>
 <p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?> · Dữ liệu kế hoạch từ Project.</p>
 <?php if($scheduleDiff):?><div class="notice"><b>So sánh với lần nhập trước:</b> <?=sh($scheduleDiff['previous'])?><div class="stats"><div class="stat"><b><?=sh($scheduleDiff['added'])?></b> đầu việc mới</div><div class="stat"><b><?=sh($scheduleDiff['changed'])?></b> đầu việc thay đổi</div><div class="stat"><b><?=sh($scheduleDiff['removed'])?></b> đầu việc không còn trong bản mới</div></div><span class="small">Đây là đối chiếu theo UID của Microsoft Project. QLTK vẫn giữ nguyên các phiên bản MPP cũ và không tự xóa cấu trúc/hồ sơ đã xác nhận.</span></div><?php endif?>
 <div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>Quan hệ predecessor</th><th>Hồ sơ QLTK liên kết</th></tr></thead><tbody>

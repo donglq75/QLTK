@@ -62,6 +62,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi tạo thư mục.');
    $pq=$db->prepare('SELECT * FROM projects WHERE id=?');$pq->execute([$pid]);$project=$pq->fetch();
    if(!$project)throw new RuntimeException('Không tìm thấy dự án.');
+   $latestScheduleQ=$db->prepare('SELECT approval_status FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');$latestScheduleQ->execute([$pid]);$latestScheduleStatus=$latestScheduleQ->fetchColumn();
+   if($latestScheduleStatus===false)throw new RuntimeException('Dự án chưa có phiên MPP được nhập.');
+   if($latestScheduleStatus!=='approved')throw new RuntimeException('Chỉ được tạo/cập nhật cây OneDrive sau khi phiên MPP mới nhất đã được GĐB phê duyệt.');
    $dq=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');
    $dq->execute([$pid]);$projectDisciplines=$dq->fetchAll();
 
