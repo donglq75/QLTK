@@ -150,3 +150,8 @@ New pages: `user_management.php`, `project_structure.php`, and `document_review.
 - Bản thử nghiệm hiện chưa gửi thông báo, chưa xuất PDF/index phát hành và chưa khóa thao tác thu hồi hồ sơ GĐB. Các phần này sẽ được nối tiếp sau kiểm thử nghiệp vụ.
 
 - Chủ nhiệm có thể cập nhật trạng thái triển khai thực tế và ghi chú sau phát hành (đấu thầu, ký hợp đồng, thi công, hoàn thành); các thay đổi được ghi vào nhật ký gói.
+
+
+## Migration v37 — multi-discipline release packages
+
+Run `migration_v37_release_package_multidiscipline.sql` once after migration v36. Back up the database first. Existing release packages are backfilled with their current issuing discipline. The CNDA release-package form can then include multiple disciplines; TVTK is read from each selected drawing, and the design stage is derived from the selected WBS stage.
