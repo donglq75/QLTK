@@ -110,7 +110,7 @@ function ps_save_mapping(PDO $db,int $uid,int $pid,int $taskId,int $scheduleId,s
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['wbs_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
-  $action=(string)($_POST['action']??'save_mapping');$pid=(int)($_POST['project_id']??0);ps_require_project($pid,$isAdmin,$leadIds);
+  $action=(string)($_POST['action']??'save_mapping');$pid=(int)($_POST['project_id']??0);ps_require_project($pid,false,$leadIds);
   if($action==='save_mapping'){
    $sid=(int)($_POST['schedule_id']??0);$q=$db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');$q->execute([$sid,$pid]);if(!$q->fetchColumn())throw new RuntimeException('Phiên MPP không thuộc Project.');
    $notice=ps_save_mapping($db,$uid,$pid,(int)($_POST['task_id']??0),$sid,(string)($_POST['target_type']??'unclassified'),$_POST);

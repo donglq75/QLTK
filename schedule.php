@@ -467,7 +467,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
                 $scopeQ->execute([$scheduleId,$projectId]);
                 if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
-                if (!$isSystemAdmin && !in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Bạn không có quyền cập nhật MPP của dự án này.');
+                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Chỉ CNDA được phân công mới được cập nhật MPP của dự án này.');
                 $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
                 $latestQ->execute([$projectId]);
                 if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất.');
@@ -611,7 +611,7 @@ if ($isSystemAdmin || $isDirector) {
 $projectId = (int)($_GET['project_id'] ?? ($projects[0]['id'] ?? 0));
 $project = null;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $project = $p;
-$canEditSchedule = $isSystemAdmin || ($projectId > 0 && in_array($projectId, $leadProjectIds, true));
+$canEditSchedule = $projectId > 0 && in_array($projectId, $leadProjectIds, true);
 $schedules = [];
 if ($project) {
     $q = $db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');
