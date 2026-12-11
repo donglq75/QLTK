@@ -25,7 +25,9 @@ $isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
 $roleQ = $db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
 $roleQ->execute([(int)$_SESSION['uid']]);
 $leadProjectIds = array_values(array_unique(array_map('intval', $roleQ->fetchAll(PDO::FETCH_COLUMN))));
-$canManageProject = $isSystemAdmin || count($leadProjectIds) > 0;
+$isDirector = (($_SESSION['role'] ?? '') === 'director');
+$canManageProject = count($leadProjectIds) > 0;
+$canViewAllProjects = $isSystemAdmin || $isDirector;
 $error = '';
 $notice = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -72,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=?');
                 $projectCheck->execute([$projectId]);
                 if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
-                if (!$isSystemAdmin && !in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được phân công quản lý Project này.');
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Bạn không được phân công quản lý Project này.');
                 if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('Chưa chọn được file XML tiến độ.');
                 if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
                 $filename = (string)$_FILES['schedule_xml']['name'];
@@ -238,7 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-if ($isSystemAdmin) {
+if ($canViewAllProjects) {
     $projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
 } elseif ($leadProjectIds) {
     $marks = implode(',', array_fill(0, count($leadProjectIds), '?'));
@@ -304,7 +306,7 @@ if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ Project. Dữ 
 :root{--blue:#1458a6;--ink:#18304e;--muted:#63758a;--line:#dce4ee;--bg:#f3f6fb}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:var(--ink)}header{background:#fff;border-bottom:1px solid var(--line);padding:15px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}main{max-width:1400px;margin:22px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:15px;box-shadow:0 3px 12px #17375e08}h1{font-size:21px;margin:0 0 4px}h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted)}label{display:block;font-weight:600;margin:10px 0 5px}input,select{width:100%;padding:10px;border:1px solid #cbd6e4;border-radius:8px;background:#fff;color:var(--ink)}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:600;text-decoration:none;cursor:pointer}button.secondary,.btn.secondary{background:#eef4fb;color:var(--blue);border:1px solid #d3e1f1}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row>div{flex:1;min-width:190px}.notice{padding:11px 13px;background:#eef6ff;border:1px solid #d2e4fa;border-radius:9px;margin:10px 0}.error{padding:11px 13px;background:#fff0f0;color:#8e2525;border-radius:9px;margin:10px 0}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.stat{padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fafcff}.tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:9px}table{width:100%;border-collapse:collapse;min-width:950px}th,td{padding:9px 10px;border-bottom:1px solid #edf1f6;text-align:left;vertical-align:top}th{position:sticky;top:0;background:#f6f8fb;z-index:1;color:#52657c;font-size:12px}td{font-size:13px}.small{font-size:12px;color:var(--muted)}.taskname{min-width:290px}.summary{font-weight:700;background:#f9fbfe}.indent{display:inline-block}.tag{display:inline-block;padding:3px 7px;border-radius:6px;background:#f0f4f8;color:#53667c;font-size:11px}.linked{color:#187044;font-weight:600}.unlinked{color:#9a6a16}.taskform{display:flex;gap:5px;min-width:290px}.taskform select{min-width:190px;padding:6px}.taskform button{padding:7px 9px;font-size:12px}@media(max-width:650px){header{padding:12px;align-items:flex-start;flex-direction:column}main{margin:12px auto}.card{padding:13px}}
 </style></head><body>
-<?php require_once __DIR__.'/app_nav.php'; qltk_render_app_nav($db, 'schedule', (string)($cfg['app_name'] ?? 'QLTK')); ?>
+<?php require_once __DIR__.'/app_nav.php'; qltk_render_app_nav($db, 'project_control', (string)($cfg['app_name'] ?? 'QLTK')); qltk_render_project_control_tabs('schedule'); ?>
 <main>
 <?php if($error):?><div class="error"><?=sh($error)?></div><?php endif?>
 <?php if($notice):?><div class="notice"><?=sh($notice)?></div><?php endif?>

@@ -30,8 +30,7 @@ function qltk_nav_items(array $roles, string $active): array {
 
     if ($roles['admin']) {
         $add($items, 'projects', 'Dự án', 'index.php?page=projects', 'Quản lý');
-        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Quản lý');
-        $add($items, 'structure', 'Cấu trúc Project', 'project_structure.php', 'Quản lý');
+        $add($items, 'project_control', 'Tiến độ & cấu trúc dự án', 'schedule.php', 'Quản lý');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
         $add($items, 'users', 'Tài khoản & phân quyền', 'user_management.php', 'Hệ thống');
@@ -44,12 +43,12 @@ function qltk_nav_items(array $roles, string $active): array {
     }
     if ($roles['project_lead']) {
         $add($items, 'workspace', 'Project được giao', 'project_workspace.php', 'Điều hành Project');
-        $add($items, 'schedule', 'Tiến độ MPP', 'schedule.php', 'Điều hành Project');
-        $add($items, 'structure', 'Cấu trúc WBS', 'project_structure.php', 'Điều hành Project');
+        $add($items, 'project_control', 'Tiến độ & cấu trúc dự án', 'schedule.php', 'Điều hành Project');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Hồ sơ');
         $add($items, 'review', 'Duyệt hồ sơ', 'document_review.php', 'Hồ sơ');
     }
     if ($roles['director']) {
+        $add($items, 'project_control', 'Tiến độ & cấu trúc dự án', 'schedule.php', 'Giám sát');
         $add($items, 'review', 'Duyệt cuối', 'document_review.php', 'Giám sát');
         $add($items, 'library', 'Kho hồ sơ', 'document_library.php', 'Giám sát');
     }
@@ -64,6 +63,22 @@ function qltk_nav_items(array $roles, string $active): array {
         $seen[$item['key']] = true;
         return true;
     }));
+}
+
+
+function qltk_render_project_control_tabs(string $activeTab): void {
+    $projectId = (int)($_GET['project_id'] ?? 0);
+    $scheduleId = (int)($_GET['schedule_id'] ?? 0);
+    $query = [];
+    if ($projectId > 0) $query['project_id'] = $projectId;
+    if ($scheduleId > 0) $query['schedule_id'] = $scheduleId;
+    $scheduleUrl = 'schedule.php' . ($query ? '?' . http_build_query($query) : '');
+    $wbsUrl = 'project_structure.php' . ($query ? '?' . http_build_query($query) : '');
+    echo '<nav class="qltk-project-tabs" aria-label="Tiến độ và cấu trúc dự án">';
+    echo '<a class="' . ($activeTab === 'schedule' ? 'active' : '') . '" href="' . htmlspecialchars($scheduleUrl, ENT_QUOTES, 'UTF-8') . '">1. Tiến độ MPP</a>';
+    echo '<a class="' . ($activeTab === 'wbs' ? 'active' : '') . '" href="' . htmlspecialchars($wbsUrl, ENT_QUOTES, 'UTF-8') . '">2. Cấu trúc WBS</a>';
+    echo '</nav>';
+    echo '<style>.qltk-project-tabs{display:flex;gap:8px;flex-wrap:wrap;max-width:1400px;margin:16px auto 0;padding:0 14px}.qltk-project-tabs a{padding:10px 15px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#31506f;text-decoration:none;font-weight:700}.qltk-project-tabs a.active{background:#eaf2fc;border-color:#9dbce3;color:#1556a2}</style>';
 }
 
 function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QLTK'): void {
