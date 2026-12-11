@@ -155,3 +155,11 @@ New pages: `user_management.php`, `project_structure.php`, and `document_review.
 ## Migration v37 — multi-discipline release packages
 
 Run `migration_v37_release_package_multidiscipline.sql` once after migration v36. Back up the database first. Existing release packages are backfilled with their current issuing discipline. The CNDA release-package form can then include multiple disciplines; TVTK is read from each selected drawing, and the design stage is derived from the selected WBS stage.
+
+## Project Directory recipients for external release packages (v38)
+
+- External recipients are selected from the current Project's active external units in `project_directory_units`; free-text organization entry is no longer used.
+- Each selected unit expands to its active external contacts in `project_directory_members` with a valid email address. The release recipient rows retain the directory unit/member IDs and contact snapshots.
+- Contact snapshots are refreshed from active directory records at final GĐB approval. Contacts or units deactivated before release are retained in history but are not emailed.
+- When an external package is finally approved by GĐB, QLTK sends one email per distinct snapshot email address if SMTP is enabled in the private SMTP configuration. Per-recipient delivery status/error is retained on the package. A public-view link is included only if one already exists; otherwise the email is a release notice and asks the recipient to contact Ban QLTK for access.
+- Deployment: back up the database; confirm migrations v22 and v37 have run; run `migration_v38_release_directory_recipients.sql` once; then upload the updated `release_packages.php`. No migration needs to be rerun when only the PHP file is replaced.
