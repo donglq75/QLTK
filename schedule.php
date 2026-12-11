@@ -65,6 +65,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $note = trim((string)($_POST['approval_note'] ?? ''));
                 if ($decision === 'rejected' && $note === '') throw new RuntimeException('GĐB cần ghi rõ lý do từ chối để CNDA hoàn thiện.');
                 $db->beginTransaction();
+                if ($decision === 'approved') {
+                // Promote the reviewed WBS mappings into canonical Project master data only after GĐB approval.
+                $mappingQ = $db->prepare("SELECT m.*,t.external_uid,t.sort_order FROM project_wbs_mappings m JOIN project_schedule_tasks t ON t.id=m.schedule_task_id WHERE t.schedule_id=? AND m.mapping_status='confirmed' ORDER BY t.sort_order");
+                $mappingQ->execute([$scheduleId]);
+                foreach ($mappingQ->fetchAll() as $mapping) {
+                    $type = (string)$mapping['target_type'];
+                    $code = trim((string)$mapping['target_code']);
+                    $name = trim((string)$mapping['target_name']);
+                    $targetId = null;
+                    if ($type === 'area' && $code !== '' && $name !== '') {
+                        $up = $db->prepare('INSERT INTO project_areas(project_id,code,name,sort_order) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name)');
+                        $up->execute([(int)$row['project_id'],$code,$name,(int)$mapping['sort_order']]);
+                        $find = $db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=?');
+                        $find->execute([(int)$row['project_id'],$code]); $targetId = (int)$find->fetchColumn();
+                    } elseif ($type === 'building' && $code !== '' && $name !== '') {
+                        $areaId = null;
+                        if (trim((string)$mapping['parent_code']) !== '') {
+                            $findArea = $db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=?');
+                            $findArea->execute([(int)$row['project_id'],trim((string)$mapping['parent_code'])]);
+                            $areaId = $findArea->fetchColumn() ?: null;
+                        }
+                        $up = $db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE area_id=VALUES(area_id),name=VALUES(name)');
+                        $up->execute([(int)$row['project_id'],$areaId,$code,$name,(int)$mapping['sort_order']]);
+                        $find = $db->prepare('SELECT id FROM project_buildings WHERE project_id=? AND code=?');
+                        $find->execute([(int)$row['project_id'],$code]); $targetId = (int)$find->fetchColumn();
+                    } elseif ($type === 'stage' && $code !== '' && $name !== '') {
+                        $up = $db->prepare('INSERT INTO project_stages(project_id,stage_code,stage_name,sort_order,source_schedule_id,source_task_uid) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE stage_name=VALUES(stage_name),source_schedule_id=VALUES(source_schedule_id),source_task_uid=VALUES(source_task_uid)');
+                        $up->execute([(int)$row['project_id'],$code,$name,(int)$mapping['sort_order'],$scheduleId,(string)$mapping['external_uid']]);
+                        $find = $db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=?');
+                        $find->execute([(int)$row['project_id'],$code]); $targetId = (int)$find->fetchColumn();
+                    } elseif ($type === 'discipline' && (int)$mapping['target_id'] > 0) {
+                        $db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)')->execute([(int)$row['project_id'],(int)$mapping['target_id']]);
+                        $targetId = (int)$mapping['target_id'];
+                    } elseif (($type === 'consultant' || $type === 'contractor') && $code !== '' && $name !== '') {
+                        $table = $type === 'consultant' ? 'project_consultants' : 'project_contractors';
+                        $up = $db->prepare("INSERT INTO {$table}(project_id,code,name,source_schedule_id,source_task_uid) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE name=VALUES(name),source_schedule_id=VALUES(source_schedule_id),source_task_uid=VALUES(source_task_uid)");
+                        $up->execute([(int)$row['project_id'],$code,$name,$scheduleId,(string)$mapping['external_uid']]);
+                        $find = $db->prepare("SELECT id FROM {$table} WHERE project_id=? AND code=?");
+                        $find->execute([(int)$row['project_id'],$code]); $targetId = (int)$find->fetchColumn();
+                    }
+                    if ($targetId !== null) {
+                        $db->prepare('UPDATE project_wbs_mappings SET target_id=? WHERE schedule_task_id=?')->execute([$targetId,(int)$mapping['schedule_task_id']]);
+                    }
+                }
+                }
                 $db->prepare('UPDATE project_schedules SET approval_status=?,approved_by=?,approved_at=NOW(),approval_note=? WHERE id=?')->execute([$decision,(int)$_SESSION['uid'],$note,$scheduleId]);
                 $db->prepare('INSERT INTO project_schedule_approval_events(schedule_id,event_key,actor_id,note) VALUES(?,?,?,?)')->execute([$scheduleId,$decision === 'approved' ? 'approved' : 'rejected',(int)$_SESSION['uid'],$note]);
                 $db->commit();
@@ -156,7 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $previousMappingQ = $db->prepare('SELECT m.* FROM project_schedule_tasks t JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=? AND t.external_uid=? LIMIT 1');
                 $mappingCopyInsert = $db->prepare('INSERT INTO project_wbs_mappings(schedule_task_id,project_id,target_type,target_id,target_code,target_name,parent_code,mapping_status,mapping_note,confirmed_by,confirmed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
                 $diagStage = 'db_transaction_started';
-                $ins = $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by,approval_status) VALUES(?,?,?,?,?,?,?,?,?,'draft')');
+                $ins = $db->prepare("INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by,approval_status) VALUES(?,?,?,?,?,?,?,?,?,'draft')");
                 $ins->execute([$projectId, substr(basename($filename),0,255), $sourceTitle, sha1_file((string)$_FILES['schedule_xml']['tmp_name']), $toDate($sourceStart), $toDate($sourceFinish), count($taskNodes), 0, (int)$_SESSION['uid']]);
                 $scheduleId = (int)$db->lastInsertId();
                 $diagStage = 'schedule_row_inserted';

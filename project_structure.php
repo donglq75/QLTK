@@ -23,34 +23,37 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $pid=(int)($_POST['project_id']??0);$sid=(int)($_POST['schedule_id']??0);
    if($pid<1||$sid<1)throw new RuntimeException('Thiếu Project hoặc phiên bản MPP.');
    if(!in_array($pid,$leadProjectIds,true))throw new RuntimeException('Bạn không được phân công quản lý Project này.');
-   $sq=$db->prepare('SELECT id,approval_status FROM project_schedules WHERE id=? AND project_id=?');$sq->execute([$sid,$pid]);$scheduleRow=$sq->fetch();if(!$scheduleRow)throw new RuntimeException('Phiên MPP không thuộc Project này.');if(!in_array($scheduleRow['approval_status'],['draft','rejected'],true))throw new RuntimeException('WBS đã trình GĐB hoặc đã phê duyệt; CNDA không thể tiếp tục chỉnh sửa.');
-   $tq=$db->prepare("SELECT t.id,t.external_uid,t.task_name,m.mapping_status,m.target_type,m.target_id,m.target_code FROM project_schedule_tasks t LEFT JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=?");$tq->execute([$sid]);$summaryTasks=$tq->fetchAll();
+   $sq=$db->prepare('SELECT id,approval_status FROM project_schedules WHERE id=? AND project_id=?');$sq->execute([$sid,$pid]);$scheduleRow=$sq->fetch();
+   if(!$scheduleRow)throw new RuntimeException('Phiên MPP không thuộc Project này.');
+   if(!in_array($scheduleRow['approval_status'],['draft','rejected'],true))throw new RuntimeException('WBS đã trình GĐB hoặc đã phê duyệt; CNDA không thể tiếp tục chỉnh sửa.');
+   $tq=$db->prepare("SELECT t.id,t.external_uid,t.task_name,m.mapping_status,m.target_type,m.target_id,m.target_code FROM project_schedule_tasks t LEFT JOIN project_wbs_mappings m ON m.schedule_task_id=t.id WHERE t.schedule_id=?");
+   $tq->execute([$sid]);$summaryTasks=$tq->fetchAll();
    $master=$db->query('SELECT id,code,name FROM disciplines WHERE active=1 ORDER BY sort_order,name')->fetchAll();
    $norm=function($v){$v=trim((string)$v);return function_exists('mb_strtolower')?mb_strtolower($v,'UTF-8'):strtolower($v);};
    $byName=[];foreach($master as $d){foreach([$d['name'],$d['code']] as $label){$key=$norm($label);if($key!=='')$byName[$key]=$d;}}
-   $stageAliases=[
-    'concept'=>['CONCEPT','Concept'],'tkcs'=>['TKCS','Thiết kế cơ sở'],'thiết kế cơ sở'=>['TKCS','Thiết kế cơ sở'],'bcnckt'=>['TKCS','Thiết kế cơ sở'],
-    'tkkt'=>['TKKT','Thiết kế kỹ thuật'],'thiết kế kỹ thuật'=>['TKKT','Thiết kế kỹ thuật'],
-    'bvtc'=>['BVTC','Bản vẽ thi công'],'bản vẽ thi công'=>['BVTC','Bản vẽ thi công']
-   ];
-   $db->beginTransaction();$link=$db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)');
-   $mapDiscipline=$db->prepare("UPDATE project_wbs_mappings SET target_type='discipline',target_id=?,target_code=?,target_name=?,parent_code='',mapping_status='confirmed',mapping_note='Xác nhận đồng bộ từ MPP',confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=? AND (mapping_status<>'confirmed' OR target_type='discipline')");
-   $mapStage=$db->prepare("UPDATE project_wbs_mappings SET target_type='stage',target_id=?,target_code=?,target_name=?,parent_code='',mapping_status='confirmed',mapping_note='Xác nhận đồng bộ giai đoạn từ MPP',confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=? AND (mapping_status<>'confirmed' OR target_type='stage')");
-   $added=0;$mapped=0;$stagesAdded=0;$stagesMapped=0;
-   foreach($summaryTasks as $task){$key=$norm($task['task_name']);
+   $stageAliases=['concept'=>['CONCEPT','Concept'],'tkcs'=>['TKCS','Thiết kế cơ sở'],'thiết kế cơ sở'=>['TKCS','Thiết kế cơ sở'],'bcnckt'=>['TKCS','Thiết kế cơ sở'],'tkkt'=>['TKKT','Thiết kế kỹ thuật'],'thiết kế kỹ thuật'=>['TKKT','Thiết kế kỹ thuật'],'bvtc'=>['BVTC','Bản vẽ thi công'],'bản vẽ thi công'=>['BVTC','Bản vẽ thi công']];
+   $db->beginTransaction();$added=0;$mapped=0;$stagesAdded=0;$stagesMapped=0;
+   foreach($summaryTasks as $task){
+    $key=$norm($task['task_name']);
     if($key!==''&&isset($byName[$key])){
-     $d=$byName[$key];if(!(($task['mapping_status']??'suggested')==='confirmed'&&(($task['target_type']??'')!=='discipline'||(int)($task['target_id']??0)!==(int)$d['id']))){
-      $link->execute([$pid,(int)$d['id']]);$added+=$link->rowCount();
+     $d=$byName[$key];
+     $same=(($task['mapping_status']??'')==='confirmed'&&($task['target_type']??'')==='discipline'&&(int)($task['target_id']??0)===(int)$d['id']);
+     $conflict=(($task['mapping_status']??'')==='confirmed'&&!$same);
+     if(!$conflict){
       $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([(int)$task['id'],$pid]);
-      $mapDiscipline->execute([(int)$d['id'],$d['code'],$d['name'],(int)$_SESSION['uid'],(int)$task['id']]);$mapped+=$mapDiscipline->rowCount();
+      $db->prepare("UPDATE project_wbs_mappings SET target_type='discipline',target_id=?,target_code=?,target_name=?,parent_code='',mapping_status='confirmed',mapping_note='Đề xuất nhận diện từ MPP; chờ GĐB phê duyệt',confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=?")->execute([(int)$d['id'],$d['code'],$d['name'],(int)$_SESSION['uid'],(int)$task['id']]);
+      $added++;
      }
     }
-    if($key!==''&&isset($stageAliases[$key])&&!(($task['mapping_status']??'suggested')==='confirmed'&&(($task['target_type']??'')!=='stage'||(string)($task['target_code']??'')!==(string)$stageAliases[$key][0]))){
-     [$stageCode,$stageName]=$stageAliases[$key];$findStage=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? LIMIT 1');$findStage->execute([$pid,$stageCode]);$stageId=(int)$findStage->fetchColumn();
-     if($stageId){$db->prepare('UPDATE project_stages SET stage_name=?,source_schedule_id=?,source_task_uid=? WHERE id=?')->execute([$stageName,$sid,$task['external_uid'],$stageId]);}
-     else{$db->prepare('INSERT INTO project_stages(project_id,stage_code,stage_name,sort_order,source_schedule_id,source_task_uid) VALUES(?,?,?,?,?,?)')->execute([$pid,$stageCode,$stageName,(int)$task['id'],$sid,$task['external_uid']]);$stageId=(int)$db->lastInsertId();$stagesAdded++;}
-     $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([(int)$task['id'],$pid]);
-     $mapStage->execute([$stageId,$stageCode,$stageName,(int)$_SESSION['uid'],(int)$task['id']]);$stagesMapped+=$mapStage->rowCount();
+    if($key!==''&&isset($stageAliases[$key])){
+     [$stageCode,$stageName]=$stageAliases[$key];
+     $same=(($task['mapping_status']??'')==='confirmed'&&($task['target_type']??'')==='stage'&&(string)($task['target_code']??'')===$stageCode);
+     $conflict=(($task['mapping_status']??'')==='confirmed'&&!$same);
+     if(!$conflict){
+      $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([(int)$task['id'],$pid]);
+      $db->prepare("UPDATE project_wbs_mappings SET target_type='stage',target_id=NULL,target_code=?,target_name=?,parent_code='',mapping_status='confirmed',mapping_note='Đề xuất nhận diện giai đoạn từ MPP; chờ GĐB phê duyệt',confirmed_by=?,confirmed_at=NOW() WHERE schedule_task_id=?")->execute([$stageCode,$stageName,(int)$_SESSION['uid'],(int)$task['id']]);
+      $stagesAdded++;
+     }
     }
    }
    $db->commit();
@@ -63,23 +66,22 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!$isAdmin&&!in_array($pid,$leadProjectIds,true))throw new RuntimeException('Bạn không được phân công quản lý Project này.');
   if($type==='area'){
    if($code===''||$name==='')throw new RuntimeException('Khu vực cần có mã và tên.');
-   $q=$db->prepare('SELECT id FROM project_areas WHERE project_id=? AND code=? LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
-   if($targetId)$db->prepare('UPDATE project_areas SET name=? WHERE id=?')->execute([$name,$targetId]);
-   else{$db->prepare('INSERT INTO project_areas(project_id,code,name,sort_order) VALUES(?,?,?,?)')->execute([$pid,$code,$name,$taskId]);$targetId=(int)$db->lastInsertId();}
+   // Provisional mapping only. Canonical Project data is promoted after GĐB approval.
+   $targetId=0;
   } elseif($type==='building'){
    if($code===''||$name==='')throw new RuntimeException('Công trình cần có mã và tên.');
-   $areaId=(int)($_POST['area_id']??0);if($areaId){$q=$db->prepare('SELECT id,code FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$pid]);$parent=$q->fetch();if(!$parent)throw new RuntimeException('Khu vực không thuộc dự án này.');$parentCode=(string)$parent['code'];}
-   $q=$db->prepare('SELECT id FROM project_buildings WHERE project_id=? AND code=? LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
-   if($targetId)$db->prepare('UPDATE project_buildings SET area_id=?,name=? WHERE id=?')->execute([$areaId?:null,$name,$targetId]);
-   else{$db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order) VALUES(?,?,?,?,?)')->execute([$pid,$areaId?:null,$code,$name,$taskId]);$targetId=(int)$db->lastInsertId();}
+   $areaId=(int)($_POST['area_id']??0);
+   if($areaId){$q=$db->prepare('SELECT id,code FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$pid]);$parent=$q->fetch();if(!$parent)throw new RuntimeException('Khu vực không thuộc dự án này.');$parentCode=(string)$parent['code'];}
+   $targetId=0;
   } elseif($type==='stage'){
    if($code===''||$name==='')throw new RuntimeException('Giai đoạn cần có mã và tên.');
-   $q=$db->prepare('SELECT id FROM project_stages WHERE project_id=? AND stage_code=? LIMIT 1');$q->execute([$pid,$code]);$targetId=(int)$q->fetchColumn();
-   if($targetId)$db->prepare('UPDATE project_stages SET stage_name=?,source_schedule_id=?,source_task_uid=(SELECT external_uid FROM project_schedule_tasks WHERE id=?) WHERE id=?')->execute([$name,(int)$task['schedule_id'],$taskId,$targetId]);
-   else{$db->prepare('INSERT INTO project_stages(project_id,stage_code,stage_name,sort_order,source_schedule_id,source_task_uid) SELECT ?,?,?,?, ?,external_uid FROM project_schedule_tasks WHERE id=?')->execute([$pid,$code,$name,$taskId,(int)$task['schedule_id'],$taskId]);$targetId=(int)$db->lastInsertId();}
+   $targetId=0;
   } elseif($type==='discipline'){
    $targetId=(int)($_POST['discipline_id']??0);$q=$db->prepare('SELECT id,code,name FROM disciplines WHERE id=? AND active=1');$q->execute([$targetId]);$discipline=$q->fetch();if(!$discipline)throw new RuntimeException('Chọn bộ môn hợp lệ.');$targetCode=(string)$discipline['code'];$targetName=(string)$discipline['name'];
-   $db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)')->execute([$pid,$targetId]);
+   // Project membership is promoted only after GĐB approves this WBS version.
+  } elseif($type==='consultant'||$type==='contractor'){
+   if($code===''||$name==='')throw new RuntimeException('TVTK/nhà thầu cần có mã và tên.');
+   $targetId=0;
   } elseif($type==='unclassified'){$targetId=0;}
   else throw new RuntimeException('Loại cấu trúc không hợp lệ.');
   $db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) VALUES(?,?,'unclassified','suggested')")->execute([$taskId,$pid]);
@@ -112,5 +114,5 @@ if(isset($_GET['disciplines_synced']))$notice='Đã đồng bộ từ MPP: thêm
 <?php if($disciplineCandidates||$stageCandidates):?><form method="post" onsubmit="return confirm('Xác nhận đồng bộ các bộ môn và giai đoạn đã nhận diện vào cấu trúc Project?');"><input type="hidden" name="csrf" value="<?=ph(pcs())?>"><input type="hidden" name="action" value="confirm_mpp_disciplines"><input type="hidden" name="project_id" value="<?=ph($projectId)?>"><input type="hidden" name="schedule_id" value="<?=ph($scheduleId)?>"><button type="submit">Xác nhận đồng bộ cấu trúc Project</button></form>
 <?php else:?><p class="muted">Không có bộ môn hoặc giai đoạn chuẩn mới cần xác nhận trong phiên MPP này.</p><?php endif?></section>
 <section class="card"><p><b>Quy tắc:</b> Area → Building → Stage → Discipline → Task. Chỉ các nhánh được xác nhận mới tham gia cấu trúc dự án. Nhánh chưa phân loại vẫn được giữ nguyên trong lịch sử MPP.</p><div class="tablewrap"><table><tr><th>WBS</th><th>Nhánh công việc</th><th>Phân loại và ánh xạ</th><th>Trạng thái</th></tr>
-<?php foreach($tasks as $t):?><tr id="task-<?=ph($t['id'])?>"><td><?=ph($t['outline_number'])?><div class="small">Cấp <?=ph($t['outline_level'])?> · <?= $t['is_summary']?'Nhóm':'Task' ?></div></td><td class="task"><?=str_repeat('　',min(8,(int)$t['outline_level']))?><?=ph($t['task_name'])?></td><td><form method="post"><input type="hidden" name="csrf" value="<?=ph(pcs())?>"><input type="hidden" name="task_id" value="<?=ph($t['id'])?>"><div class="row"><div><label>Loại nhánh</label><select name="target_type"><?php foreach(['unclassified'=>'Chưa phân loại','area'=>'Khu vực','building'=>'Công trình','stage'=>'Giai đoạn thiết kế','discipline'=>'Bộ môn'] as $k=>$v):?><option value="<?=ph($k)?>" <?=($t['target_type']??'unclassified')===$k?'selected':''?>><?=ph($v)?></option><?php endforeach?></select></div><div><label>Mã (khu vực / công trình / giai đoạn)</label><input name="target_code" value="<?=ph($t['target_code']??'')?>" placeholder="VD: KV01 / KS01 / TKKT"></div><div><label>Tên tương ứng</label><input name="target_name" value="<?=ph($t['target_name']??$t['task_name'])?>"></div><div><label>Khu vực cha (nếu là công trình)</label><select name="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=ph($a['id'])?>"><?=ph($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></div><div><label>Bộ môn (nếu là bộ môn)</label><select name="discipline_id"><option value="0">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=ph($d['id'])?>"><?=ph($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></div></div><label>Ghi chú xác nhận</label><input name="mapping_note" value="<?=ph($t['mapping_note']??'')?>"><button type="submit">Lưu ánh xạ</button></form></td><td><?=ph($t['mapping_status']??'suggested')?><?php if(($t['mapping_status']??'')==='confirmed'):?><div class="small mapped">Đã xác nhận</div><?php endif?></td></tr><?php endforeach?>
+<?php foreach($tasks as $t):?><tr id="task-<?=ph($t['id'])?>"><td><?=ph($t['outline_number'])?><div class="small">Cấp <?=ph($t['outline_level'])?> · <?= $t['is_summary']?'Nhóm':'Task' ?></div></td><td class="task"><?=str_repeat('　',min(8,(int)$t['outline_level']))?><?=ph($t['task_name'])?></td><td><form method="post"><input type="hidden" name="csrf" value="<?=ph(pcs())?>"><input type="hidden" name="task_id" value="<?=ph($t['id'])?>"><div class="row"><div><label>Loại nhánh</label><select name="target_type"><?php foreach(['unclassified'=>'Chưa phân loại','area'=>'Khu vực','building'=>'Công trình','stage'=>'Giai đoạn thiết kế','discipline'=>'Bộ môn','consultant'=>'TVTK','contractor'=>'Nhà thầu'] as $k=>$v):?><option value="<?=ph($k)?>" <?=($t['target_type']??'unclassified')===$k?'selected':''?>><?=ph($v)?></option><?php endforeach?></select></div><div><label>Mã (khu vực / công trình / giai đoạn)</label><input name="target_code" value="<?=ph($t['target_code']??'')?>" placeholder="VD: KV01 / KS01 / TKKT"></div><div><label>Tên tương ứng</label><input name="target_name" value="<?=ph($t['target_name']??$t['task_name'])?>"></div><div><label>Khu vực cha (nếu là công trình)</label><select name="area_id"><option value="0">-- Không chọn --</option><?php foreach($areas as $a):?><option value="<?=ph($a['id'])?>"><?=ph($a['code'].' · '.$a['name'])?></option><?php endforeach?></select></div><div><label>Bộ môn (nếu là bộ môn)</label><select name="discipline_id"><option value="0">-- Chọn bộ môn --</option><?php foreach($disciplines as $d):?><option value="<?=ph($d['id'])?>"><?=ph($d['code'].' · '.$d['name'])?></option><?php endforeach?></select></div></div><label>Ghi chú xác nhận</label><input name="mapping_note" value="<?=ph($t['mapping_note']??'')?>"><button type="submit">Lưu ánh xạ</button></form></td><td><?=ph($t['mapping_status']??'suggested')?><?php if(($t['mapping_status']??'')==='confirmed'):?><div class="small mapped">Đã xác nhận</div><?php endif?></td></tr><?php endforeach?>
 <?php if(!$tasks):?><tr><td colspan="4" class="muted">Chưa có WBS. Hãy nhập XML từ Microsoft Project trước.</td></tr><?php endif?></table></div></section></main></html>
