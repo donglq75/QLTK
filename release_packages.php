@@ -9,6 +9,7 @@ $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
 require_once __DIR__.'/project_notifications_lib.php';
+require_once __DIR__.'/smtp_mailer_lib.php';
 function rph($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rp_csrf():string{if(empty($_SESSION['release_package_csrf']))$_SESSION['release_package_csrf']=bin2hex(random_bytes(32));return $_SESSION['release_package_csrf'];}
 function rp_fail(string $message):void{throw new RuntimeException($message);}
@@ -95,10 +96,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $designStage='';if($stageId){$stageQ=$db->prepare('SELECT stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$stageQ->execute([$stageId,$pid]);$designStage=(string)$stageQ->fetchColumn();}else{$designStage='Toàn bộ giai đoạn';}
    $scope=trim((string)($_POST['scope_description']??''));$basis='';$consultantId=null;$packageVersion=trim((string)($_POST['package_version']??'v1'));if($packageVersion==='')$packageVersion='v1';if(strlen($packageVersion)>40)rp_fail('Phiên bản gói tối đa 40 ký tự.');
    $implementation=(string)($_POST['implementation_status']??'not_issued');$allowedImplementation=['not_issued','tendering','tendered','contracted','under_construction','completed'];if(!in_array($implementation,$allowedImplementation,true))rp_fail('Trạng thái triển khai không hợp lệ.');
-   $recipientName=trim((string)($_POST['recipient_name']??''));
+   $recipientName='';
    $recipientDisciplines=$_POST['recipient_discipline_ids']??[];
    if(!is_array($recipientDisciplines))$recipientDisciplines=[];
    $recipientDisciplines=array_values(array_unique(array_filter(array_map('intval',$recipientDisciplines),static function($v){return $v>0;})));
+   $recipientUnitIds=$_POST['recipient_unit_ids']??[];
+   if(!is_array($recipientUnitIds))$recipientUnitIds=[];
+   $recipientUnitIds=array_values(array_unique(array_filter(array_map('intval',$recipientUnitIds),static function($v){return $v>0;})));
+   $externalRecipients=[];
    if($purpose==='coordination_internal'){
     if(!$recipientDisciplines)rp_fail('Hãy chọn ít nhất một bộ môn nhận phối hợp.');
     $validRecipientIds=[];
@@ -109,9 +114,24 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $validRecipientIds[]=$recipientDiscipline;
     }
     $recipientDisciplines=$validRecipientIds;
-    $recipientName='';
+   }else{
+    if(!$recipientUnitIds)rp_fail('Hãy chọn ít nhất một Ban/đơn vị nhận từ Project Directory.');
+    $unitQ=$db->prepare("SELECT id,unit_name FROM project_directory_units WHERE id=? AND project_id=? AND unit_kind='external' AND active=1");
+    $memberQ=$db->prepare("SELECT id,display_name,email,phone,role_title FROM project_directory_members WHERE project_id=? AND unit_id=? AND user_id IS NULL AND active=1 AND TRIM(email)<>'' ORDER BY display_name,id");
+    $unitNames=[];
+    foreach($recipientUnitIds as $unitId){
+     $unitQ->execute([$unitId,$pid]);$unit=$unitQ->fetch();
+     if(!$unit)rp_fail('Có Ban/đơn vị nhận không hợp lệ, không thuộc Project hoặc đã ngừng hoạt động.');
+     $memberQ->execute([$pid,$unitId]);$members=$memberQ->fetchAll();$validMembers=[];
+     foreach($members as $member){if(filter_var((string)$member['email'],FILTER_VALIDATE_EMAIL))$validMembers[]=$member;}
+     if(!$validMembers)rp_fail('Ban/đơn vị '.(string)$unit['unit_name'].' chưa có đầu mối đang hoạt động với email hợp lệ trong Project Directory.');
+     $unitNames[]=(string)$unit['unit_name'];
+     foreach($validMembers as $member){
+      $externalRecipients[]=['unit_id'=>(int)$unit['id'],'unit_name'=>(string)$unit['unit_name'],'member_id'=>(int)$member['id'],'display_name'=>(string)$member['display_name'],'email'=>(string)$member['email'],'phone'=>(string)$member['phone'],'role_title'=>(string)$member['role_title']];
+     }
+    }
+    $recipientName=implode(', ',array_values(array_unique($unitNames)));
    }
-   if($purpose!=='coordination_internal'&&$recipientName==='')rp_fail('Hãy nhập Ban/đơn vị nhận phát hành.');
    $db->beginTransaction();
    $rpCreateStep='INSERT design_release_packages';
    $db->prepare("INSERT INTO design_release_packages(project_id,project_area_id,project_building_id,project_stage_id,project_consultant_id,package_version,package_code,title,purpose,purpose_detail,issuing_discipline_id,design_stage,scope_description,basis_notes,implementation_status,recipient_type,recipient_name,status,created_by) VALUES(?,?,?,?,?,?,'PENDING',?,?,?,?,?,?,?,?,?,?, 'draft',?)")
@@ -123,7 +143,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $rpCreateStep='INSERT danh sách bộ môn nhận';$recipientInsert=$db->prepare("INSERT INTO design_release_recipients(package_id,recipient_kind,discipline_id,recipient_note) VALUES(?,'discipline',?,'')");
     foreach($recipientDisciplines as $recipientDiscipline)$recipientInsert->execute([$newId,$recipientDiscipline]);
    }else{
-    $db->prepare("INSERT INTO design_release_recipients(package_id,recipient_kind,organization_name,recipient_note) VALUES(?,'organization',?,?)")->execute([$newId,$recipientName,trim((string)($_POST['recipient_note']??''))]);
+    $rpCreateStep='lưu đầu mối nhận từ Project Directory';
+    $externalRecipientInsert=$db->prepare("INSERT INTO design_release_recipients(package_id,recipient_kind,organization_name,recipient_note,directory_unit_id,directory_member_id,snapshot_unit_name,snapshot_contact_name,snapshot_email,snapshot_phone,snapshot_role_title) VALUES(?,'organization',?,?,?,?,?,?,?,?,?)");
+    foreach($externalRecipients as $externalRecipient){
+     $externalRecipientInsert->execute([$newId,$externalRecipient['unit_name'],trim((string)($_POST['recipient_note']??'')),$externalRecipient['unit_id'],$externalRecipient['member_id'],$externalRecipient['unit_name'],$externalRecipient['display_name'],$externalRecipient['email'],$externalRecipient['phone'],$externalRecipient['role_title']]);
+    }
    }
    $rpCreateStep='INSERT lịch sử sự kiện tạo gói';$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'created','','draft',?,?)")->execute([$newId,$userId,'Tạo gói phát hành '.$code]);
    $db->commit();$_SESSION['release_package_notice']='Đã tạo gói '.$code.'. Chuyên viên bộ môn '.$discipline['name'].' có thể bổ sung hồ sơ.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$newId);exit;
@@ -484,7 +508,38 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       'release_packages.php?project_id='.$pid.'&package_id='.$id,[(int)$pkg['created_by']],'release_package',$id);
     }
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
-   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và được khóa snapshot.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+   if($decision==='approved'){
+    $emailSent=0;$emailFailed=0;
+    $emailRowsQ=$db->prepare("SELECT DISTINCT snapshot_email FROM design_release_recipients WHERE package_id=? AND recipient_kind='organization' AND snapshot_email<>''");
+    $emailRowsQ->execute([$id]);$emailAddresses=$emailRowsQ->fetchAll(PDO::FETCH_COLUMN);
+    $smtpConfig=qltk_smtp_read_config();
+    if(empty($smtpConfig['email_enabled'])){
+     $db->prepare("UPDATE design_release_recipients SET email_status='not_configured',email_error='SMTP chưa được bật; chưa gửi email.' WHERE package_id=? AND recipient_kind='organization'")->execute([$id]);
+    }else{
+     $publicUrl='';
+     if(!empty($pkg['public_token_ciphertext'])){
+      try{$token=rp_public_decrypt((string)$pkg['public_token_ciphertext']);if($token!==''){$scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=(string)($_SERVER['HTTP_HOST']??'');$basePath=rtrim(str_replace('\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');$publicUrl=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$token;}}catch(Throwable $linkError){error_log('[QLTK_RELEASE_EMAIL_LINK] '.$linkError->getMessage());}
+     }
+     foreach($emailAddresses as $emailAddress){
+      $emailAddress=(string)$emailAddress;
+      try{
+       $body="Kính gửi Quý Anh/Chị,\r\n\r\nQLTK thông báo gói hồ sơ đã được GĐB phê duyệt và phát hành.\r\nMã gói: ".(string)$pkg['package_code']."\r\nTên gói: ".(string)$pkg['title']."\r\nMục đích: ".(string)$pkg['purpose']."\r\nThời điểm phát hành: ".date('d/m/Y H:i:s')."\r\n";
+       if($comments!=='')$body.="Ý kiến phê duyệt: ".$comments."\r\n";
+       if($publicUrl!=='')$body.="Liên kết xem/tải hồ sơ: ".$publicUrl."\r\n";
+       else $body.="Hồ sơ đã được ghi nhận trên QLTK. Vui lòng liên hệ đầu mối Ban QLTK để nhận liên kết truy cập hồ sơ.\r\n";
+       $body.="\r\nTrân trọng,\r\nQLTK - Quản lý thiết kế";
+       qltk_smtp_send_email($smtpConfig,$emailAddress,'QLTK · Phát hành gói '.$pkg['package_code'].' · '.$pkg['title'],$body);
+       $db->prepare("UPDATE design_release_recipients SET email_status='sent',email_sent_at=NOW(),email_error='' WHERE package_id=? AND recipient_kind='organization' AND snapshot_email=?")->execute([$id,$emailAddress]);
+       $emailSent++;
+      }catch(Throwable $mailError){
+       $db->prepare("UPDATE design_release_recipients SET email_status='failed',email_error=? WHERE package_id=? AND recipient_kind='organization' AND snapshot_email=?")->execute([substr($mailError->getMessage(),0,500),$id,$emailAddress]);
+       $emailFailed++;error_log('[QLTK_EXTERNAL_RELEASE_EMAIL] '.$emailAddress.' '.$mailError->getMessage());
+      }
+     }
+    }
+    try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'external_email_dispatch','released','released',?,?)")->execute([$id,$userId,'Email thành công: '.$emailSent.'; lỗi: '.$emailFailed.'; tổng địa chỉ: '.count($emailAddresses)]);}catch(Throwable $logError){error_log('[QLTK_EXTERNAL_EMAIL_LOG] '.$logError->getMessage());}
+   }
+   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot. Email đầu mối bên ngoài được gửi tự động nếu SMTP đã bật.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   rp_fail('Thao tác không hợp lệ.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();if(($action??'')==='create_package'&&$e instanceof PDOException&&$rpCreateStep!=='')$error='Lỗi SQL tại bước '.$rpCreateStep.': '.$e->getMessage();}
@@ -497,6 +552,8 @@ $selectedProject=null;foreach($projects as $p){if((int)$p['id']===$projectId)$se
 $disciplines=[];$areas=[];$buildings=[];$stages=[];$consultants=[];$packages=[];$package=null;$items=[];$availableFiles=[];$referenceFiles=[];$availableReferencePackages=[];$packageReferences=[];$recipients=[];$events=[];
 if($projectId){
  $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.active=1 ORDER BY d.sort_order,d.name');$q->execute([$projectId]);$disciplines=$q->fetchAll();
+ $externalDirectoryUnitsQ=$db->prepare("SELECT u.id,u.unit_name,COUNT(m.id) contact_count,GROUP_CONCAT(CONCAT(m.display_name,' · ',m.email) ORDER BY m.display_name SEPARATOR '; ') contact_preview FROM project_directory_units u JOIN project_directory_members m ON m.unit_id=u.id AND m.project_id=u.project_id AND m.user_id IS NULL AND m.active=1 AND TRIM(m.email)<>'' WHERE u.project_id=? AND u.unit_kind='external' AND u.active=1 GROUP BY u.id,u.unit_name,u.sort_order ORDER BY u.sort_order,u.unit_name");
+ $externalDirectoryUnitsQ->execute([$projectId]);$externalDirectoryUnits=$externalDirectoryUnitsQ->fetchAll();
  $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
  $q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$buildings=$q->fetchAll();
  $q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,stage_code');$q->execute([$projectId]);$stages=$q->fetchAll();$q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE project_id=? AND active=1 ORDER BY consultant_name');$q->execute([$projectId]);$consultants=$q->fetchAll();
@@ -517,7 +574,7 @@ if($projectId){
   $q=$db->prepare("SELECT f.id,f.revision,d.doc_code,d.title,d.discipline FROM document_files f JOIN documents d ON d.id=f.document_id WHERE d.project_id=? AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') ORDER BY d.discipline,d.doc_code");$q->execute([$projectId]);$referenceFiles=$q->fetchAll();
   $q=$db->prepare("SELECT rp.id,rp.package_code,rp.title,rp.purpose,rp.package_version,rp.design_stage,rp.scope_description,rp.released_at,d.name issuing_discipline,COALESCE(pc.consultant_name,'') consultant_name,CONCAT(COALESCE(a.code,''),' · ',COALESCE(a.name,'')) area_label,CONCAT(COALESCE(b.code,''),' · ',COALESCE(b.name,'')) building_label,CONCAT(COALESCE(ws.stage_code,''),' · ',COALESCE(ws.stage_name,'')) wbs_stage_label FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id LEFT JOIN project_consultants pc ON pc.id=rp.project_consultant_id LEFT JOIN project_areas a ON a.id=rp.project_area_id LEFT JOIN project_buildings b ON b.id=rp.project_building_id LEFT JOIN project_stages ws ON ws.id=rp.project_stage_id WHERE rp.project_id=? AND rp.id<>? AND rp.status='released' AND NOT EXISTS(SELECT 1 FROM design_release_package_references pr WHERE pr.package_id=? AND pr.referenced_package_id=rp.id) ORDER BY rp.released_at DESC,rp.id DESC");
   $q->execute([$projectId,$packageId,$packageId]);$availableReferencePackages=$q->fetchAll();
-  $q=$db->prepare('SELECT r.*,d.name discipline_name FROM design_release_recipients r LEFT JOIN disciplines d ON d.id=r.discipline_id WHERE r.package_id=?');$q->execute([$packageId]);$recipients=$q->fetchAll();
+  $q=$db->prepare("SELECT r.*,d.name discipline_name,COALESCE(NULLIF(r.snapshot_unit_name,''),r.organization_name) directory_unit_name FROM design_release_recipients r LEFT JOIN disciplines d ON d.id=r.discipline_id WHERE r.package_id=? ORDER BY r.id");$q->execute([$packageId]);$recipients=$q->fetchAll();
   $q=$db->prepare('SELECT r.*,rp.status source_status FROM design_release_package_references r JOIN design_release_packages rp ON rp.id=r.referenced_package_id WHERE r.package_id=? ORDER BY r.id');$q->execute([$packageId]);$packageReferences=$q->fetchAll();
   $q=$db->prepare('SELECT e.*,u.name actor_name FROM design_release_package_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.package_id=? ORDER BY e.created_at DESC,e.id DESC');$q->execute([$packageId]);$events=$q->fetchAll();
  }
@@ -563,7 +620,7 @@ $canSubmit=$package&&!$hasPendingCancellation&&in_array($package['status'],['dra
 </div>
 <div id="externalFields" hidden>
 <div class="grid2"><div class="field"><label>Mục đích cụ thể</label><select name="external_purpose" id="externalPurpose"><option value="legal">Pháp lý / thẩm định / phê duyệt</option><option value="quantity_survey">QS / tính khối lượng</option><option value="tender">Đấu thầu</option><option value="construction">Thi công</option></select></div>
-<div class="field"><label>Ban / đơn vị nhận</label><input name="recipient_name" placeholder="Ban QLDA, QS, nhà thầu..." value="<?=rph($formValues['recipient_name']??'')?>"></div></div>
+<div class="field"><label>Ban / đơn vị nhận (chọn từ Project Directory)</label><div class="recipient-checks"><?php foreach($externalDirectoryUnits as $unit):?><label class="recipient-option"><input type="checkbox" name="recipient_unit_ids[]" value="<?=$unit['id']?>"><span><b><?=rph($unit['unit_name'])?></b><small><?=rph($unit['contact_count'])?> đầu mối · <?=rph($unit['contact_preview'])?></small></span></label><?php endforeach?></div><?php if(!$externalDirectoryUnits):?><div class="small muted">Project Directory chưa có Ban/Phòng bên ngoài đang hoạt động kèm email. Hãy cập nhật danh bạ trước khi lập gói.</div><?php else:?><div class="small muted">Chọn một hoặc nhiều Ban/Phòng. Tất cả đầu mối đang hoạt động có email hợp lệ trong từng Ban/Phòng sẽ được lưu cùng ID danh bạ và thông tin snapshot.</div><?php endif?></div></div>
 <div class="field"><label>Ghi chú phát hành / yêu cầu sử dụng</label><textarea name="purpose_detail" placeholder="Nêu phạm vi sử dụng, yêu cầu pháp lý, mốc đấu thầu hoặc thi công..."><?=rph($formValues['purpose_detail']??'')?></textarea></div>
 </div>
 <div class="field"><label>Nội dung phát hành / thay đổi / ghi chú</label><textarea name="scope_description" placeholder="Nêu phạm vi sử dụng, nội dung thay đổi, ảnh hưởng phối hợp và các lưu ý cho đơn vị nhận..."><?=rph($formValues['scope_description']??'')?></textarea></div>
@@ -578,7 +635,7 @@ $canSubmit=$package&&!$hasPendingCancellation&&in_array($package['status'],['dra
 <?php endif?>
 <?php if($package['status']==='released'&&($isAdmin||$isDirector||rp_can_lead($db,$userId,$isAdmin,$projectId))):?><div class="item"><h3>Link chia sẻ công khai</h3><p class="small muted">Ai có link đều có thể xem danh mục và mở/tải tệp, không cần tài khoản QLTK. Chuyển tiếp link đồng nghĩa chuyển tiếp quyền truy cập.</p>
 <?php if(!empty($package['public_token_hash'])):?><?php $savedToken=rp_public_decrypt($package['public_token_ciphertext']??null);if($savedToken!==''):$scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=(string)($_SERVER['HTTP_HOST']??'');$basePath=rtrim(str_replace('\\\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');$savedPublicUrl=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$savedToken;?><div class="notice"><b>Link công khai đang hoạt động:</b><input readonly value="<?=rph($savedPublicUrl)?>" onclick="this.select()"><button type="button" class="btn secondary" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>alert('Đã sao chép link'))">Sao chép link</button></div><?php else:?><span class="tag">Link đang hoạt động · chưa lưu được mã hiển thị</span><p class="small muted">Link đã cấp trước bản sửa này. Khôi phục mã QLTK mới, giữ nguyên quyền chia sẻ OneDrive hiện có.</p><form method="post" style="margin-top:8px" onsubmit="return confirm('Tạo lại mã link QLTK? Các quyền chia sẻ OneDrive hiện có sẽ được giữ nguyên.')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="restore_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn" type="submit">Khôi phục link hiển thị</button></form><?php endif?><form method="post" style="margin-top:8px" onsubmit="if(!confirm('Thu hồi link hiện tại? Người đã nhận link sẽ không mở được nữa.'))return false;var b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Đang thu hồi…';}return true;"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="revoke_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn danger" type="submit">Thu hồi link</button></form>
-<?php elseif((int)($package['public_pending_permission_count']??0)>0):?><span class="tag">Link QLTK đã thu hồi</span><p class="small muted">Còn <?=rph($package['public_pending_permission_count'])?> quyền chia sẻ OneDrive chưa thu hồi được. Hãy hoàn tất thao tác này trước khi tạo link mới.</p><form method="post" style="margin-top:8px" onsubmit="if(!confirm('Thử thu hồi các quyền chia sẻ OneDrive còn lại?'))return false;var b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Đang thu hồi…';}return true;"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="revoke_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn danger" type="submit">Hoàn tất thu hồi OneDrive</button></form><?php else:?><span class="tag">Chưa cấp link</span><form method="post" style="margin-top:8px" onsubmit="return confirm('Tạo link công khai: bất kỳ ai có link đều xem và tải được tài liệu?')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="create_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn" type="submit">Tạo link công khai</button></form><?php endif?></div><?php endif?>\n<p class="small muted">Giai đoạn từ WBS: <?=rph($package['design_stage']?:'Toàn bộ giai đoạn')?> · Phiên bản gói: <?=rph($package['package_version']??'v1')?></p><?php if($package['purpose']==='coordination_internal'):?><p class="small muted">Tình trạng triển khai: <?=rph($package['implementation_status'])?></p><?php endif?><p class="small muted">WBS: <?=rph($package['area_label']?:'Toàn Project')?> · <?=rph($package['building_label']?:'Không giới hạn công trình')?> · <?=rph($package['wbs_stage_label']?:'Không giới hạn giai đoạn')?></p><p><b>Nội dung phát hành / thay đổi / ghi chú:</b><br><?=nl2br(rph($package['scope_description']?:'Chưa khai báo'))?></p><?php if($recipients):?><p><b>Đơn vị/bộ môn nhận:</b> <?php foreach($recipients as $ri):?><?=rph($ri['discipline_name']?:$ri['organization_name'])?><?=!empty($ri['recipient_note'])?' · '.rph($ri['recipient_note']):''?>; <?php endforeach?></p><?php endif?>
+<?php elseif((int)($package['public_pending_permission_count']??0)>0):?><span class="tag">Link QLTK đã thu hồi</span><p class="small muted">Còn <?=rph($package['public_pending_permission_count'])?> quyền chia sẻ OneDrive chưa thu hồi được. Hãy hoàn tất thao tác này trước khi tạo link mới.</p><form method="post" style="margin-top:8px" onsubmit="if(!confirm('Thử thu hồi các quyền chia sẻ OneDrive còn lại?'))return false;var b=this.querySelector('button[type=submit]');if(b){b.disabled=true;b.textContent='Đang thu hồi…';}return true;"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="revoke_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn danger" type="submit">Hoàn tất thu hồi OneDrive</button></form><?php else:?><span class="tag">Chưa cấp link</span><form method="post" style="margin-top:8px" onsubmit="return confirm('Tạo link công khai: bất kỳ ai có link đều xem và tải được tài liệu?')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="create_public_link"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><button class="btn" type="submit">Tạo link công khai</button></form><?php endif?></div><?php endif?>\n<p class="small muted">Giai đoạn từ WBS: <?=rph($package['design_stage']?:'Toàn bộ giai đoạn')?> · Phiên bản gói: <?=rph($package['package_version']??'v1')?></p><?php if($package['purpose']==='coordination_internal'):?><p class="small muted">Tình trạng triển khai: <?=rph($package['implementation_status'])?></p><?php endif?><p class="small muted">WBS: <?=rph($package['area_label']?:'Toàn Project')?> · <?=rph($package['building_label']?:'Không giới hạn công trình')?> · <?=rph($package['wbs_stage_label']?:'Không giới hạn giai đoạn')?></p><p><b>Nội dung phát hành / thay đổi / ghi chú:</b><br><?=nl2br(rph($package['scope_description']?:'Chưa khai báo'))?></p><?php if($recipients):?><p><b>Đơn vị/bộ môn nhận:</b></p><ul><?php foreach($recipients as $ri):?><li><?=rph($ri['discipline_name']?:($ri['directory_unit_name']?:$ri['organization_name']))?><?php if(!empty($ri['snapshot_contact_name'])):?> · <?=rph($ri['snapshot_contact_name'])?> &lt;<?=rph($ri['snapshot_email'])?>&gt; <span class="small muted">(<?=rph($ri['email_status']??'not_sent')?>)</span><?php endif?><?=!empty($ri['recipient_note'])?' · '.rph($ri['recipient_note']):''?></li><?php endforeach?></ul><?php endif?>
 <?php if($packageReferences):?><h3>Gói phát hành được sử dụng làm tham chiếu (<?=count($packageReferences)?>)</h3><?php foreach($packageReferences as $pr):?><div class="item"><b><?=rph($pr['snapshot_package_code'].' · '.$pr['snapshot_title'])?></b> <span class="tag"><?=rph($pr['snapshot_discipline'])?></span> <span class="tag"><?=rph($pr['snapshot_package_version']??'v1')?></span><div class="small muted"><?=rph($pr['snapshot_design_stage']?:'Chưa khai báo')?> · TVTK: <?=rph($pr['snapshot_consultant']??'Chưa khai báo')?> · Phát hành: <?=rph($pr['snapshot_released_at']?:'')?></div><div class="small">Mục đích: <?=rph($pr['snapshot_purpose'])?> · Phạm vi: <?=rph($pr['snapshot_scope']?:'Chưa khai báo')?></div><?php if($pr['relationship_note']):?><div class="small">Quan hệ: <?=rph($pr['relationship_note'])?></div><?php endif?><?php if($editable&&(rp_can_package_specialist($db,$userId,$isAdmin,$projectId,$packageDisciplineIds)||rp_can_lead($db,$userId,$isAdmin,$projectId))):?><form method="post" onsubmit="return confirm('Bỏ gói tham chiếu này?')"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="remove_package_reference"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"><input type="hidden" name="reference_id" value="<?=$pr['id']?>"><button class="btn danger" type="submit">Bỏ tham chiếu</button></form><?php endif?><details><summary class="small">Danh mục hồ sơ snapshot (<?=count(json_decode((string)$pr['snapshot_items_json'],true)?:[])?>)</summary><?php foreach((json_decode((string)$pr['snapshot_items_json'],true)?:[]) as $si):?><div class="small">↳ <?=rph(($si['snapshot_discipline']??'').' · '.($si['snapshot_doc_code']??'').' · '.($si['snapshot_title']??'').' · '.($si['snapshot_revision']??''))?></div><?php endforeach?></details></div><?php endforeach?><?php endif?>
 <h3>Hồ sơ trong gói (<?=count($items)?>)</h3><?php foreach($items as $it):?><div class="item"><div class="row" style="justify-content:space-between"><b><?=rph($it['snapshot_doc_code'].' · '.$it['snapshot_title'])?></b><span class="tag"><?=rph($it['snapshot_revision'])?></span></div><div class="small muted"><?=rph($it['snapshot_discipline'])?> · <?=rph($it['snapshot_stage'])?> · <?=rph($it['snapshot_file_name'])?></div><?php if(!empty($it['item_note'])):?><div class="small">Ghi chú: <?=rph($it['item_note'])?></div><?php endif?>
 <?php $fileListQ=$db->prepare('SELECT * FROM design_release_package_item_files WHERE package_item_id=? ORDER BY FIELD(file_role,\'pdf\',\'cad\',\'other\'),id');$fileListQ->execute([(int)$it['id']]);$linkedFiles=$fileListQ->fetchAll();?>
