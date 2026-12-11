@@ -678,7 +678,8 @@ if ($schedule) {
         if (empty($taskPackages[(int)$task['id']])) $unlinkedTasks[] = $task;
     }
 }
-if (isset($_GET['created'])) $notice = 'Đã tạo khung tiến độ mới trong QLTK. Hãy thêm các nhóm WBS và đầu việc để hoàn thiện kế hoạch.';\nif (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ MPP. Các liên kết gói phát hành được kế thừa theo UID nếu đầu việc còn tồn tại; hãy rà soát các cảnh báo và liên kết mới.';
+if (isset($_GET['created'])) $notice = 'Đã tạo khung tiến độ mới trong QLTK. Hãy thêm các nhóm WBS và đầu việc để hoàn thiện kế hoạch.';
+if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ MPP. Các liên kết gói phát hành được kế thừa theo UID nếu đầu việc còn tồn tại; hãy rà soát các cảnh báo và liên kết mới.';
 if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong một phiên MPP mới; lịch sử trước đó được giữ nguyên.';
 ?>
 <!doctype html>
