@@ -492,6 +492,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($pkg['status']!=='pending_director')rp_fail('Gói không ở trạng thái chờ GĐB duyệt.');
    $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');
    $next=$decision==='approved'?'released':'returned_to_specialist';
+   if($decision==='approved'){
+    $db->prepare("UPDATE design_release_recipients r LEFT JOIN project_directory_members m ON m.id=r.directory_member_id AND m.project_id=? LEFT JOIN project_directory_units u ON u.id=r.directory_unit_id AND u.project_id=? SET r.snapshot_unit_name=CASE WHEN u.id IS NOT NULL THEN u.unit_name ELSE r.snapshot_unit_name END,r.snapshot_contact_name=CASE WHEN m.id IS NOT NULL THEN m.display_name ELSE r.snapshot_contact_name END,r.snapshot_email=CASE WHEN m.id IS NOT NULL THEN m.email ELSE r.snapshot_email END,r.snapshot_phone=CASE WHEN m.id IS NOT NULL THEN m.phone ELSE r.snapshot_phone END,r.snapshot_role_title=CASE WHEN m.id IS NOT NULL THEN m.role_title ELSE r.snapshot_role_title END,r.email_status=CASE WHEN m.id IS NULL OR m.active<>1 OR u.id IS NULL OR u.active<>1 THEN 'inactive_at_release' ELSE 'not_sent' END,r.email_error=CASE WHEN m.id IS NULL OR m.active<>1 OR u.id IS NULL OR u.active<>1 THEN 'Đầu mối hoặc Ban/Phòng đã ngừng hoạt động tại thời điểm phát hành.' ELSE '' END WHERE r.package_id=? AND r.recipient_kind='organization' AND r.directory_member_id IS NOT NULL").execute([$pid,$pid,$id]);
+   }
    $db->prepare('UPDATE design_release_packages SET status=?,director_reviewed_by=?,director_reviewed_at=NOW(),director_decision=?,director_comments=?,released_by=IF(?=\'released\',?,released_by),released_at=IF(?=\'released\',NOW(),released_at),release_note=IF(?=\'released\',?,release_note) WHERE id=?')->execute([$next,$userId,$decision,$comments,$next,$userId,$next,$next,$comments,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'director_reviewed',?,?,?,?)")->execute([$id,$pkg['status'],$next,$userId,$comments]);
    try {
@@ -510,7 +513,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
    if($decision==='approved'){
     $emailSent=0;$emailFailed=0;
-    $emailRowsQ=$db->prepare("SELECT DISTINCT snapshot_email FROM design_release_recipients WHERE package_id=? AND recipient_kind='organization' AND snapshot_email<>''");
+    $emailRowsQ=$db->prepare("SELECT DISTINCT snapshot_email FROM design_release_recipients WHERE package_id=? AND recipient_kind='organization' AND email_status='not_sent' AND snapshot_email<>''");
     $emailRowsQ->execute([$id]);$emailAddresses=$emailRowsQ->fetchAll(PDO::FETCH_COLUMN);
     $smtpConfig=qltk_smtp_read_config();
     if(empty($smtpConfig['email_enabled'])){
