@@ -14,7 +14,7 @@ SELECT
   i.id,
   i.document_file_id,
   current_file.id,
-  d.discipline_id,
+  COALESCE(d.discipline_id, rp.issuing_discipline_id),
   'pending'
 FROM design_release_package_items i
 JOIN design_release_packages rp
