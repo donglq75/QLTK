@@ -424,7 +424,8 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status=\'released\'')->execute([$hash,$tokenCipher,$id]);
    $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';
    $basePath=rtrim(str_replace('\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
-   $delivery=rp_send_public_link_emails($db,$id,$userId);
+   $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$id]);
+    $delivery=rp_send_public_link_emails($db,$id,$userId);
     $_SESSION['release_package_notice']='Đã tạo link công khai. Email chứa link đã gửi '.$delivery['sent'].' địa chỉ'.($delivery['failed']?' · lỗi '.$delivery['failed']:'').(empty($delivery['configured'])?' · SMTP chưa bật, có thể gửi lại sau khi cấu hình.':'.');
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
