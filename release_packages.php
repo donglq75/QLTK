@@ -726,10 +726,15 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
       'release_packages.php?project_id='.$pid.'&package_id='.$id,[(int)$pkg['created_by']],'release_package',$id);
     }
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
+   $autoLinkNote='';
    if($decision==='approved'){
-    // Email có link được gửi ở bước tạo/khôi phục link public, không gửi email thiếu link tại bước duyệt.
+    $isUpdateQ=$db->prepare('SELECT id FROM design_release_update_assessments WHERE update_package_id=? LIMIT 1');$isUpdateQ->execute([$id]);$isUpdatePackage=(bool)$isUpdateQ->fetchColumn();
+    if($isUpdatePackage){
+     try{$autoLinkResult=rp_create_public_link_for_package($db,$id,$userId);$delivery=$autoLinkResult['delivery'];$autoLinkNote=' Đã tự động tạo link phiên bản mới và gửi email tới '.$delivery['sent'].' đầu mối'.($delivery['failed']?' (lỗi '.$delivery['failed'].')':'').(empty($delivery['configured'])?'; SMTP chưa bật.':' .');}
+     catch(Throwable $linkError){$autoLinkNote=' Chưa tạo được link public tự động; gói đã phát hành nhưng cần kiểm tra OneDrive và tạo link thủ công. Lỗi: '.$linkError->getMessage();error_log('[QLTK_AUTO_UPDATE_PUBLIC_LINK] package='.$id.' '.$linkError->getMessage());}
+    }
    }
-   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot. Sau khi tạo link public, QLTK sẽ tự gửi email kèm link tới các đầu mối Ban/đơn vị nhận.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot.'.$autoLinkNote:'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   rp_fail('Thao tác không hợp lệ.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();if(($action??'')==='create_package'&&$e instanceof PDOException&&$rpCreateStep!=='')$error='Lỗi SQL tại bước '.$rpCreateStep.': '.$e->getMessage();}
