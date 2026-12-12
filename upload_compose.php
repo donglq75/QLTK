@@ -917,9 +917,32 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   const notReady=pending.find(row=>{const p=pages[Number(row.dataset.index)];return !p||!p.draftPageId||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
   if(notReady){const p=pages[Number(notReady.dataset.index)];overall.textContent='Chưa gửi: '+(p&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved?'PDF nguồn gốc chưa được lưu.':'PDF trang chưa được lưu.');return;}
   batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;let sent=0;
-  try{for(let n=0;n<pending.length;n++){const row=pending[n],i=Number(row.dataset.index);if(pages[i]&&pages[i].uploaded)continue;overall.textContent='Đang tiếp nhận '+(n+1)+'/'+pending.length+' · '+row.querySelector('.ptitle').value.trim();await sendOne(i,true);if(pages[i]&&pages[i].uploaded)sent++;}}
-  catch(e){overall.textContent='Đợt gửi gặp lỗi ngoài dự kiến: '+(e&&e.message?e.message:String(e))+'. Các trang thành công vẫn được giữ nguyên.';}
-  finally{batchRunning=false;uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();const c=counts();overall.textContent='Đã tiếp nhận '+c.done+'/'+c.total+' trang. '+(c.failed+c.pending+c.uncertain?'Còn '+(c.failed+c.pending+c.uncertain)+' trang cần xử lý; xem lỗi tại từng trang và bấm Gửi lại hồ sơ.':'Toàn bộ hồ sơ đã được tiếp nhận.');}
+  try{
+   for(let n=0;n<pending.length;n++){
+    const row=pending[n],i=Number(row.dataset.index),p=pages[i];
+    if(!p||p.uploaded)continue;
+    overall.textContent='Đang tiếp nhận '+(n+1)+'/'+pending.length+' · '+row.querySelector('.ptitle').value.trim();
+    try{
+     await sendOne(i,true);
+     if(p.uploaded)sent++;
+     else if(!p.failed&&!p.uncertain){
+      p.failed=true;
+      const state=row.querySelector('.page-state');
+      if(state){state.textContent='Chưa hoàn tất lượt gửi. Bạn có thể thử lại riêng trang này hoặc bấm Gửi lại hồ sơ.';state.className='page-state fail';}
+     }
+    }catch(pageError){
+     // Isolate unexpected per-page failures so one bad response never aborts the remaining batch.
+     p.failed=true;p.uncertain=false;
+     const state=row.querySelector('.page-state');
+     if(state){state.textContent='Lỗi khi gửi trang này: '+(pageError&&pageError.message? pageError.message:String(pageError));state.className='page-state fail';}
+    }
+    await yieldToBrowser();
+   }
+  }finally{
+   batchRunning=false;uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();
+   const c=counts();
+   overall.textContent='Đã tiếp nhận '+c.done+'/'+c.total+' trang. '+(c.failed+c.pending+c.uncertain?'Còn '+(c.failed+c.pending+c.uncertain)+' trang cần xử lý; xem trạng thái tại từng trang rồi bấm Gửi lại hồ sơ.':'Toàn bộ hồ sơ đã được tiếp nhận.');
+  }
  });
  refreshDrafts();
  const area=document.getElementById('area_id'),building=document.getElementById('building_id');
