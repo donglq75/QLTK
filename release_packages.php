@@ -463,7 +463,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $did=(int)($_POST['discipline_id']??0);$decision=(string)($_POST['update_decision']??'');
    if(!in_array($decision,['needs_update','not_needed'],true))rp_fail('Lựa chọn cập nhật bộ môn không hợp lệ.');
    if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail('Bạn chỉ được xác nhận bộ môn được phân công.');
-   $db->beginTransaction();$lock=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE");$lock->execute([$id,$did]);$progressStatus=$lock->fetchColumn();
+   $db->beginTransaction();$packageLock=$db->prepare("SELECT status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE");$packageLock->execute([$id,$pid]);$lockedPackageStatus=$packageLock->fetchColumn();if(!in_array($lockedPackageStatus,['draft','returned_to_specialist'],true))rp_fail('Gói vừa chuyển bước duyệt; hãy tải lại trang.');$lock=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE");$lock->execute([$id,$did]);$progressStatus=$lock->fetchColumn();
    if($progressStatus===false||$progressStatus==='completed')rp_fail('Phần bộ môn đã hoàn thành hoặc không còn chờ xác nhận.');
    $done=$decision==='not_needed';
    $db->prepare("UPDATE design_release_package_discipline_progress SET update_decision=?,status=?,completed_by=?,completed_at=?,decision_by=?,decision_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$decision,$done?'completed':'pending',$done?$userId:null,$done?date('Y-m-d H:i:s'):null,$userId,$id,$did]);
@@ -485,6 +485,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($updateSourceId){
     $decisionQ=$db->prepare("SELECT update_decision FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$decisionQ->execute([$id,$did]);
     if($decisionQ->fetchColumn()!=='needs_update')rp_fail('Bộ môn cần xác nhận CẦN CẬP NHẬT trước khi hoàn thành phần hồ sơ.');
+    $pendingAssessQ=$db->prepare("SELECT COUNT(*) FROM design_release_update_assessments a JOIN design_release_package_items oi ON oi.id=a.package_item_id AND oi.package_id=a.package_id JOIN document_files nf ON nf.id=a.new_document_file_id LEFT JOIN design_release_package_items ni ON ni.package_id=? AND ni.document_id=oi.document_id WHERE a.package_id=? AND a.discipline_id=? AND a.status='needs_update' AND (ni.id IS NULL OR ni.document_file_id<>a.new_document_file_id OR nf.is_current<>1 OR nf.review_status NOT IN ('approved','legacy_approved'))");
+    $pendingAssessQ->execute([$id,$updateSourceId,$did]);if((int)$pendingAssessQ->fetchColumn()>0)rp_fail('Bộ môn còn bản vẽ đã đánh giá CẦN CẬP NHẬT nhưng chưa thay bằng đúng phiên bản CURRENT mới nhất.');
     $changedQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_items ni JOIN documents nd ON nd.id=ni.document_id WHERE ni.package_id=? AND nd.discipline_id=? AND (NOT EXISTS(SELECT 1 FROM design_release_package_items oi WHERE oi.package_id=? AND oi.document_id=ni.document_id) OR ni.document_file_id<>(SELECT oi.document_file_id FROM design_release_package_items oi WHERE oi.package_id=? AND oi.document_id=ni.document_id LIMIT 1))");
     $changedQ->execute([$id,$did,$updateSourceId,$updateSourceId]);if((int)$changedQ->fetchColumn()<1)rp_fail('Bạn đã chọn CẦN CẬP NHẬT nhưng chưa thay thế/bổ sung bản vẽ CURRENT nào.');
    }
@@ -703,7 +705,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    if($pkg['status']!=='pending_lead')rp_fail('Gói không ở trạng thái chờ Chủ nhiệm duyệt.');
    $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');if($decision==='rejected'&&$comments==='')rp_fail('Khi trả về, bắt buộc nhập lý do để Chuyên viên chỉnh sửa.');
    $isInternalCoordination=($pkg['purpose']==='coordination_internal');
-   $next=$decision==='rejected'?'returned_to_specialist':($isInternalCoordination?'released':'pending_director');if($decision==='rejected')$db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL WHERE package_id=?")->execute([$id]);
+   $next=$decision==='rejected'?'returned_to_specialist':($isInternalCoordination?'released':'pending_director');if($decision==='rejected')$db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL,update_decision=NULL,decision_by=NULL,decision_at=NULL WHERE package_id=?")->execute([$id]);
    if($isInternalCoordination&&$decision==='approved'){
     $db->prepare("UPDATE design_release_packages SET status='released',lead_reviewed_by=?,lead_reviewed_at=NOW(),lead_decision=?,lead_comments=?,released_by=?,released_at=NOW(),release_note=? WHERE id=?")
       ->execute([$userId,$decision,$comments,$userId,$comments,$id]);
