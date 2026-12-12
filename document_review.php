@@ -137,9 +137,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $releasedItems=$db->prepare("SELECT i.id package_item_id,i.package_id FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=? AND rp.status='released'");
     $assessmentInsert=$db->prepare("INSERT IGNORE INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status) VALUES(?,?,?,?,?,?,'pending')");
     $supersede=$db->prepare("UPDATE design_release_update_assessments
-      SET status='superseded',decision_at=NOW(),
-          notes=CONCAT(IF(TRIM(COALESCE(notes,''))='', '', CONCAT(TRIM(notes),'\\n')), 'Phiên bản này đã được thay thế trước khi đánh giá hoàn tất; chỉ lưu vết.')
-      WHERE package_item_id=? AND status='pending' AND new_document_file_id<>?");
+      SET notes=CONCAT(IF(TRIM(COALESCE(notes,''))='', '', CONCAT(TRIM(notes),'\\n')), 'Phiên bản này đã được thay thế; trạng thái đánh giá trước đó: ', status, '. Chỉ lưu vết, không phát hành.'),
+          status='superseded',decision_at=NOW()
+      WHERE package_item_id=? AND status IN ('pending','needs_update','not_needed') AND new_document_file_id<>?");
     foreach($oldFiles as $oldVersion){
      $releasedItems->execute([(int)$oldVersion['id']]);
      foreach($releasedItems->fetchAll(PDO::FETCH_ASSOC) as $releasedItem){
