@@ -21,6 +21,7 @@ $canSeeAll=$isAdmin||$roles['director'];
 $visibleProjectIds=array_values(array_unique(array_merge($specialistProjectIds,$leadProjectIds)));
 if(!$canSeeAll&&!$visibleProjectIds){http_response_code(403);exit('Tài khoản chưa được phân công Project để xem bản vẽ CURRENT.');}
 $canAssess=$isAdmin||count($specialistAssignments)>0;
+$canViewAssessments=$canAssess||$roles['project_lead']||$roles['director'];
 $allowed=function(int $pid,int $did)use($isAdmin,$specialistAssignments):bool{
  if($isAdmin)return true;
  foreach($specialistAssignments as $a)if((int)$a['project_id']===$pid&&(int)$a['discipline_id']===$did)return true;
@@ -100,11 +101,21 @@ $assessmentSql="SELECT a.*,rp.package_code,rp.title package_title,rp.purpose,rp.
  JOIN projects p ON p.id=a.project_id
  WHERE a.status IN ('pending','superseded','needs_update','not_needed')";
 $assessmentArgs=[];$assessments=[];
-if($canAssess){
+if($canViewAssessments){
  if($projectId>0){$assessmentSql.=' AND a.project_id=?';$assessmentArgs[]=$projectId;}
- if(!$isAdmin){
-  $pairs=[];foreach($specialistAssignments as $a){$pairs[]='(a.project_id=? AND a.discipline_id=?)';$assessmentArgs[]=(int)$a['project_id'];$assessmentArgs[]=(int)$a['discipline_id'];}
-  $assessmentSql.=' AND ('.implode(' OR ',$pairs).')';
+ if(!$canSeeAll){
+  $scopeParts=[];
+  if($leadProjectIds){
+   $marks=implode(',',array_fill(0,count($leadProjectIds),'?'));
+   $scopeParts[]='a.project_id IN ('.$marks.')';
+   foreach($leadProjectIds as $leadProjectId)$assessmentArgs[]=(int)$leadProjectId;
+  }
+  foreach($specialistAssignments as $assignment){
+   $scopeParts[]='(a.project_id=? AND a.discipline_id=?)';
+   $assessmentArgs[]=(int)$assignment['project_id'];
+   $assessmentArgs[]=(int)$assignment['discipline_id'];
+  }
+  $assessmentSql.=$scopeParts?' AND ('.implode(' OR ',$scopeParts).')':' AND 1=0';
  }
  $assessmentSql.=' ORDER BY a.created_at DESC';
  $aq=$db->prepare($assessmentSql);$aq->execute($assessmentArgs);$assessments=$aq->fetchAll();
@@ -128,9 +139,9 @@ if($canAssess){
 <section class="card"><h2>Bản vẽ CURRENT (<?=count($currentDrawings)?>)</h2><div class="scroll"><table><tr><th>Project / WBS</th><th>Bản vẽ</th><th>Bộ môn / giai đoạn</th><th>Phiên bản CURRENT</th><th>Thao tác</th></tr>
 <?php foreach($currentDrawings as $d):?><tr><td><b><?=scd_h($d['project_code'])?> · <?=scd_h($d['project_name'])?></b><br><?=scd_h(($d['area_code']?:'Toàn khu vực').' / '.($d['building_code']?:'Toàn công trình'))?></td><td><b><?=scd_h($d['doc_code'])?></b><br><?=scd_h($d['title'])?></td><td><?=scd_h($d['discipline_name'])?><br><?=scd_h($d['stage_name']?:$d['stage'])?><br><?php if(!empty($d['package_code'])):?><small>Gói thầu: <?=scd_h($d['package_code'].' · '.$d['package_name'])?><br>Nhà thầu: <?=scd_h(($d['contractor_code']??'').' · '.($d['contractor_name']??''))?></small><?php else:?><small>TVTK: <?=scd_h($d['consultant_name'])?></small><?php endif?></td><td><b><?=scd_h($d['revision'])?></b><br><a href="<?=scd_h($d['onedrive_url'])?>" target="_blank" rel="noopener"><?=scd_h($d['file_name'])?></a></td><td><div class="actions"><?php if($allowed((int)$d['project_id'],(int)$d['discipline_id'])):?><a class="btn" href="upload_compose.php?project_id=<?=$d['project_id']?>&update_document_id=<?=$d['document_id']?>">Cập nhật</a><?php else:?><span class="muted">Chỉ xem</span><?php endif?><a class="btn secondary" href="document_library.php">Lịch sử</a></div></td></tr><?php endforeach?>
 <?php if(!$currentDrawings):?><tr><td colspan="5" class="muted">Không có bản vẽ CURRENT trong phạm vi được phân công.</td></tr><?php endif?></table></div></section>
-<?php if($canAssess):?><section class="card"><h2>Theo dõi thay đổi bản vẽ trong các gói đã phát hành (<?=count($assessments)?>)</h2><p class="muted">QLTK giữ nguyên snapshot của gói cũ. Chỉ phiên bản CURRENT mới nhất đã được duyệt mới được đánh giá để cập nhật. Các phiên bản trung gian (ví dụ v2 khi v3 đã là CURRENT) chỉ hiển thị để lưu vết, không được chọn làm tài liệu phát hành.</p>
+<?php if($canViewAssessments):?><section class="card"><h2>Theo dõi thay đổi bản vẽ trong các gói đã phát hành (<?=count($assessments)?>)</h2><p class="muted">QLTK giữ nguyên snapshot của gói cũ. Chỉ phiên bản CURRENT mới nhất đã được duyệt mới được đánh giá để cập nhật. Các phiên bản trung gian (ví dụ v2 khi v3 đã là CURRENT) chỉ hiển thị để lưu vết, không được chọn làm tài liệu phát hành.</p>
 <?php foreach($assessments as $a):?>
-<?php $isLatest=((int)$a['is_current']===1&&in_array($a['review_status'],['approved','legacy_approved'],true));$assessmentStatus=(string)$a['status'];$canDecide=($assessmentStatus==='pending'&&$isLatest);?>
+<?php $isLatest=((int)$a['is_current']===1&&in_array($a['review_status'],['approved','legacy_approved'],true));$assessmentStatus=(string)$a['status'];$canDecide=($canAssess&&$allowed((int)$a['project_id'],(int)$a['discipline_id'])&&$assessmentStatus==='pending'&&$isLatest);?>
 <div class="assessment"><b><?=scd_h($a['project_code'].' · '.$a['package_code'].' · '.$a['package_title'])?></b><div><?=scd_h($a['drawing_title'].' · '.$a['old_revision'].' → '.$a['new_revision'])?> · <?=scd_h($a['discipline_name'])?></div><small>Phát hành gốc: <?=scd_h($a['released_at'])?></small><div style="margin-top:7px">
 <?php if($assessmentStatus==='superseded'||($assessmentStatus==='pending'&&!$isLatest)):?><span class="muted"><b>Phiên bản trung gian – CHỈ LƯU VẾT</b>. Không đưa vào gói phát hành cập nhật.</span>
 <?php elseif($assessmentStatus==='needs_update'):?><span class="muted"><b>Đã xác nhận cần cập nhật</b></span>
