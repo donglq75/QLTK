@@ -360,14 +360,14 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
     $sha=hash_file('sha256',$tmp)?:'';if($sha==='')ucd_fail('Không thể kiểm tra nội dung file editable.');
     $check=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);$known=$check->fetch();
-    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+    if($known&&!empty(ucd_get_draft_item_status((string)$known['onedrive_item_id'],(string)$draft['onedrive_folder_id'],$od)['id']))return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
     $lockName='qltk_edit_'.substr(hash('sha256',$draftId.'|'.$pageId.'|'.$sha),0,48);
     $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
     if((int)$lockQ->fetchColumn()!==1)ucd_fail('File nguồn này đang được đồng bộ. Hãy đợi một chút rồi kiểm tra lại bản nháp.');
     try{
         // Recheck after acquiring the per-file lock to make concurrent retries safe.
         $check->execute([$pageId,$sha]);$known=$check->fetch();
-        if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+        if($known&&!empty(ucd_get_draft_item_status((string)$known['onedrive_item_id'],(string)$draft['onedrive_folder_id'],$od)['id']))return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
         $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file editable.');
         $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);$stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($sha,0,12).'_'.$safe;
         // If OneDrive completed the previous request but PHP/DB timed out, reuse that item.
@@ -375,8 +375,13 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
         if(!$uploaded)$uploaded=qltk_od_upload_to_folder($tmp,$stored,(string)$draft['onedrive_folder_id'],$od,'replace');
         if((int)($uploaded['size']??0)!==$size)ucd_fail('OneDrive xác nhận dung lượng file không khớp; chưa ghi nhận file nguồn.');
         $mime=function_exists('mime_content_type')?(mime_content_type($tmp)?:'application/octet-stream'):'application/octet-stream';
-        $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
-        $ins->execute([$pageId,$original,$ext,$size,$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+        if($known){
+            $ins=$db->prepare('UPDATE compose_draft_editables SET original_filename=?,file_extension=?,file_size=?,mime_type=?,onedrive_item_id=?,onedrive_url=? WHERE id=?');
+            $ins->execute([$original,$ext,$size,$mime,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),(int)$known['id']]);
+        }else{
+            $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
+            $ins->execute([$pageId,$original,$ext,$size,$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
+        }
         $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
         return ['saved'=>true,'duplicate'=>false,'reused_existing'=>!empty($uploaded['reused_existing'])];
     }finally{
