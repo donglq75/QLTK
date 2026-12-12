@@ -539,7 +539,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
     if($updateSourceId){
      $sameDocQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? ORDER BY id LIMIT 1');$sameDocQ->execute([$id,(int)$doc['document_id']]);$sameDocId=(int)$sameDocQ->fetchColumn();
      if($sameDocId){
-      $itemId=$sameDocId;$sourceItemQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? ORDER BY id LIMIT 1');$sourceItemQ->execute([$updateSourceId,(int)$doc['document_id']]);$sourceItemId=(int)$sourceItemQ->fetchColumn();
+      $itemId=$sameDocId;$sourceItemQ=$db->prepare('SELECT id,document_file_id FROM design_release_package_items WHERE package_id=? AND document_id=? ORDER BY id LIMIT 1');$sourceItemQ->execute([$updateSourceId,(int)$doc['document_id']]);$sourceItemRow=$sourceItemQ->fetch();$sourceItemId=(int)($sourceItemRow['id']??0);$sourceOldFileId=(int)($sourceItemRow['document_file_id']??0);
       $db->prepare('DELETE FROM design_release_package_item_files WHERE package_item_id=?')->execute([$itemId]);
       $db->prepare('UPDATE design_release_package_items SET document_file_id=?,snapshot_doc_code=?,snapshot_title=?,snapshot_stage=?,snapshot_discipline=?,snapshot_revision=?,snapshot_file_name=?,snapshot_onedrive_url=? WHERE id=? AND package_id=?')->execute([(int)$doc['id'],$doc['doc_code'],$doc['title'],$doc['stage'],$doc['discipline'],$doc['revision'],$doc['file_name'],$doc['onedrive_url'],$itemId,$id]);
      }
@@ -554,7 +554,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
     if($updateSourceId&&$sourceItemId){
      $assessFind=$db->prepare("SELECT id FROM design_release_update_assessments WHERE package_id=? AND package_item_id=? AND discipline_id=? ORDER BY id DESC LIMIT 1");$assessFind->execute([$updateSourceId,$sourceItemId,(int)$doc['discipline_id']]);$assessmentId=(int)$assessFind->fetchColumn();
      if($assessmentId)$db->prepare("UPDATE design_release_update_assessments SET new_document_file_id=?,status='needs_update',update_package_id=?,decision_at=NOW() WHERE id=?")->execute([(int)$doc['id'],$id,$assessmentId]);
-     else $db->prepare("INSERT INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status,decision_at,update_package_id) VALUES(?,?,?,?,?,?, 'needs_update',NOW(),?)")->execute([$pid,$updateSourceId,$sourceItemId,(int)$doc['document_file_id'],(int)$doc['id'],(int)$doc['discipline_id'],$id]);
+     else $db->prepare("INSERT INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status,decision_at,update_package_id) VALUES(?,?,?,?,?,?, 'needs_update',NOW(),?)")->execute([$pid,$updateSourceId,$sourceItemId,$sourceOldFileId,(int)$doc['id'],(int)$doc['discipline_id'],$id]);
     }
     $addedDocs[]=$doc['doc_code'].' ('.$doc['revision'].')';
    }
