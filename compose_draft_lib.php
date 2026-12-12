@@ -317,7 +317,11 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
     $q=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetch();
     $replaceSource=!empty($post['replace_source_file']);
     $oldSourceItemId=(string)($existing['onedrive_item_id']??'');
-    if($existing&&!empty($existing['onedrive_item_id'])&&!$replaceSource)return ['saved'=>true,'already_saved'=>true];
+    if($existing&&!empty($existing['onedrive_item_id'])&&!$replaceSource){
+        $existingSourceItem=ucd_get_draft_item_status($oldSourceItemId,(string)$draft['onedrive_folder_id'],$od);
+        if(!empty($existingSourceItem['id']))return ['saved'=>true,'already_saved'=>true];
+        ucd_fail('PDF nguồn đã mất hoặc không còn trong thư mục bản nháp trên OneDrive. Hãy chọn lại PDF nguồn rồi lưu.');
+    }
     $file=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['source_pdf']??['error'=>UPLOAD_ERR_NO_FILE]);
     if((int)($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF nguồn.');$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp nguồn không phải PDF hợp lệ.');
     $original=basename((string)$file['name']);$stored='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
