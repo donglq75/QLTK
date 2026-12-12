@@ -12,6 +12,8 @@ $roles=qltk_nav_roles($db);
 if($roles['admin']){header('Location: index.php?page=home');exit;}
 if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');}
 $userId=(int)$_SESSION['uid'];
+require_once __DIR__.'/project_notifications_lib.php';
+qltk_sync_pending_release_package_notifications($db,$userId);
 // Chuyển các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ sang trạng thái phát hành cuối.
 $legacyInternalQ=$db->query("SELECT id,lead_reviewed_by,lead_comments FROM design_release_packages WHERE purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
 $legacyInternalPackages=$legacyInternalQ->fetchAll();
