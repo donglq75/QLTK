@@ -212,6 +212,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='create_update_draft'){
    if($pkg['status']!=='released')rp_fail('Chỉ tạo gói cập nhật từ gói đã phát hành.');
    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id'])))rp_fail('Bạn chưa được phân công vào gói này để tạo bản nháp cập nhật.');
+   $sourceMetaQ=$db->prepare("SELECT rp.*,d.name issuing_discipline,COALESCE(pc.consultant_name,'') consultant_name FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id LEFT JOIN project_consultants pc ON pc.id=rp.project_consultant_id WHERE rp.id=? AND rp.project_id=?");$sourceMetaQ->execute([$id,$pid]);$pkg=$sourceMetaQ->fetch();if(!$pkg)rp_fail('Không đọc được thông tin gói nguồn.');
    $db->beginTransaction();
    $lock=$db->prepare('SELECT id,status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
    $lock->execute([$id,$pid]);$locked=$lock->fetch();
@@ -287,7 +288,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $snapshotJson=json_encode($sourceRefItems,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
    $db->prepare("INSERT INTO design_release_package_references(package_id,referenced_package_id,snapshot_package_code,snapshot_title,snapshot_package_version,snapshot_consultant,snapshot_purpose,snapshot_discipline,snapshot_design_stage,snapshot_scope,snapshot_basis_notes,snapshot_released_at,snapshot_items_json,relationship_note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     ->execute([$newId,$id,$pkg['package_code'],$pkg['title'],$sourceVersion,(string)($pkg['consultant_name']??''),$pkg['purpose'],(string)($pkg['issuing_discipline']??''),$pkg['design_stage'],$pkg['scope_description'],$pkg['basis_notes'],$pkg['released_at'],$snapshotJson,'Gói nguồn được cập nhật; giữ nguyên snapshot phát hành trước đó.']);
-   $db->prepare('UPDATE design_release_update_assessments SET update_package_id=? WHERE package_id=? AND status=\\'needs_update\\' AND update_package_id IS NULL')->execute([$newId,$id]);
+   $db->prepare('UPDATE design_release_update_assessments SET update_package_id=? WHERE package_id=? AND status=\'needs_update\' AND update_package_id IS NULL')->execute([$newId,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_draft_created','','draft',?,?)")->execute([$newId,$userId,'Tạo từ gói nguồn '.$pkg['package_code'].'; thay mới '.count($updates).' bản vẽ: '.implode(', ',array_slice($changeLines,0,12))]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_draft_created','released','released',?,?)")->execute([$id,$userId,'Đã tạo bản nháp cập nhật '.$newCode.' từ gói này. Snapshot gói phát hành cũ không thay đổi.']);
    $db->commit();
