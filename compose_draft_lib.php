@@ -116,15 +116,30 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
 }
 
 function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, array $od): array {
-    $scope=ucd_validate_scope($db,$userId,$isAdmin,$input);
     $updateDocumentId=(int)($input['update_document_id']??0);
     if($updateDocumentId>0){
-        $currentQ=$db->prepare("SELECT id,project_id,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,project_contract_package_id,project_contractor_id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1");
-        $currentQ->execute([$updateDocumentId,(int)$scope['project_id']]);$current=$currentQ->fetch(PDO::FETCH_ASSOC);
-        if(!$current)ucd_fail('Không tìm thấy bản vẽ CURRENT cần cập nhật trong Project.');
-        if((int)$current['project_area_id']!==(int)($scope['area_id']??0)||(int)$current['project_building_id']!==(int)($scope['building_id']??0)||(int)$current['project_stage_id']!==(int)($scope['stage_id']??0)||(int)$current['discipline_id']!==(int)$scope['discipline_id']||(int)$current['project_consultant_id']!==(int)($scope['consultant_id']??0)||(int)$current['project_contract_package_id']!==(int)($scope['contract_package_id']??0)||(int)$current['project_contractor_id']!==(int)($scope['contractor_id']??0))ucd_fail('Thông tin định danh của bản vẽ cập nhật không khớp bản gốc.');
+        // CURRENT update: the database record is authoritative. Never require
+        // disabled browser selects to be posted or trust client-supplied scope.
+        $currentQ=$db->prepare("SELECT d.id,d.project_id,d.project_area_id,d.project_building_id,d.project_stage_id,d.discipline_id,d.project_consultant_id,d.project_contract_package_id,d.project_contractor_id,d.title
+            FROM documents d WHERE d.id=? LIMIT 1");
+        $currentQ->execute([$updateDocumentId]);$current=$currentQ->fetch(PDO::FETCH_ASSOC);
+        if(!$current)ucd_fail('Không tìm thấy bản vẽ CURRENT cần cập nhật.');
+        $projectId=(int)$current['project_id'];$disciplineId=(int)$current['discipline_id'];
+        if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))ucd_fail('Bạn không được phân công Project/bộ môn của bản vẽ CURRENT này.');
         $approvedQ=$db->prepare("SELECT id FROM document_files WHERE document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved') LIMIT 1");
         $approvedQ->execute([$updateDocumentId]);if(!$approvedQ->fetchColumn())ucd_fail('Chỉ được cập nhật bản vẽ đang CURRENT và đã duyệt.');
+        $isConstruction=(int)($current['project_contract_package_id']??0)>0;
+        $scopeInput=[
+            'project_id'=>$projectId,'scope_type'=>$isConstruction?'construction':'design',
+            'area_id'=>(int)($current['project_area_id']??0),'building_id'=>(int)($current['project_building_id']??0),
+            'discipline_id'=>$disciplineId,'stage_id'=>(int)($current['project_stage_id']??0),
+            'consultant_id'=>(int)($current['project_consultant_id']??0),
+            'contract_package_id'=>(int)($current['project_contract_package_id']??0),
+            'contractor_id'=>(int)($current['project_contractor_id']??0)
+        ];
+        $scope=ucd_validate_scope($db,$userId,$isAdmin,$scopeInput);
+    }else{
+        $scope=ucd_validate_scope($db,$userId,$isAdmin,$input);
     }
     $clientKey=trim((string)($input['draft_client_key']??''));
     if(!preg_match('/^[a-f0-9-]{36}$/i',$clientKey))ucd_fail('Thiếu mã nhận diện bản nháp. Hãy tải lại trang và thử lại.');
