@@ -109,6 +109,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     $roleText = $roleLabels ? implode(' · ', $roleLabels) : 'Thành viên';
     $userId = (int)($_SESSION['uid'] ?? 0);
     qltk_sync_pending_review_notifications($db, $userId);
+    qltk_sync_pending_release_package_notifications($db, $userId);
     qltk_sync_package_update_assessment_notifications($db, $userId);
     $unreadNotifications = qltk_unread_notification_count($db, $userId);
     $userNameRaw = (string)($_SESSION['name'] ?? 'Người dùng');

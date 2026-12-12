@@ -349,6 +349,74 @@ function qltk_sync_package_update_assessment_notifications(PDO $db, int $userId)
     }
 }
 
+/**
+ * Maintain one actionable in-app alert per specialist and pending multi-discipline release package.
+ * Scope is the specialist's assigned discipline(s), never the package's legacy issuing_discipline_id.
+ */
+function qltk_sync_pending_release_package_notifications(PDO $db, int $userId): int {
+    if ($userId < 1) return 0;
+    try {
+        $q = $db->prepare("SELECT rp.id package_id,rp.project_id,rp.package_code,rp.title package_title,
+                p.code project_code,p.name project_name,d.name discipline_name
+            FROM project_user_roles r
+            JOIN design_release_package_disciplines pd ON pd.discipline_id=r.discipline_id
+            JOIN design_release_package_discipline_progress dp
+              ON dp.package_id=pd.package_id AND dp.discipline_id=pd.discipline_id AND dp.status='pending'
+            JOIN design_release_packages rp ON rp.id=pd.package_id
+            JOIN projects p ON p.id=rp.project_id
+            JOIN disciplines d ON d.id=r.discipline_id
+            JOIN users usr ON usr.id=r.user_id AND usr.active=1
+            LEFT JOIN project_directory_members m ON m.project_id=rp.project_id AND m.user_id=usr.id
+            LEFT JOIN project_directory_units u ON u.id=m.unit_id AND u.project_id=m.project_id
+            LEFT JOIN project_notification_preferences pref
+              ON pref.project_id=m.project_id AND pref.member_id=m.id
+             AND pref.event_key='action_required' AND pref.channel_key='in_app'
+            WHERE r.user_id=? AND r.role_key='specialist' AND r.active=1
+              AND r.project_id=rp.project_id AND rp.status IN ('draft','returned_to_specialist')
+              AND (m.id IS NULL OR (m.active=1 AND u.active=1 AND (pref.id IS NULL OR pref.enabled=1)))
+            ORDER BY rp.id,d.name");
+        $q->execute([$userId]);
+        $rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        $packages=[];
+        foreach($rows as $row){
+            $pid=(int)$row['package_id'];
+            if(!isset($packages[$pid]))$packages[$pid]=['row'=>$row,'disciplines'=>[]];
+            $packages[$pid]['disciplines'][$row['discipline_name']]=true;
+        }
+        $find=$db->prepare("SELECT id FROM project_notifications
+            WHERE user_id=? AND event_key='action_required'
+              AND source_type='release_package_discipline_queue' AND source_id=? LIMIT 1");
+        $insert=$db->prepare("INSERT INTO project_notifications
+            (project_id,user_id,event_key,title,body,target_url,source_type,source_id)
+            VALUES(?,?,'action_required',?,?,?,'release_package_discipline_queue',?)");
+        $update=$db->prepare("UPDATE project_notifications SET title=?,body=?,target_url=? WHERE id=?");
+        $active=[];
+        foreach($packages as $packageId=>$entry){
+            $r=$entry['row'];$active[]=(int)$packageId;
+            $disciplines=implode(', ',array_keys($entry['disciplines']));
+            $title='Gói cần hoàn thiện: '.$r['package_code'];
+            $body=$r['project_code'].' · '.$r['project_name']."\n".
+                'Gói: '.$r['package_code'].' · '.$r['package_title']."\n".
+                'Phần bộ môn đang chờ bạn: '.$disciplines;
+            $target='release_packages.php?project_id='.(int)$r['project_id'].'&package_id='.(int)$packageId;
+            $find->execute([$userId,(int)$packageId]);$existing=(int)$find->fetchColumn();
+            if($existing>0)$update->execute([mb_substr($title,0,220,'UTF-8'),$body,$target,$existing]);
+            else $insert->execute([(int)$r['project_id'],$userId,mb_substr($title,0,220,'UTF-8'),$body,$target,(int)$packageId]);
+        }
+        $all=$db->prepare("SELECT id,source_id FROM project_notifications
+            WHERE user_id=? AND event_key='action_required' AND source_type='release_package_discipline_queue' AND read_at IS NULL");
+        $all->execute([$userId]);
+        $close=$db->prepare("UPDATE project_notifications SET read_at=NOW() WHERE id=? AND read_at IS NULL");
+        foreach($all->fetchAll(PDO::FETCH_ASSOC) as $old){
+            if(!in_array((int)$old['source_id'],$active,true))$close->execute([(int)$old['id']]);
+        }
+        return count($active);
+    } catch(Throwable $e) {
+        error_log('[QLTK_PENDING_RELEASE_PACKAGE_NOTIFY_SYNC] '.$e->getMessage());
+        return 0;
+    }
+}
+
 function qltk_unread_notification_count(PDO $db, int $userId): int {
     try {
         $q = $db->prepare('SELECT COUNT(*) FROM project_notifications WHERE user_id=? AND read_at IS NULL');

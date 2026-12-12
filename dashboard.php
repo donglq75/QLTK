@@ -12,6 +12,8 @@ $roles=qltk_nav_roles($db);
 if($roles['admin']){header('Location: index.php?page=home');exit;}
 if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');}
 $userId=(int)$_SESSION['uid'];
+require_once __DIR__.'/project_notifications_lib.php';
+qltk_sync_pending_release_package_notifications($db,$userId);
 // Chuyển các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ sang trạng thái phát hành cuối.
 $legacyInternalQ=$db->query("SELECT id,lead_reviewed_by,lead_comments FROM design_release_packages WHERE purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
 $legacyInternalPackages=$legacyInternalQ->fetchAll();
@@ -37,7 +39,8 @@ $specialistDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=?
 $leadDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.role_key='director' AND r.project_id IS NULL AND r.active=1)";
 $directorDocScope=$directorScope;
-$specialistPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.discipline_id=rp.issuing_discipline_id AND r.active=1)";
+$specialistPkgScope="EXISTS(SELECT 1 FROM design_release_package_disciplines pd JOIN project_user_roles r ON r.discipline_id=pd.discipline_id WHERE pd.package_id=rp.id AND r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.active=1)";
+$specialistPendingPkgScope="EXISTS(SELECT 1 FROM design_release_package_disciplines pd JOIN design_release_package_discipline_progress dp ON dp.package_id=pd.package_id AND dp.discipline_id=pd.discipline_id AND dp.status='pending' JOIN project_user_roles r ON r.discipline_id=pd.discipline_id WHERE pd.package_id=rp.id AND r.user_id=? AND r.project_id=rp.project_id AND r.role_key='specialist' AND r.active=1)";
 $specialistRecipientPkgScope="EXISTS(SELECT 1 FROM design_release_recipients rr JOIN project_user_roles r ON r.discipline_id=rr.discipline_id WHERE rr.package_id=rp.id AND rr.recipient_kind='discipline' AND rp.purpose='coordination_internal' AND rp.status='released' AND r.project_id=rp.project_id AND r.user_id=? AND r.role_key='specialist' AND r.active=1 AND NOT EXISTS(SELECT 1 FROM design_release_recipient_reads seen WHERE seen.package_id=rp.id AND seen.user_id=r.user_id))";
 $leadPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorPkgScope=$directorScope;
@@ -46,7 +49,7 @@ $sections=[];
 if($roles['specialist']){
  $sections[]=['title'=>'Chuyên viên','subtitle'=>'Công việc thuộc các dự án và bộ môn được phân công'];
  $sections[count($sections)-1]['cards']=[
-  ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
+  ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPendingPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
   ['Gói đang trình duyệt',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),'Đang chờ CN hoặc GĐB','release_packages.php'],
   ['Gói phối hợp chờ tiếp nhận',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistRecipientPkgScope",[$userId]),'Gói nội bộ đã phát hành nhưng bạn chưa mở xác nhận tiếp nhận','released_products.php'],
   ['Hồ sơ bị trả lại',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('rejected_lead','rejected_director') AND f.uploaded_by=?",[$userId,$userId]),'Cần xem ý kiến và nộp lại','resubmit_rejected.php'],

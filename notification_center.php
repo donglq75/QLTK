@@ -12,6 +12,7 @@ require_once __DIR__.'/project_notifications_lib.php';
 $userId=(int)$_SESSION['uid'];
 // Populate inbox for work that was already pending before notifications were enabled.
 qltk_sync_pending_review_notifications($db, $userId);
+qltk_sync_pending_release_package_notifications($db, $userId);
 function nc_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 if(empty($_SESSION['notification_center_csrf']))$_SESSION['notification_center_csrf']=bin2hex(random_bytes(32));
 $csrf=(string)$_SESSION['notification_center_csrf'];$error='';
