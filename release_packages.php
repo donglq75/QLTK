@@ -40,7 +40,7 @@ function rp_sync_external_recipients(PDO $db,int $projectId,int $packageId):void
  $membersQ=$db->prepare("SELECT id,display_name,email,phone,role_title FROM project_directory_members WHERE project_id=? AND unit_id=? AND user_id IS NULL AND active=1 AND TRIM(email)<>'' ORDER BY display_name,id");
  $findQ=$db->prepare("SELECT id FROM design_release_recipients WHERE package_id=? AND recipient_kind='organization' AND directory_unit_id=? AND directory_member_id=? LIMIT 1");
  $insertQ=$db->prepare("INSERT INTO design_release_recipients(package_id,recipient_kind,organization_name,recipient_note,directory_unit_id,directory_member_id,snapshot_unit_name,snapshot_contact_name,snapshot_email,snapshot_phone,snapshot_role_title,email_status,public_link_email_status) VALUES(?,'organization',?,?,?,?,?,?,?,?,?,'not_sent','awaiting_public_link')");
- $updateQ=$db->prepare("UPDATE design_release_recipients SET organization_name=?,snapshot_unit_name=?,snapshot_contact_name=?,snapshot_email=?,snapshot_phone=?,snapshot_role_title=?,public_link_email_status='awaiting_public_link',public_link_email_error='' WHERE id=?");
+ $updateQ=$db->prepare("UPDATE design_release_recipients SET organization_name=?,snapshot_unit_name=?,snapshot_contact_name=?,snapshot_email=?,snapshot_phone=?,snapshot_role_title=?,email_status='not_sent',email_error='',public_link_email_status='awaiting_public_link',public_link_email_error='' WHERE id=?");
  foreach($units as $unitRef){
   $unitId=(int)$unitRef['directory_unit_id'];$unitQ->execute([$unitId,$projectId]);$unit=$unitQ->fetch();if(!$unit)continue;
   $membersQ->execute([$projectId,$unitId]);
@@ -582,7 +582,8 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
    if($decision==='approved'){
     // Email có link được gửi ở bước tạo/khôi phục link public, không gửi email thiếu link tại bước duyệt.
-    $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot. Sau khi tạo link public, QLTK sẽ tự gửi email kèm link tới các đầu mối Ban/đơn vị nhận.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+   }
+   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot. Sau khi tạo link public, QLTK sẽ tự gửi email kèm link tới các đầu mối Ban/đơn vị nhận.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   rp_fail('Thao tác không hợp lệ.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();if(($action??'')==='create_package'&&$e instanceof PDOException&&$rpCreateStep!=='')$error='Lỗi SQL tại bước '.$rpCreateStep.': '.$e->getMessage();}
