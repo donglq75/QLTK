@@ -879,8 +879,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    fd.append('short_title',title);fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
    Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
   }
+  let result=null,lastError=null;
   try{
-   let result=null,lastError=null;
    for(let attempt=1;attempt<=2;attempt++){
     try{result=await postCompose(fd,840000);lastError=null;break;}
     catch(e){lastError=e;if(attempt>=2||!/HTTP 303\b/.test(String(e&&e.message||'')))break;state.textContent='Microsoft Graph chuyển hướng tạm thời · QLTK đang thử lại lần 2…';await new Promise(resolve=>setTimeout(resolve,1000));}
