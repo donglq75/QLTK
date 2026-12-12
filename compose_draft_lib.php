@@ -223,12 +223,6 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
         $pageSha=hash_file('sha256',$tmp)?:'';
         $db->prepare('UPDATE compose_draft_pages SET page_file_name=?,page_file_size=?,page_file_sha256=?,page_onedrive_item_id=?,page_onedrive_url=? WHERE id=?')
            ->execute([(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),$pageSha,(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??''),$pageId]);
-        // Replace the old item only after the new upload and DB link are confirmed.
-        $newPageItemId=(string)($pageUploaded['id']??'');
-        if($replacePage&&$oldPageItemId!==''&&$oldPageItemId!==$newPageItemId){
-            try{$token=qltk_od_token($od);qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($oldPageItemId),['Authorization: Bearer '.$token['access_token']],null,'DELETE',true);}
-            catch(Throwable $cleanupError){error_log('QLTK replaced draft PDF cleanup: '.$cleanupError->getMessage());}
-        }
         if($isWholePdf){
             $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');
             $sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
@@ -255,6 +249,12 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
                 $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')->execute(array_merge([$draftId,$group],$sourceValues));
             }
         }
+    }
+    // Remove the replaced page only after both the page row and (for whole-PDF mode) source row point to the new item.
+    $newPageItemId=(string)($pageUploaded['id']??'');
+    if($replacePage&&$oldPageItemId!==''&&$oldPageItemId!==$newPageItemId){
+        try{$token=qltk_od_token($od);qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($oldPageItemId),['Authorization: Bearer '.$token['access_token']],null,'DELETE',true);}
+        catch(Throwable $cleanupError){error_log('QLTK replaced draft PDF cleanup: '.$cleanupError->getMessage());}
     }
     $q=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$q->execute([$pageId]);$editableCount=(int)$q->fetchColumn();
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
