@@ -91,14 +91,14 @@ function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
 function rp_create_public_link_for_package(PDO $db,int $packageId,int $actorId):array{
  $q=$db->prepare("SELECT id,status,public_token_hash,package_code FROM design_release_packages WHERE id=? LIMIT 1");$q->execute([$packageId]);$pkg=$q->fetch();
  if(!$pkg||$pkg['status']!=='released')throw new RuntimeException('Chỉ gói đã phát hành mới được tạo link công khai.');
- if(!empty($pkg['public_token_hash']))return ['created'=>false,'delivery'=>['sent'=>0,'failed'=>0,'total'=>0,'configured'=>true]];
+ if(!empty($pkg['public_token_hash']))return ['created'=>false,'delivery'=>rp_send_public_link_emails($db,$packageId,$actorId)];
  $pendingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
  $pendingQ->execute([$packageId]);if((int)$pendingQ->fetchColumn()>0)throw new RuntimeException('Gói còn quyền chia sẻ OneDrive chưa hoàn tất; cần kiểm tra trước khi tạo link.');
  require_once __DIR__.'/onedrive_lib.php';
  $od=qltk_od_token(qltk_od_read());
  $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
  $filesQ->execute([$packageId]);$files=$filesQ->fetchAll();if(!$files)throw new RuntimeException('Gói chưa có tệp snapshot để chia sẻ.');
- $created=[];$createdTokenHash='';
+ $created=[];$createdTokenHash='';$linkActivated=false;
  try{
   foreach($files as $file){
    $driveId=trim((string)$file['onedrive_item_id']);if($driveId==='')throw new RuntimeException('Có tệp snapshot thiếu mã OneDrive.');
@@ -110,16 +110,18 @@ function rp_create_public_link_for_package(PDO $db,int $packageId,int $actorId):
    $created[]=['id'=>(int)$file['id'],'drive_id'=>$driveId,'permission_id'=>$permissionId];
   }
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$cipher=rp_public_encrypt($token);
-  $tokenUpdate=$db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL");$tokenUpdate->execute([$hash,$cipher,$packageId]);if($tokenUpdate->rowCount()!==1)throw new RuntimeException('Gói vừa được cấp link bởi thao tác khác; hãy tải lại trang.');$createdTokenHash=$hash;
+  $tokenUpdate=$db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL");$tokenUpdate->execute([$hash,$cipher,$packageId]);if($tokenUpdate->rowCount()!==1)throw new RuntimeException('Gói vừa được cấp link bởi thao tác khác; hãy tải lại trang.');$createdTokenHash=$hash;$linkActivated=true;
   $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$packageId]);
   $delivery=rp_send_public_link_emails($db,$packageId,$actorId);
   try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_created','released','released',?,'Tự động tạo link public cho gói cập nhật sau khi GĐB phát hành.')")->execute([$packageId,$actorId]);}catch(Throwable $eventError){error_log('[QLTK_UPDATE_LINK_EVENT] '.$eventError->getMessage());}
   return ['created'=>true,'delivery'=>$delivery];
  }catch(Throwable $e){
-  if($createdTokenHash!=='')$db->prepare('UPDATE design_release_packages SET public_token_hash=NULL,public_token_ciphertext=NULL,public_link_revoked_at=NOW() WHERE id=? AND public_token_hash=?')->execute([$packageId,$createdTokenHash]);
-  foreach($created as $share){
+  if(!$linkActivated){
+   if($createdTokenHash!=='')$db->prepare('UPDATE design_release_packages SET public_token_hash=NULL,public_token_ciphertext=NULL,public_link_revoked_at=NOW() WHERE id=? AND public_token_hash=?')->execute([$packageId,$createdTokenHash]);
+   foreach($created as $share){
    try{$revoke='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($share['drive_id']).'/permissions/'.rawurlencode($share['permission_id']);qltk_od_http($revoke,['Authorization: Bearer '.$od['access_token']],null,'DELETE',true);$db->prepare("UPDATE design_release_package_item_files SET onedrive_permission_id='',public_share_url=NULL WHERE id=?")->execute([$share['id']]);}
    catch(Throwable $cleanupError){error_log('[QLTK_UPDATE_LINK_CLEANUP] '.$cleanupError->getMessage());}
+   }
   }
   throw $e;
  }
