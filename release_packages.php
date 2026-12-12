@@ -458,10 +458,36 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $_SESSION['release_package_notice']='Đã bỏ gói phát hành tham chiếu.';
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
+  if($action==='decide_update_discipline'){
+   if(!$editable||!rp_update_source_package_id($db,$id))rp_fail('Chỉ gói nháp cập nhật mới có bước xác nhận này.');
+   $did=(int)($_POST['discipline_id']??0);$decision=(string)($_POST['update_decision']??'');
+   if(!in_array($decision,['needs_update','not_needed'],true))rp_fail('Lựa chọn cập nhật bộ môn không hợp lệ.');
+   if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail('Bạn chỉ được xác nhận bộ môn được phân công.');
+   $db->beginTransaction();$lock=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE");$lock->execute([$id,$did]);$progressStatus=$lock->fetchColumn();
+   if($progressStatus===false||$progressStatus==='completed')rp_fail('Phần bộ môn đã hoàn thành hoặc không còn chờ xác nhận.');
+   $done=$decision==='not_needed';
+   $db->prepare("UPDATE design_release_package_discipline_progress SET update_decision=?,status=?,completed_by=?,completed_at=?,decision_by=?,decision_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$decision,$done?'completed':'pending',$done?$userId:null,$done?date('Y-m-d H:i:s'):null,$userId,$id,$did]);
+   $dnQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$dnQ->execute([$did]);$dn=(string)$dnQ->fetchColumn();
+   $eventText=$done?'Bộ môn '.$dn.' xác nhận KHÔNG CẦN CẬP NHẬT.':'Bộ môn '.$dn.' xác nhận CẦN CẬP NHẬT và sẽ thay thế/bổ sung hồ sơ.';
+   $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_discipline_decided',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,$eventText]);
+   $remainingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_discipline_progress WHERE package_id=? AND status<>'completed'");$remainingQ->execute([$id]);$remaining=(int)$remainingQ->fetchColumn();
+   if($remaining===0){$db->prepare("UPDATE design_release_packages SET status='pending_lead',submitted_by=? WHERE id=? AND status IN ('draft','returned_to_specialist')")->execute([$userId,$id]);$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'all_disciplines_completed',?,?,?,?)")->execute([$id,$pkg['status'],'pending_lead',$userId,'Tất cả bộ môn đã xác nhận cập nhật hoặc không cần cập nhật; chuyển CNDA kiểm tra và phê duyệt.']);}
+   $db->commit();
+   if($remaining===0){try{$leadQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");$leadQ->execute([$pid]);qltk_create_project_notifications($db,$pid,'action_required','Gói cập nhật đã đủ xác nhận bộ môn: '.$pkg['package_code'],'Tất cả bộ môn đã hoàn thành phần cập nhật hoặc xác nhận không cần cập nhật cho gói '.$pkg['package_code'].'. Vui lòng kiểm tra và phê duyệt.','release_packages.php?project_id='.$pid.'&package_id='.$id,array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN)),'release_package',$id);}catch(Throwable $notifyError){error_log('[QLTK_RELEASE_UPDATE_DISCIPLINE_DONE] '.$notifyError->getMessage());}}
+   $_SESSION['release_package_notice']=$remaining===0?'Tất cả bộ môn đã xác nhận. Gói cập nhật đã chuyển CNDA kiểm tra, phê duyệt.':($done?'Đã ghi nhận bộ môn '.$dn.' không cần cập nhật.':'Đã ghi nhận bộ môn '.$dn.' cần cập nhật. Hãy bổ sung bản vẽ CURRENT bị ảnh hưởng rồi hoàn thành phần mình.');
+   header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+  }
   if($action==='complete_discipline'){
    if(!$editable)rp_fail('Gói đã chuyển sang bước duyệt; không thể xác nhận bộ môn.');
    $did=(int)($_POST['discipline_id']??0);$packageDisciplineIds=rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']);
    if(!in_array($did,$packageDisciplineIds,true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail('Bạn chỉ được hoàn thành phần bộ môn được phân công trong gói.');
+   $updateSourceId=rp_update_source_package_id($db,$id);
+   if($updateSourceId){
+    $decisionQ=$db->prepare("SELECT update_decision FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$decisionQ->execute([$id,$did]);
+    if($decisionQ->fetchColumn()!=='needs_update')rp_fail('Bộ môn cần xác nhận CẦN CẬP NHẬT trước khi hoàn thành phần hồ sơ.');
+    $changedQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_items ni JOIN documents nd ON nd.id=ni.document_id WHERE ni.package_id=? AND nd.discipline_id=? AND (NOT EXISTS(SELECT 1 FROM design_release_package_items oi WHERE oi.package_id=? AND oi.document_id=ni.document_id) OR ni.document_file_id<>(SELECT oi.document_file_id FROM design_release_package_items oi WHERE oi.package_id=? AND oi.document_id=ni.document_id LIMIT 1))");
+    $changedQ->execute([$id,$did,$updateSourceId,$updateSourceId]);if((int)$changedQ->fetchColumn()<1)rp_fail('Bạn đã chọn CẦN CẬP NHẬT nhưng chưa thay thế/bổ sung bản vẽ CURRENT nào.');
+   }
    $db->beginTransaction();$lockPackage=$db->prepare("SELECT id FROM design_release_packages WHERE id=? AND project_id=? AND status IN ('draft','returned_to_specialist') FOR UPDATE");$lockPackage->execute([$id,$pid]);if(!$lockPackage->fetchColumn())rp_fail('Gói vừa thay đổi trạng thái; hãy tải lại trang.');$progressLock=$db->prepare('SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE');$progressLock->execute([$id,$did]);$currentProgress=$progressLock->fetchColumn();if($currentProgress===false)rp_fail('Không tìm thấy trạng thái bộ môn trong gói.');if($currentProgress==='completed')rp_fail('Bộ môn này đã được xác nhận hoàn thành.');$db->prepare("UPDATE design_release_package_discipline_progress SET status='completed',completed_by=?,completed_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$userId,$id,$did]);
    $nameQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$nameQ->execute([$did]);$disciplineName=(string)$nameQ->fetchColumn();
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'discipline_completed',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Đã hoàn thành phần bộ môn '.$disciplineName]);
@@ -475,7 +501,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='reopen_discipline'){
    if(!$editable||!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Chỉ CNDA được mở lại phần bộ môn khi gói còn ở trạng thái lập.');
    $did=(int)($_POST['discipline_id']??0);if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true))rp_fail('Bộ môn không thuộc phạm vi gói.');
-   $db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL WHERE package_id=? AND discipline_id=?")->execute([$id,$did]);
+   $db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL,update_decision=NULL,decision_by=NULL,decision_at=NULL WHERE package_id=? AND discipline_id=?")->execute([$id,$did]);
    $nameQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$nameQ->execute([$did]);$dn=(string)$nameQ->fetchColumn();
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'discipline_reopened',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'CNDA mở lại phần bộ môn '.$dn]);
    $_SESSION['release_package_notice']='Đã mở lại phần bộ môn '.$dn.'.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
