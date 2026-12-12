@@ -184,7 +184,9 @@ function ucd_get_draft_item_status(string $itemId,string $folderId,array $od): a
     $token=qltk_od_token($od);
     $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,webUrl,parentReference,file';
     $result=qltk_od_http($url,['Authorization: Bearer '.$token['access_token']],null,'GET',true);
-    if((int)($result['status']??0)===404)return [];
+    $status=(int)($result['status']??0);
+    if($status===404)return [];
+    if($status<200||$status>=300)ucd_fail('Không thể xác minh tệp bản nháp trên OneDrive (HTTP '.$status.'). Hãy thử mở lại sau; QLTK chưa đánh dấu tệp bị thiếu.');
     $item=$result['json']??[];
     if((string)($item['parentReference']['id']??'')!==$folderId) return [];
     if(empty($item['id']))return [];
