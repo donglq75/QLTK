@@ -932,6 +932,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
      }
     }catch(pageError){
      // Isolate unexpected per-page failures so one bad response never aborts the remaining batch.
+     // sendOne sets this lock before constructing the request; release it even if setup throws.
+     uploadBusy=false;
      p.failed=true;p.uncertain=false;
      const state=row.querySelector('.page-state');
      if(state){state.textContent='Lỗi khi gửi trang này: '+(pageError&&pageError.message? pageError.message:String(pageError));state.className='page-state fail';}
