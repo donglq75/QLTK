@@ -532,26 +532,29 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    $insertItem=$db->prepare('INSERT INTO design_release_package_items(package_id,document_id,document_file_id,snapshot_doc_code,snapshot_title,snapshot_stage,snapshot_discipline,snapshot_revision,snapshot_file_name,snapshot_onedrive_url,item_role,item_note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
    $insertRef=$db->prepare('INSERT IGNORE INTO design_release_item_references(package_item_id,referenced_document_id,referenced_document_file_id,snapshot_doc_code,snapshot_title,snapshot_discipline,snapshot_revision,relationship_note) VALUES(?,?,?,?,?,?,?,?)');
    $existsItem=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_file_id=? LIMIT 1');
-   $addedDocs=[];$skipped=0;
+   $updateSourceId=rp_update_source_package_id($db,$id);$addedDocs=[];$skipped=0;
    foreach($selectedDocs as $doc){
     $existsItem->execute([$id,(int)$doc['id']]);if($existsItem->fetchColumn()){$skipped++;continue;}
-    $insertItem->execute([$id,(int)$doc['document_id'],(int)$doc['id'],$doc['doc_code'],$doc['title'],$doc['stage'],$doc['discipline'],$doc['revision'],$doc['file_name'],$doc['onedrive_url'],'issued',trim((string)($_POST['item_note']??''))]);
-    $itemId=(int)$db->lastInsertId();
-    $ext=strtolower(pathinfo((string)$doc['file_name'],PATHINFO_EXTENSION));
-    $primaryRole=in_array($ext,['pdf'],true)?'pdf':(in_array($ext,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other');
-    $db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,NULL,?,?,?,?,?)')
-      ->execute([$itemId,(int)$doc['id'],(string)$doc['onedrive_item_id'],$primaryRole,$doc['file_name'],$doc['onedrive_url'],$doc['revision']]);
-    $editableQ=$db->prepare('SELECT id,file_name,file_extension,onedrive_item_id,onedrive_url FROM document_file_editables WHERE document_file_id=? ORDER BY id');
-    $editableQ->execute([(int)$doc['id']]);
-    $editableInsert=$db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,?,?,?,?,?,?)');
-    foreach($editableQ->fetchAll() as $editableFile){
-     $editableExt=strtolower((string)$editableFile['file_extension']);
-     $editableRole=in_array($editableExt,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other';
-     $editableInsert->execute([$itemId,(int)$doc['id'],(int)$editableFile['id'],(string)$editableFile['onedrive_item_id'],$editableRole,$editableFile['file_name'],$editableFile['onedrive_url'],$doc['revision']]);
+    $itemId=0;$sourceItemId=0;
+    if($updateSourceId){
+     $sameDocQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? ORDER BY id LIMIT 1');$sameDocQ->execute([$id,(int)$doc['document_id']]);$sameDocId=(int)$sameDocQ->fetchColumn();
+     if($sameDocId){
+      $itemId=$sameDocId;$sourceItemQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? ORDER BY id LIMIT 1');$sourceItemQ->execute([$updateSourceId,(int)$doc['document_id']]);$sourceItemId=(int)$sourceItemQ->fetchColumn();
+      $db->prepare('DELETE FROM design_release_package_item_files WHERE package_item_id=?')->execute([$itemId]);
+      $db->prepare('UPDATE design_release_package_items SET document_file_id=?,snapshot_doc_code=?,snapshot_title=?,snapshot_stage=?,snapshot_discipline=?,snapshot_revision=?,snapshot_file_name=?,snapshot_onedrive_url=? WHERE id=? AND package_id=?')->execute([(int)$doc['id'],$doc['doc_code'],$doc['title'],$doc['stage'],$doc['discipline'],$doc['revision'],$doc['file_name'],$doc['onedrive_url'],$itemId,$id]);
+     }
     }
-    foreach($referenceDocs as $refId=>$ref){
-     if((int)$ref['id']===(int)$doc['id'])continue;
-     $insertRef->execute([$itemId,(int)$ref['document_id'],(int)$ref['id'],$ref['doc_code'],$ref['title'],$ref['discipline'],$ref['revision'],trim((string)($_POST['reference_note']??''))]);
+    if(!$itemId){$insertItem->execute([$id,(int)$doc['document_id'],(int)$doc['id'],$doc['doc_code'],$doc['title'],$doc['stage'],$doc['discipline'],$doc['revision'],$doc['file_name'],$doc['onedrive_url'],'issued',trim((string)($_POST['item_note']??''))]);$itemId=(int)$db->lastInsertId();}
+    $ext=strtolower(pathinfo((string)$doc['file_name'],PATHINFO_EXTENSION));$primaryRole=in_array($ext,['pdf'],true)?'pdf':(in_array($ext,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other');
+    $db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,NULL,?,?,?,?,?)')->execute([$itemId,(int)$doc['id'],(string)$doc['onedrive_item_id'],$primaryRole,$doc['file_name'],$doc['onedrive_url'],$doc['revision']]);
+    $editableQ=$db->prepare('SELECT id,file_name,file_extension,onedrive_item_id,onedrive_url FROM document_file_editables WHERE document_file_id=? ORDER BY id');$editableQ->execute([(int)$doc['id']]);
+    $editableInsert=$db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,?,?,?,?,?,?)');
+    foreach($editableQ->fetchAll() as $editableFile){$editableExt=strtolower((string)$editableFile['file_extension']);$editableRole=in_array($editableExt,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other';$editableInsert->execute([$itemId,(int)$doc['id'],(int)$editableFile['id'],(string)$editableFile['onedrive_item_id'],$editableRole,$editableFile['file_name'],$editableFile['onedrive_url'],$doc['revision']]);}
+    foreach($referenceDocs as $refId=>$ref){if((int)$ref['id']===(int)$doc['id'])continue;$insertRef->execute([$itemId,(int)$ref['document_id'],(int)$ref['id'],$ref['doc_code'],$ref['title'],$ref['discipline'],$ref['revision'],trim((string)($_POST['reference_note']??''))]);}
+    if($updateSourceId&&$sourceItemId){
+     $assessFind=$db->prepare("SELECT id FROM design_release_update_assessments WHERE package_id=? AND package_item_id=? AND discipline_id=? ORDER BY id DESC LIMIT 1");$assessFind->execute([$updateSourceId,$sourceItemId,(int)$doc['discipline_id']]);$assessmentId=(int)$assessFind->fetchColumn();
+     if($assessmentId)$db->prepare("UPDATE design_release_update_assessments SET new_document_file_id=?,status='needs_update',update_package_id=?,decision_at=NOW() WHERE id=?")->execute([(int)$doc['id'],$id,$assessmentId]);
+     else $db->prepare("INSERT INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status,decision_at,update_package_id) VALUES(?,?,?,?,?,?, 'needs_update',NOW(),?)")->execute([$pid,$updateSourceId,$sourceItemId,(int)$doc['document_file_id'],(int)$doc['id'],(int)$doc['discipline_id'],$id]);
     }
     $addedDocs[]=$doc['doc_code'].' ('.$doc['revision'].')';
    }
@@ -674,7 +677,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
   }
   if($action==='remove_item'){
    if(!$editable)rp_fail('Gói đã trình duyệt hoặc phát hành, không thể thay đổi thành phần.');
-   $itemId=(int)($_POST['item_id']??0);$itemDisciplineQ=$db->prepare('SELECT d.discipline_id FROM design_release_package_items i JOIN documents d ON d.id=i.document_id WHERE i.id=? AND i.package_id=?');$itemDisciplineQ->execute([$itemId,$id]);$itemDisciplineId=(int)$itemDisciplineQ->fetchColumn();if(!$itemDisciplineId||(!rp_can_specialist($db,$userId,$isAdmin,$pid,$itemDisciplineId)&&!rp_can_lead($db,$userId,$isAdmin,$pid)))rp_fail('Bạn chỉ được bỏ hồ sơ thuộc bộ môn mình được phân công.');$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,$itemDisciplineId]);if($doneQ->fetchColumn()==='completed'&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bộ môn đã xác nhận hoàn thành; hãy nhờ CNDA mở lại trước khi chỉnh sửa.');
+   $itemId=(int)($_POST['item_id']??0);$itemDisciplineQ=$db->prepare('SELECT d.discipline_id,i.document_id FROM design_release_package_items i JOIN documents d ON d.id=i.document_id WHERE i.id=? AND i.package_id=?');$itemDisciplineQ->execute([$itemId,$id]);$itemInfo=$itemDisciplineQ->fetch();$itemDisciplineId=(int)($itemInfo['discipline_id']??0);if(!$itemDisciplineId||(!rp_can_specialist($db,$userId,$isAdmin,$pid,$itemDisciplineId)&&!rp_can_lead($db,$userId,$isAdmin,$pid)))rp_fail('Bạn chỉ được bỏ hồ sơ thuộc bộ môn mình được phân công.');$updateSourceId=rp_update_source_package_id($db,$id);if($updateSourceId){$sourceItemQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? LIMIT 1');$sourceItemQ->execute([$updateSourceId,(int)$itemInfo['document_id']]);if($sourceItemQ->fetchColumn())rp_fail('Không được xóa hồ sơ kế thừa từ gói phát hành gốc. Nếu cần thay đổi, hãy cập nhật phiên bản CURRENT của bản vẽ.');}$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,$itemDisciplineId]);if($doneQ->fetchColumn()==='completed'&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bộ môn đã xác nhận hoàn thành; hãy nhờ CNDA mở lại trước khi chỉnh sửa.');
    $db->prepare('DELETE FROM design_release_package_items WHERE id=? AND package_id=?')->execute([$itemId,$id]);if(rp_can_lead($db,$userId,$isAdmin,$pid))$db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL WHERE package_id=? AND discipline_id=?")->execute([$id,$itemDisciplineId]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'item_removed',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Loại bỏ thành phần gói #'.$itemId]);
    $_SESSION['release_package_notice']='Đã bỏ hồ sơ khỏi gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
@@ -823,7 +826,7 @@ $canLead=$package&&!$hasPendingCancellation&&$package['status']==='pending_lead'
 $canDirector=$package&&!$hasPendingCancellation&&$package['status']==='pending_director'&&($isDirector||$isAdmin);
 $updateDraftState=null;
 if($package&&$package['status']==='released'){
- $uq=$db->prepare("SELECT a.status,a.update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' ORDER BY a.id DESC LIMIT 1");
+ $uq=$db->prepare("SELECT a.status,a.update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.update_package_id IS NOT NULL ORDER BY a.id DESC LIMIT 1");
  $uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;
 }
 $canCreateUpdateDraft=$package&&$package['status']==='released'&&$updateDraftState&&
