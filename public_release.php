@@ -47,7 +47,7 @@ if($updateCandidates&&function_exists('openssl_decrypt')){
    if(!is_string($newToken)||!preg_match('/^[a-f0-9]{64}$/',$newToken))continue;
    $host=(string)($_SERVER['HTTP_HOST']??'');
    if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))continue;
-   $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$basePath=rtrim(str_replace('\\\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
+   $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$basePath=rtrim(str_replace('\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
    $latestUpdateUrl=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$newToken;
    $latestUpdate=$candidate;
    break;
