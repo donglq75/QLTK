@@ -565,7 +565,7 @@ if($canUpload){
  }
  async function saveDraftAll(){
   if(draftBusy||!pages.length)return;
-  const scope=selectedScope();if(!scope.discipline_id||(scope.scope_type==='design'&&(!scope.stage_id||!scope.consultant_id))||(scope.scope_type==='construction'&&(!scope.contract_package_id||!scope.contractor_id))){draftState.textContent=scope.scope_type==='construction'?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  const scope=selectedScope();if(!updateDocumentId&&(!scope.discipline_id||(scope.scope_type==='design'&&(!scope.stage_id||!scope.consultant_id))||(scope.scope_type==='construction'&&(!scope.contract_package_id||!scope.contractor_id)))){draftState.textContent=scope.scope_type==='construction'?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   draftBusy=true;saveDraftButton.disabled=true;send.disabled=true;addButton.disabled=true;draftState.textContent='Đang lưu bản nháp lên OneDrive…';
   let saved=0,failed=0;const sourceGroupsEnsured=new Set(),saveErrors=[];
   try{
@@ -868,7 +868,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
   if(!title){row.querySelector('.ptitle').focus();overall.textContent='Hãy nhập tên cho bản vẽ này trước khi gửi.';return;}
   const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
-  if(!discipline||(!constructionScope&&(!stage||!consultant))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  if(!updateDocumentId&&(!discipline||(!constructionScope&&(!stage||!consultant)))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;retry.disabled=true;retry.hidden=true;
   state.textContent='Đang tải lên…';state.className='page-state';refreshOverall();
   const fd=new FormData();
@@ -879,8 +879,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    fd.append('short_title',title);fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
    Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
   }
+  let result=null,lastError=null;
   try{
-   let result=null,lastError=null;
    for(let attempt=1;attempt<=2;attempt++){
     try{result=await postCompose(fd,840000);lastError=null;break;}
     catch(e){lastError=e;if(attempt>=2||!/HTTP 303\b/.test(String(e&&e.message||'')))break;state.textContent='Microsoft Graph chuyển hướng tạm thời · QLTK đang thử lại lần 2…';await new Promise(resolve=>setTimeout(resolve,1000));}
@@ -920,7 +920,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   const missing=selected.find(row=>!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ được chọn chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
   const discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value,constructionScope=document.getElementById('scope_type').value==='construction';
-  if(!discipline||(!constructionScope&&(!stage||!consultant))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  if(!updateDocumentId&&(!discipline||(!constructionScope&&(!stage||!consultant)))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   // Keep the duplicate guard, then submit each checked page through the exact
   // same sendOne() path used by its individual button (including HTTP 303 retry).
   const seenDraftIds=new Set(),seenSourcePages=new Set();
