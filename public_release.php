@@ -16,22 +16,41 @@ $q=$db->prepare("SELECT rp.*,p.code project_code,p.name project_name,d.name issu
 $q->execute([hash('sha256',$token)]);$pkg=$q->fetch();
 if(!$pkg){http_response_code(404);exit('Liên kết không tồn tại, đã bị thu hồi hoặc gói chưa được phát hành.');}
 $latestUpdateUrl='';$latestUpdate=null;
-$latestQ=$db->prepare("SELECT newer.package_code,newer.title,newer.package_version,newer.released_at,newer.public_token_ciphertext FROM design_release_package_references rel JOIN design_release_packages newer ON newer.id=rel.package_id WHERE rel.referenced_package_id=? AND newer.status='released' AND newer.public_token_hash IS NOT NULL AND newer.public_link_revoked_at IS NULL ORDER BY newer.released_at DESC,newer.id DESC LIMIT 1");
-$latestQ->execute([(int)$pkg['id']]);$latestUpdate=$latestQ->fetch()?:null;
-if($latestUpdate&&!empty($latestUpdate['public_token_ciphertext'])&&function_exists('openssl_decrypt')){
+$childrenQ=$db->prepare("SELECT newer.id,newer.package_code,newer.title,newer.package_version,newer.released_at,newer.public_token_hash,newer.public_token_ciphertext,newer.public_link_revoked_at
+ FROM design_release_package_references rel
+ JOIN design_release_packages newer ON newer.id=rel.package_id
+ WHERE rel.referenced_package_id=? AND newer.status='released'
+ ORDER BY newer.released_at DESC,newer.id DESC");
+$frontier=[(int)$pkg['id']];$visited=[(int)$pkg['id']=>true];$updateCandidates=[];
+while($frontier){
+ $next=[];
+ foreach($frontier as $sourcePackageId){
+  $childrenQ->execute([$sourcePackageId]);
+  foreach($childrenQ->fetchAll() as $child){
+   $childId=(int)$child['id'];
+   if(isset($visited[$childId]))continue;
+   $visited[$childId]=true;$next[]=$childId;
+   if(!empty($child['public_token_hash'])&&empty($child['public_link_revoked_at'])&&!empty($child['public_token_ciphertext']))$updateCandidates[]=$child;
+  }
+ }
+ $frontier=$next;
+}
+if($updateCandidates&&function_exists('openssl_decrypt')){
  require_once __DIR__.'/onedrive_lib.php';$odConfig=qltk_od_read();$secret=(string)($odConfig['client_secret']??'');
  if($secret!==''){
-  $stored=base64_decode((string)$latestUpdate['public_token_ciphertext'],true);
-  if($stored!==false&&strlen($stored)>=29){
+  usort($updateCandidates,static function(array $a,array $b):int{$date=strcmp((string)$b['released_at'],(string)$a['released_at']);return $date!==0?$date:((int)$b['id']<=>(int)$a['id']);});
+  foreach($updateCandidates as $candidate){
+   $stored=base64_decode((string)$candidate['public_token_ciphertext'],true);
+   if($stored===false||strlen($stored)<29)continue;
    $iv=substr($stored,0,12);$tag=substr($stored,12,16);$cipher=substr($stored,28);
    $newToken=openssl_decrypt($cipher,'aes-256-gcm',hash('sha256',$secret.'|QLTK public release token encryption v1',true),OPENSSL_RAW_DATA,$iv,$tag,'QLTK-public-link-v1');
-   if(is_string($newToken)&&preg_match('/^[a-f0-9]{64}$/',$newToken)){
-    $host=(string)($_SERVER['HTTP_HOST']??'');
-    if($host!==''&&!preg_match('/[^a-zA-Z0-9.:-]/',$host)){
-     $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$basePath=rtrim(str_replace('\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
-     $latestUpdateUrl=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$newToken;
-    }
-   }
+   if(!is_string($newToken)||!preg_match('/^[a-f0-9]{64}$/',$newToken))continue;
+   $host=(string)($_SERVER['HTTP_HOST']??'');
+   if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))continue;
+   $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$basePath=rtrim(str_replace('\\\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
+   $latestUpdateUrl=$scheme.'://'.$host.$basePath.'/public_release.php?t='.$newToken;
+   $latestUpdate=$candidate;
+   break;
   }
  }
 }
