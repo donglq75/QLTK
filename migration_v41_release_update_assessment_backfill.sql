@@ -39,11 +39,12 @@ JOIN document_files current_file
   ON current_file.document_id = assessed_file.document_id
  AND current_file.is_current = 1
  AND current_file.review_status IN ('approved','legacy_approved')
-SET a.status = 'superseded',
-    a.decision_at = COALESCE(a.decision_at, NOW()),
-    a.notes = CONCAT(
+SET a.notes = CONCAT(
       IF(TRIM(COALESCE(a.notes,'')) = '', '', CONCAT(TRIM(a.notes), '\\n')),
-      'Phiên bản trung gian; đã có phiên bản CURRENT mới hơn. Chỉ lưu vết, không phát hành.'
-    )
-WHERE a.status = 'pending'
+      'Phiên bản trung gian; đã có phiên bản CURRENT mới hơn. Trạng thái đánh giá trước đó: ',
+      a.status, '. Chỉ lưu vết, không phát hành.'
+    ),
+    a.status = 'superseded',
+    a.decision_at = COALESCE(a.decision_at, NOW())
+WHERE a.status IN ('pending','needs_update','not_needed')
   AND current_file.sequence_no > assessed_file.sequence_no;
