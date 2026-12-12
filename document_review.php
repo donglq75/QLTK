@@ -138,7 +138,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $assessmentInsert=$db->prepare("INSERT IGNORE INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status) VALUES(?,?,?,?,?,?,'pending')");
     $supersede=$db->prepare("UPDATE design_release_update_assessments
       SET notes=CONCAT(IF(TRIM(COALESCE(notes,''))='', '', CONCAT(TRIM(notes),'\\n')), 'Phiên bản này đã được thay thế; trạng thái đánh giá trước đó: ', status, '. Chỉ lưu vết, không phát hành.'),
-          status='superseded',decision_at=NOW()
+          status='superseded',decision_at=COALESCE(decision_at,NOW())
       WHERE package_item_id=? AND status IN ('pending','needs_update','not_needed') AND new_document_file_id<>?");
     foreach($oldFiles as $oldVersion){
      $releasedItems->execute([(int)$oldVersion['id']]);
