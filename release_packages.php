@@ -260,9 +260,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $lock=$db->prepare('SELECT id,status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
    $lock->execute([$id,$pid]);$locked=$lock->fetch();
    if(!$locked||$locked['status']!=='released')rp_fail('Gói nguồn không còn ở trạng thái đã phát hành.');
-   $existingQ=$db->prepare("SELECT a.update_package_id,rp.status FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NOT NULL AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY a.id DESC LIMIT 1");
+   $existingQ=$db->prepare("SELECT rp.id update_package_id,rp.status FROM design_release_package_references pr JOIN design_release_packages rp ON rp.id=pr.package_id WHERE pr.referenced_package_id=? AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY rp.id DESC LIMIT 1");
    $existingQ->execute([$id]);$existing=$existingQ->fetch();
-   if($existing&&$existing['update_package_id']&&in_array($existing['status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'],true)){
+   if($existing&&$existing['update_package_id']){
     $db->commit();$_SESSION['release_package_notice']='Gói cập nhật đã được tạo trước đó. Mở bản nháp/gói cập nhật hiện có.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.(int)$existing['update_package_id']);exit;
    }
    $assessQ=$db->prepare("SELECT a.id assessment_id,a.package_item_id,a.discipline_id,a.new_document_file_id,
@@ -830,8 +830,9 @@ $canLead=$package&&!$hasPendingCancellation&&$package['status']==='pending_lead'
 $canDirector=$package&&!$hasPendingCancellation&&$package['status']==='pending_director'&&($isDirector||$isAdmin);
 $updateDraftState=null;
 if($package&&$package['status']==='released'){
- $uq=$db->prepare("SELECT a.status,a.update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' AND (a.update_package_id IS NULL OR rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release')) ORDER BY (a.update_package_id IS NOT NULL) DESC,a.id DESC LIMIT 1");
+ $uq=$db->prepare("SELECT 'needs_update' status,rp.id update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_package_references pr JOIN design_release_packages rp ON rp.id=pr.package_id WHERE pr.referenced_package_id=? AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY rp.id DESC LIMIT 1");
  $uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;
+ if(!$updateDraftState){$uq=$db->prepare("SELECT a.status,NULL update_package_id,NULL update_package_status,NULL update_package_code FROM design_release_update_assessments a WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL ORDER BY a.id DESC LIMIT 1");$uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;}
 }
 $canCreateUpdateDraft=$package&&$package['status']==='released'&&$updateDraftState&&
  (rp_can_lead($db,$userId,$isAdmin,$projectId)||rp_can_package_specialist($db,$userId,$isAdmin,$projectId,$packageDisciplineIds));
