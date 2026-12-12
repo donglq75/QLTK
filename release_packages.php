@@ -61,7 +61,7 @@ function rp_public_url(string $token):string{
  return $scheme.'://'.$host.$basePath.'/public_release.php?t='.$token;
 }
 function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
- $q=$db->prepare("SELECT rp.public_token_ciphertext,rp.package_code,rp.title,rp.purpose,rp.released_at,p.code project_code,p.name project_name,(SELECT oldp.package_code FROM design_release_update_assessments ua JOIN design_release_packages oldp ON oldp.id=ua.package_id WHERE ua.update_package_id=rp.id ORDER BY ua.id LIMIT 1) source_package_code,(SELECT GROUP_CONCAT(CONCAT(d.doc_code,' (',oldf.revision,' → ',nf.revision,')') ORDER BY d.doc_code SEPARATOR '; ') FROM design_release_update_assessments ua JOIN design_release_package_items i ON i.id=ua.package_item_id JOIN documents d ON d.id=i.document_id JOIN document_files oldf ON oldf.id=ua.old_document_file_id JOIN document_files nf ON nf.id=ua.new_document_file_id WHERE ua.update_package_id=rp.id) update_drawings FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id WHERE rp.id=? AND rp.status='released' LIMIT 1");
+ $q=$db->prepare("SELECT rp.public_token_ciphertext,rp.package_code,rp.title,rp.purpose,rp.released_at,p.code project_code,p.name project_name,(SELECT oldp.package_code FROM design_release_update_assessments ua JOIN design_release_packages oldp ON oldp.id=ua.package_id WHERE ua.update_package_id=rp.id ORDER BY ua.id LIMIT 1) source_package_code,(SELECT GROUP_CONCAT(CONCAT(d.doc_code,' (',oldf.revision,' → ',nf.revision,')') ORDER BY d.doc_code SEPARATOR '; ') FROM design_release_update_assessments ua JOIN design_release_package_items i ON i.id=ua.package_item_id JOIN documents d ON d.id=i.document_id JOIN document_files oldf ON oldf.id=ua.old_document_file_id JOIN document_files nf ON nf.id=ua.new_document_file_id WHERE ua.update_package_id=rp.id AND ua.status='needs_update') update_drawings FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id WHERE rp.id=? AND rp.status='released' LIMIT 1");
  $q->execute([$packageId]);$pkg=$q->fetch();if(!$pkg||empty($pkg['public_token_ciphertext']))throw new RuntimeException('Gói chưa có link public đang hoạt động.');
  $token=rp_public_decrypt((string)$pkg['public_token_ciphertext']);if($token==='')throw new RuntimeException('Không giải mã được link public. Hãy khôi phục mã link trước khi gửi email.');
  $publicUrl=rp_public_url($token);$smtp=qltk_smtp_read_config();$sent=0;$failed=0;$addresses=[];
@@ -260,9 +260,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $lock=$db->prepare('SELECT id,status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
    $lock->execute([$id,$pid]);$locked=$lock->fetch();
    if(!$locked||$locked['status']!=='released')rp_fail('Gói nguồn không còn ở trạng thái đã phát hành.');
-   $existingQ=$db->prepare("SELECT a.update_package_id,rp.status FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NOT NULL ORDER BY a.id DESC LIMIT 1");
+   $existingQ=$db->prepare("SELECT a.update_package_id,rp.status FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NOT NULL AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY a.id DESC LIMIT 1");
    $existingQ->execute([$id]);$existing=$existingQ->fetch();
-   if($existing&&$existing['update_package_id']&&in_array($existing['status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release','released'],true)){
+   if($existing&&$existing['update_package_id']&&in_array($existing['status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'],true)){
     $db->commit();$_SESSION['release_package_notice']='Gói cập nhật đã được tạo trước đó. Mở bản nháp/gói cập nhật hiện có.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.(int)$existing['update_package_id']);exit;
    }
    $assessQ=$db->prepare("SELECT a.id assessment_id,a.package_item_id,a.discipline_id,a.new_document_file_id,
@@ -273,7 +273,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       JOIN design_release_package_items i ON i.id=a.package_item_id AND i.package_id=a.package_id
       JOIN documents d ON d.id=i.document_id
       JOIN document_files nf ON nf.document_id=i.document_id AND nf.is_current=1 AND nf.review_status IN ('approved','legacy_approved')
-      WHERE a.package_id=? AND a.status='needs_update'
+      WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL
       AND nf.sequence_no=(SELECT MAX(f2.sequence_no) FROM document_files f2 WHERE f2.document_id=i.document_id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved'))
       ORDER BY a.id");
    $assessQ->execute([$id]);$updates=$assessQ->fetchAll();$isUpdateLead=rp_can_lead($db,$userId,$isAdmin,$pid);
@@ -467,6 +467,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($progressStatus===false||$progressStatus==='completed')rp_fail('Phần bộ môn đã hoàn thành hoặc không còn chờ xác nhận.');
    $done=$decision==='not_needed';
    $db->prepare("UPDATE design_release_package_discipline_progress SET update_decision=?,status=?,completed_by=?,completed_at=?,decision_by=?,decision_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$decision,$done?'completed':'pending',$done?$userId:null,$done?date('Y-m-d H:i:s'):null,$userId,$id,$did]);
+   $db->prepare("UPDATE design_release_update_assessments SET status=?,decision_at=NOW() WHERE package_id=? AND discipline_id=? AND status IN ('needs_update','not_needed') AND (update_package_id IS NULL OR update_package_id=?)")->execute([$done?'not_needed':'needs_update',$sourcePackageId,$did,$id]);
    $dnQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$dnQ->execute([$did]);$dn=(string)$dnQ->fetchColumn();
    $eventText=$done?'Bộ môn '.$dn.' xác nhận KHÔNG CẦN CẬP NHẬT.':'Bộ môn '.$dn.' xác nhận CẦN CẬP NHẬT và sẽ thay thế/bổ sung hồ sơ.';
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_discipline_decided',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,$eventText]);
@@ -554,7 +555,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
     foreach($editableQ->fetchAll() as $editableFile){$editableExt=strtolower((string)$editableFile['file_extension']);$editableRole=in_array($editableExt,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other';$editableInsert->execute([$itemId,(int)$doc['id'],(int)$editableFile['id'],(string)$editableFile['onedrive_item_id'],$editableRole,$editableFile['file_name'],$editableFile['onedrive_url'],$doc['revision']]);}
     foreach($referenceDocs as $refId=>$ref){if((int)$ref['id']===(int)$doc['id'])continue;$insertRef->execute([$itemId,(int)$ref['document_id'],(int)$ref['id'],$ref['doc_code'],$ref['title'],$ref['discipline'],$ref['revision'],trim((string)($_POST['reference_note']??''))]);}
     if($updateSourceId&&$sourceItemId){
-     $assessFind=$db->prepare("SELECT id FROM design_release_update_assessments WHERE package_id=? AND package_item_id=? AND discipline_id=? ORDER BY id DESC LIMIT 1");$assessFind->execute([$updateSourceId,$sourceItemId,(int)$doc['discipline_id']]);$assessmentId=(int)$assessFind->fetchColumn();
+     $assessFind=$db->prepare("SELECT id FROM design_release_update_assessments WHERE package_id=? AND package_item_id=? AND discipline_id=? AND (update_package_id IS NULL OR update_package_id=?) ORDER BY id DESC LIMIT 1");$assessFind->execute([$updateSourceId,$sourceItemId,(int)$doc['discipline_id'],$id]);$assessmentId=(int)$assessFind->fetchColumn();
      if($assessmentId)$db->prepare("UPDATE design_release_update_assessments SET new_document_file_id=?,status='needs_update',update_package_id=?,decision_at=NOW() WHERE id=?")->execute([(int)$doc['id'],$id,$assessmentId]);
      else $db->prepare("INSERT INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status,decision_at,update_package_id) VALUES(?,?,?,?,?,?, 'needs_update',NOW(),?)")->execute([$pid,$updateSourceId,$sourceItemId,$sourceOldFileId,(int)$doc['id'],(int)$doc['discipline_id'],$id]);
     }
@@ -828,7 +829,7 @@ $canLead=$package&&!$hasPendingCancellation&&$package['status']==='pending_lead'
 $canDirector=$package&&!$hasPendingCancellation&&$package['status']==='pending_director'&&($isDirector||$isAdmin);
 $updateDraftState=null;
 if($package&&$package['status']==='released'){
- $uq=$db->prepare("SELECT a.status,a.update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.update_package_id IS NOT NULL ORDER BY a.id DESC LIMIT 1");
+ $uq=$db->prepare("SELECT a.status,a.update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' AND (a.update_package_id IS NULL OR rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release')) ORDER BY (a.update_package_id IS NOT NULL) DESC,a.id DESC LIMIT 1");
  $uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;
 }
 $canCreateUpdateDraft=$package&&$package['status']==='released'&&$updateDraftState&&
