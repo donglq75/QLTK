@@ -113,7 +113,7 @@ function rp_create_public_link_for_package(PDO $db,int $packageId,int $actorId):
   $tokenUpdate=$db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL");$tokenUpdate->execute([$hash,$cipher,$packageId]);if($tokenUpdate->rowCount()!==1)throw new RuntimeException('Gói vừa được cấp link bởi thao tác khác; hãy tải lại trang.');$createdTokenHash=$hash;$linkActivated=true;
   $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$packageId]);
   $delivery=rp_send_public_link_emails($db,$packageId,$actorId);
-  try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_created','released','released',?,'Tự động tạo link public cho gói cập nhật sau khi GĐB phát hành.')")->execute([$packageId,$actorId]);}catch(Throwable $eventError){error_log('[QLTK_UPDATE_LINK_EVENT] '.$eventError->getMessage());}
+  try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_created','released','released',?,'Tự động tạo link public cho gói phát hành sau khi GĐB duyệt.')")->execute([$packageId,$actorId]);}catch(Throwable $eventError){error_log('[QLTK_UPDATE_LINK_EVENT] '.$eventError->getMessage());}
   return ['created'=>true,'delivery'=>$delivery];
  }catch(Throwable $e){
   if(!$linkActivated){
@@ -731,10 +731,18 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
    $autoLinkNote='';
    if($decision==='approved'){
-    $isUpdateQ=$db->prepare('SELECT id FROM design_release_update_assessments WHERE update_package_id=? LIMIT 1');$isUpdateQ->execute([$id]);$isUpdatePackage=(bool)$isUpdateQ->fetchColumn();
-    if($isUpdatePackage){
-     try{$autoLinkResult=rp_create_public_link_for_package($db,$id,$userId);$delivery=$autoLinkResult['delivery'];$autoLinkNote=' Đã tự động tạo link phiên bản mới và gửi email tới '.$delivery['sent'].' đầu mối'.($delivery['failed']?' (lỗi '.$delivery['failed'].')':'').(empty($delivery['configured'])?'; SMTP chưa bật.':' .');}
-     catch(Throwable $linkError){$autoLinkNote=' Chưa tạo được link public tự động; gói đã phát hành nhưng cần kiểm tra OneDrive và tạo link thủ công. Lỗi: '.$linkError->getMessage();error_log('[QLTK_AUTO_UPDATE_PUBLIC_LINK] package='.$id.' '.$linkError->getMessage());}
+    // Mọi gói phát hành ra ngoài Ban QLTK đều phải có link public sau khi GĐB duyệt.
+    // Gói phối hợp nội bộ đã bị chặn ở đầu action này và không đi vào nhánh cấp link.
+    try{
+     $autoLinkResult=rp_create_public_link_for_package($db,$id,$userId);
+     $delivery=$autoLinkResult['delivery'];
+     $autoLinkNote=($autoLinkResult['created']?' Đã tự động tạo link public.':' Link public đã tồn tại.')
+      .' Email link: gửi thành công '.$delivery['sent'].' đầu mối'
+      .($delivery['failed']?' · lỗi '.$delivery['failed']:'')
+      .(empty($delivery['configured'])?'; SMTP chưa bật, có thể gửi lại sau.':'.');
+    }catch(Throwable $linkError){
+     $autoLinkNote=' Chưa tạo được link public tự động; gói vẫn đã phát hành. Hãy kiểm tra OneDrive và dùng chức năng Tạo link công khai/Gửi lại link sau khi khắc phục. Lỗi: '.$linkError->getMessage();
+     error_log('[QLTK_AUTO_PUBLIC_LINK] package='.$id.' '.$linkError->getMessage());
     }
    }
    $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot.'.$autoLinkNote:'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
