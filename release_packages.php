@@ -168,6 +168,10 @@ function rp_package_discipline_ids(PDO $db,int $packageId,int $legacyDisciplineI
 function rp_can_package_specialist(PDO $db,int $uid,bool $admin,int $projectId,array $disciplineIds):bool{
  if($admin)return true;foreach($disciplineIds as $did){if(rp_can_specialist($db,$uid,false,$projectId,(int)$did))return true;}return false;
 }
+function rp_update_source_package_id(PDO $db,int $packageId):int{
+ $q=$db->prepare("SELECT referenced_package_id FROM design_release_package_references WHERE package_id=? AND relationship_note LIKE 'Gói nguồn được cập nhật%' ORDER BY id LIMIT 1");
+ $q->execute([$packageId]);return (int)$q->fetchColumn();
+}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['release_package_csrf']??''),(string)($_POST['csrf']??'')))rp_fail('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
@@ -272,13 +276,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       WHERE a.package_id=? AND a.status='needs_update'
       AND nf.sequence_no=(SELECT MAX(f2.sequence_no) FROM document_files f2 WHERE f2.document_id=i.document_id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved'))
       ORDER BY a.id");
-   $assessQ->execute([$id]);$updates=$assessQ->fetchAll();
-   if(!$updates)rp_fail('Chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT trong gói này.');
-   foreach($updates as $u){
-    if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$u['discipline_id'])&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bạn không có quyền xử lý bản vẽ thuộc bộ môn '.$u['snapshot_discipline'].'.');
-    $validQ=$db->prepare("SELECT id FROM document_files WHERE id=? AND document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved')");
-    $validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.');
-   }
+   $assessQ->execute([$id]);$updates=$assessQ->fetchAll();$isUpdateLead=rp_can_lead($db,$userId,$isAdmin,$pid);
+   if(!$isAdmin&&!$isUpdateLead){$assignedQ=$db->prepare("SELECT discipline_id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND active=1");$assignedQ->execute([$userId,$pid]);$assignedIds=array_map('intval',$assignedQ->fetchAll(PDO::FETCH_COLUMN));$updates=array_values(array_filter($updates,static function($u)use($assignedIds){return in_array((int)$u['discipline_id'],$assignedIds,true);}));}
+   if(!$updates)rp_fail('Bộ môn bạn được phân công chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT. Nếu bộ môn khác đã tạo gói cập nhật, hãy mở gói cập nhật hiện có để xác nhận phần của mình.');
+   foreach($updates as $u){if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$u['discipline_id'])&&!$isUpdateLead)rp_fail('Bạn không có quyền xử lý bản vẽ thuộc bộ môn '.$u['snapshot_discipline'].'.');$validQ=$db->prepare("SELECT id FROM document_files WHERE id=? AND document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved')");$validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.');}
    $sourceVersion=trim((string)($pkg['package_version']??'v1'));if($sourceVersion==='')$sourceVersion='v1';
    $newVersion=preg_match('/^v([0-9]+)$/i',$sourceVersion,$versionMatch)?'v'.((int)$versionMatch[1]+1):substr($sourceVersion.'-C1',0,40);
    $newTitle=trim((string)$pkg['title']).' – Cập nhật';
@@ -291,7 +292,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $newId=(int)$db->lastInsertId();$newCode='PH-'.date('Ymd').'-'.str_pad((string)$newId,5,'0',STR_PAD_LEFT);
    $db->prepare('UPDATE design_release_packages SET package_code=? WHERE id=?')->execute([$newCode,$newId]);
    $db->prepare('INSERT INTO design_release_package_disciplines(package_id,discipline_id,created_by) SELECT ?,discipline_id,? FROM design_release_package_disciplines WHERE package_id=?')->execute([$newId,$userId,$id]);
-   $db->prepare("INSERT INTO design_release_package_discipline_progress(package_id,discipline_id,status) SELECT ?,discipline_id,'pending' FROM design_release_package_disciplines WHERE package_id=?")->execute([$newId,$newId]);
+   $db->prepare("INSERT INTO design_release_package_discipline_progress(package_id,discipline_id,status,update_decision) SELECT ?,discipline_id,'pending',NULL FROM design_release_package_disciplines WHERE package_id=?")->execute([$newId,$newId]);
+   $updatedDisciplineIds=array_values(array_unique(array_map('intval',array_column($updates,'discipline_id'))));$progressDecision=$db->prepare("UPDATE design_release_package_discipline_progress SET update_decision='needs_update',decision_by=?,decision_at=NOW() WHERE package_id=? AND discipline_id=?");foreach($updatedDisciplineIds as $updatedDid)$progressDecision->execute([$userId,$newId,$updatedDid]);
    $db->prepare("INSERT INTO design_release_recipients(package_id,recipient_kind,discipline_id,directory_unit_id,directory_member_id,organization_name,snapshot_unit_name,recipient_note,snapshot_contact_name,snapshot_email,snapshot_phone,snapshot_role_title,email_status,email_sent_at,email_error,public_link_email_status,public_link_email_sent_at,public_link_email_error)
       SELECT ?,recipient_kind,discipline_id,directory_unit_id,directory_member_id,organization_name,snapshot_unit_name,recipient_note,snapshot_contact_name,snapshot_email,snapshot_phone,snapshot_role_title,'not_sent',NULL,'','awaiting_public_link',NULL,'' FROM design_release_recipients WHERE package_id=?")->execute([$newId,$id]);
    $updateMap=[];foreach($updates as $u)$updateMap[(int)$u['package_item_id']]=$u;
