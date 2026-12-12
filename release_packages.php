@@ -241,7 +241,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.');
    }
    $sourceVersion=trim((string)($pkg['package_version']??'v1'));if($sourceVersion==='')$sourceVersion='v1';
-   $newVersion=substr($sourceVersion.'-C1',0,40);
+   $newVersion=preg_match('/^v([0-9]+)$/i',$sourceVersion,$versionMatch)?'v'.((int)$versionMatch[1]+1):substr($sourceVersion.'-C1',0,40);
    $newTitle=trim((string)$pkg['title']).' – Cập nhật';
    $scope=trim((string)($pkg['scope_description']??''));
    $changeLines=[];foreach($updates as $u)$changeLines[]=$u['doc_code'].' · '.$u['drawing_title'].' ('.$u['snapshot_revision'].' → '.$u['current_revision'].')';
@@ -288,7 +288,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $snapshotJson=json_encode($sourceRefItems,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
    $db->prepare("INSERT INTO design_release_package_references(package_id,referenced_package_id,snapshot_package_code,snapshot_title,snapshot_package_version,snapshot_consultant,snapshot_purpose,snapshot_discipline,snapshot_design_stage,snapshot_scope,snapshot_basis_notes,snapshot_released_at,snapshot_items_json,relationship_note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
     ->execute([$newId,$id,$pkg['package_code'],$pkg['title'],$sourceVersion,(string)($pkg['consultant_name']??''),$pkg['purpose'],(string)($pkg['issuing_discipline']??''),$pkg['design_stage'],$pkg['scope_description'],$pkg['basis_notes'],$pkg['released_at'],$snapshotJson,'Gói nguồn được cập nhật; giữ nguyên snapshot phát hành trước đó.']);
-   $db->prepare('UPDATE design_release_update_assessments SET update_package_id=? WHERE package_id=? AND status=\'needs_update\' AND update_package_id IS NULL')->execute([$newId,$id]);
+   $assessmentIds=array_values(array_unique(array_map('intval',array_column($updates,'assessment_id'))));$assessmentMarks=implode(',',array_fill(0,count($assessmentIds),'?'));
+   $linkAssessment=$db->prepare('UPDATE design_release_update_assessments SET update_package_id=? WHERE package_id=? AND status=\'needs_update\' AND update_package_id IS NULL AND id IN ('.$assessmentMarks.')');$linkAssessment->execute(array_merge([$newId,$id],$assessmentIds));
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_draft_created','','draft',?,?)")->execute([$newId,$userId,'Tạo từ gói nguồn '.$pkg['package_code'].'; thay mới '.count($updates).' bản vẽ: '.implode(', ',array_slice($changeLines,0,12))]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_draft_created','released','released',?,?)")->execute([$id,$userId,'Đã tạo bản nháp cập nhật '.$newCode.' từ gói này. Snapshot gói phát hành cũ không thay đổi.']);
    $db->commit();
