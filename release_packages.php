@@ -209,6 +209,92 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $pid=(int)($_POST['project_id']??0);$id=(int)($_POST['package_id']??0);
   $q=$db->prepare('SELECT * FROM design_release_packages WHERE id=? AND project_id=?');$q->execute([$id,$pid]);$pkg=$q->fetch();if(!$pkg)rp_fail('Không tìm thấy gói phát hành.');
   if(!rp_can_project($db,$userId,$isAdmin,$isDirector,$pid))rp_fail('Bạn không được truy cập Project này.');
+  if($action==='create_update_draft'){
+   if($pkg['status']!=='released')rp_fail('Chỉ tạo gói cập nhật từ gói đã phát hành.');
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id'])))rp_fail('Bạn chưa được phân công vào gói này để tạo bản nháp cập nhật.');
+   $db->beginTransaction();
+   $lock=$db->prepare('SELECT id,status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
+   $lock->execute([$id,$pid]);$locked=$lock->fetch();
+   if(!$locked||$locked['status']!=='released')rp_fail('Gói nguồn không còn ở trạng thái đã phát hành.');
+   $existingQ=$db->prepare("SELECT a.update_package_id,rp.status FROM design_release_update_assessments a LEFT JOIN design_release_packages rp ON rp.id=a.update_package_id WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NOT NULL ORDER BY a.id DESC LIMIT 1");
+   $existingQ->execute([$id]);$existing=$existingQ->fetch();
+   if($existing&&$existing['update_package_id']&&in_array($existing['status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release','released'],true)){
+    $db->commit();$_SESSION['release_package_notice']='Gói cập nhật đã được tạo trước đó. Mở bản nháp/gói cập nhật hiện có.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.(int)$existing['update_package_id']);exit;
+   }
+   $assessQ=$db->prepare("SELECT a.id assessment_id,a.package_item_id,a.discipline_id,a.new_document_file_id,
+      i.document_id,i.snapshot_doc_code,i.snapshot_title,i.snapshot_stage,i.snapshot_discipline,i.snapshot_revision,i.snapshot_file_name,i.snapshot_onedrive_url,i.item_role,i.item_note,
+      nf.id current_file_id,nf.revision current_revision,nf.file_name current_file_name,nf.onedrive_url current_onedrive_url,nf.onedrive_item_id current_onedrive_item_id,
+      d.doc_code,d.title drawing_title,d.stage,d.discipline
+      FROM design_release_update_assessments a
+      JOIN design_release_package_items i ON i.id=a.package_item_id AND i.package_id=a.package_id
+      JOIN documents d ON d.id=i.document_id
+      JOIN document_files nf ON nf.document_id=i.document_id AND nf.is_current=1 AND nf.review_status IN ('approved','legacy_approved')
+      WHERE a.package_id=? AND a.status='needs_update'
+      AND nf.sequence_no=(SELECT MAX(f2.sequence_no) FROM document_files f2 WHERE f2.document_id=i.document_id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved'))
+      ORDER BY a.id");
+   $assessQ->execute([$id]);$updates=$assessQ->fetchAll();
+   if(!$updates)rp_fail('Chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT trong gói này.');
+   foreach($updates as $u){
+    if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$u['discipline_id'])&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bạn không có quyền xử lý bản vẽ thuộc bộ môn '.$u['snapshot_discipline'].'.');
+    $validQ=$db->prepare("SELECT id FROM document_files WHERE id=? AND document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved')");
+    $validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.');
+   }
+   $sourceVersion=trim((string)($pkg['package_version']??'v1'));if($sourceVersion==='')$sourceVersion='v1';
+   $newVersion=substr($sourceVersion.'-C1',0,40);
+   $newTitle=trim((string)$pkg['title']).' – Cập nhật';
+   $scope=trim((string)($pkg['scope_description']??''));
+   $changeLines=[];foreach($updates as $u)$changeLines[]=$u['doc_code'].' · '.$u['drawing_title'].' ('.$u['snapshot_revision'].' → '.$u['current_revision'].')';
+   $scopeUpdate="Gói cập nhật từ gói đã phát hành ".$pkg['package_code'].". Bản vẽ thay đổi:\n".implode("\n",$changeLines);
+   $newScope=$scope!==''?$scope."\n\n".$scopeUpdate:$scopeUpdate;
+   $db->prepare("INSERT INTO design_release_packages(project_id,project_area_id,project_building_id,project_stage_id,project_consultant_id,package_version,package_code,title,purpose,purpose_detail,issuing_discipline_id,design_stage,scope_description,basis_notes,implementation_status,implementation_notes,recipient_type,recipient_name,status,created_by) VALUES(?,?,?,?,?,?, 'PENDING',?,?,?,?,?,?,?,?,?,?,?,'draft',?)")
+    ->execute([$pid,$pkg['project_area_id'],$pkg['project_building_id'],$pkg['project_stage_id'],$pkg['project_consultant_id'],$newVersion,$newTitle,$pkg['purpose'],$pkg['purpose_detail'],$pkg['issuing_discipline_id'],$pkg['design_stage'],$newScope,$pkg['basis_notes'],$pkg['implementation_status'],$pkg['implementation_notes'],$pkg['recipient_type'],$pkg['recipient_name'],$userId]);
+   $newId=(int)$db->lastInsertId();$newCode='PH-'.date('Ymd').'-'.str_pad((string)$newId,5,'0',STR_PAD_LEFT);
+   $db->prepare('UPDATE design_release_packages SET package_code=? WHERE id=?')->execute([$newCode,$newId]);
+   $db->prepare('INSERT INTO design_release_package_disciplines(package_id,discipline_id,created_by) SELECT ?,discipline_id,? FROM design_release_package_disciplines WHERE package_id=?')->execute([$newId,$userId,$id]);
+   $db->prepare("INSERT INTO design_release_package_discipline_progress(package_id,discipline_id,status) SELECT ?,discipline_id,'pending' FROM design_release_package_disciplines WHERE package_id=?")->execute([$newId,$newId]);
+   $db->prepare("INSERT INTO design_release_recipients(package_id,recipient_kind,discipline_id,directory_unit_id,directory_member_id,organization_name,snapshot_unit_name,recipient_note,snapshot_contact_name,snapshot_email,snapshot_phone,snapshot_role_title,email_status,email_sent_at,email_error,public_link_email_status,public_link_email_sent_at,public_link_email_error)
+      SELECT ?,recipient_kind,discipline_id,directory_unit_id,directory_member_id,organization_name,snapshot_unit_name,recipient_note,snapshot_contact_name,snapshot_email,snapshot_phone,snapshot_role_title,'not_sent',NULL,'','awaiting_public_link',NULL,'' FROM design_release_recipients WHERE package_id=?")->execute([$newId,$id]);
+   $updateMap=[];foreach($updates as $u)$updateMap[(int)$u['package_item_id']]=$u;
+   $oldItemsQ=$db->prepare('SELECT * FROM design_release_package_items WHERE package_id=? ORDER BY id');$oldItemsQ->execute([$id]);$oldItems=$oldItemsQ->fetchAll();
+   $insertItem=$db->prepare('INSERT INTO design_release_package_items(package_id,document_id,document_file_id,snapshot_doc_code,snapshot_title,snapshot_stage,snapshot_discipline,snapshot_revision,snapshot_file_name,snapshot_onedrive_url,item_role,item_note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+   foreach($oldItems as $oldItem){
+    $oldItemId=(int)$oldItem['id'];$replacement=$updateMap[$oldItemId]??null;
+    if($replacement){
+     $fileId=(int)$replacement['current_file_id'];$revision=(string)$replacement['current_revision'];$fileName=(string)$replacement['current_file_name'];$fileUrl=(string)$replacement['current_onedrive_url'];
+     $docCode=(string)$replacement['doc_code'];$docTitle=(string)$replacement['drawing_title'];$docStage=(string)$replacement['stage'];$docDiscipline=(string)$replacement['discipline'];
+    }else{
+     $fileId=(int)$oldItem['document_file_id'];$revision=(string)$oldItem['snapshot_revision'];$fileName=(string)$oldItem['snapshot_file_name'];$fileUrl=(string)$oldItem['snapshot_onedrive_url'];
+     $docCode=(string)$oldItem['snapshot_doc_code'];$docTitle=(string)$oldItem['snapshot_title'];$docStage=(string)$oldItem['snapshot_stage'];$docDiscipline=(string)$oldItem['snapshot_discipline'];
+    }
+    $insertItem->execute([$newId,(int)$oldItem['document_id'],$fileId,$docCode,$docTitle,$docStage,$docDiscipline,$revision,$fileName,$fileUrl,$oldItem['item_role'],$oldItem['item_note']]);
+    $newItemId=(int)$db->lastInsertId();
+    $refQ=$db->prepare('INSERT INTO design_release_item_references(package_item_id,referenced_document_id,referenced_document_file_id,snapshot_doc_code,snapshot_title,snapshot_discipline,snapshot_revision,relationship_note) SELECT ?,referenced_document_id,referenced_document_file_id,snapshot_doc_code,snapshot_title,snapshot_discipline,snapshot_revision,relationship_note FROM design_release_item_references WHERE package_item_id=?');
+    $refQ->execute([$newItemId,$oldItemId]);
+    if(!$replacement){
+     $copyFiles=$db->prepare("INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,onedrive_permission_id,public_share_url,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision)
+       SELECT ?,document_file_id,source_editable_id,onedrive_item_id,'',NULL,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision FROM design_release_package_item_files WHERE package_item_id=?");
+     $copyFiles->execute([$newItemId,$oldItemId]);
+    }else{
+     $ext=strtolower(pathinfo($fileName,PATHINFO_EXTENSION));$role=$ext==='pdf'?'pdf':(in_array($ext,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other');
+     $fileMetaQ=$db->prepare('SELECT onedrive_item_id FROM document_files WHERE id=?');$fileMetaQ->execute([$fileId]);$driveId=(string)$fileMetaQ->fetchColumn();
+     $db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,NULL,?,?,?,?,?)')->execute([$newItemId,$fileId,$driveId,$role,$fileName,$fileUrl,$revision]);
+     $editableQ=$db->prepare('SELECT id,file_name,file_extension,onedrive_item_id,onedrive_url FROM document_file_editables WHERE document_file_id=? ORDER BY id');$editableQ->execute([$fileId]);
+     $editableInsert=$db->prepare('INSERT INTO design_release_package_item_files(package_item_id,document_file_id,source_editable_id,onedrive_item_id,file_role,snapshot_file_name,snapshot_onedrive_url,snapshot_revision) VALUES(?,?,?,?,?,?,?,?)');
+     foreach($editableQ->fetchAll() as $ef){$ee=strtolower((string)$ef['file_extension']);$er=in_array($ee,['dwg','dxf','dgn','rvt','rfa','ifc','skp','pln','pla','3dm','step','stp','iges','igs'],true)?'cad':'other';$editableInsert->execute([$newItemId,$fileId,(int)$ef['id'],(string)$ef['onedrive_item_id'],$er,(string)$ef['file_name'],(string)$ef['onedrive_url'],$revision]);}
+    }
+   }
+   $sourceRefItems=[];foreach($oldItems as $oi)$sourceRefItems[]=['snapshot_doc_code'=>$oi['snapshot_doc_code'],'snapshot_title'=>$oi['snapshot_title'],'snapshot_stage'=>$oi['snapshot_stage'],'snapshot_discipline'=>$oi['snapshot_discipline'],'snapshot_revision'=>$oi['snapshot_revision'],'snapshot_file_name'=>$oi['snapshot_file_name']];
+   $snapshotJson=json_encode($sourceRefItems,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+   $db->prepare("INSERT INTO design_release_package_references(package_id,referenced_package_id,snapshot_package_code,snapshot_title,snapshot_package_version,snapshot_consultant,snapshot_purpose,snapshot_discipline,snapshot_design_stage,snapshot_scope,snapshot_basis_notes,snapshot_released_at,snapshot_items_json,relationship_note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    ->execute([$newId,$id,$pkg['package_code'],$pkg['title'],$sourceVersion,(string)($pkg['consultant_name']??''),$pkg['purpose'],(string)($pkg['issuing_discipline']??''),$pkg['design_stage'],$pkg['scope_description'],$pkg['basis_notes'],$pkg['released_at'],$snapshotJson,'Gói nguồn được cập nhật; giữ nguyên snapshot phát hành trước đó.']);
+   $db->prepare('UPDATE design_release_update_assessments SET update_package_id=? WHERE package_id=? AND status=\\'needs_update\\' AND update_package_id IS NULL')->execute([$newId,$id]);
+   $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_draft_created','','draft',?,?)")->execute([$newId,$userId,'Tạo từ gói nguồn '.$pkg['package_code'].'; thay mới '.count($updates).' bản vẽ: '.implode(', ',array_slice($changeLines,0,12))]);
+   $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_draft_created','released','released',?,?)")->execute([$id,$userId,'Đã tạo bản nháp cập nhật '.$newCode.' từ gói này. Snapshot gói phát hành cũ không thay đổi.']);
+   $db->commit();
+   try{$leadQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");$leadQ->execute([$pid]);$targets=array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN));$specialQ=$db->prepare("SELECT DISTINCT user_id FROM project_user_roles WHERE project_id=? AND role_key='specialist' AND active=1 AND discipline_id IN (SELECT discipline_id FROM design_release_package_disciplines WHERE package_id=?)");$specialQ->execute([$pid,$newId]);$targets=array_values(array_unique(array_merge($targets,array_map('intval',$specialQ->fetchAll(PDO::FETCH_COLUMN)))));qltk_create_project_notifications($db,$pid,'action_required','Đã tạo bản nháp cập nhật '.$newCode,'Gói '.$newCode.' được tạo từ gói đã phát hành '.$pkg['package_code'].'. Vui lòng rà soát danh sách bản vẽ phiên bản mới.','release_packages.php?project_id='.$pid.'&package_id='.$newId,$targets,'release_package',$newId);}catch(Throwable $notifyError){error_log('[QLTK_RELEASE_UPDATE_DRAFT_NOTIFY] '.$notifyError->getMessage());}
+   $_SESSION['release_package_notice']='Đã tạo bản nháp '.$newCode.' từ gói '.$pkg['package_code'].'. Các bản vẽ đã được thay bằng CURRENT mới nhất; bạn có thể rà soát và điều chỉnh trước khi trình duyệt.';
+   header('Location: release_packages.php?project_id='.$pid.'&package_id='.$newId);exit;
+  }
   if($action==='request_cancel'){
    $reason=trim((string)($_POST['cancel_reason']??''));
    if($reason==='')rp_fail('Bắt buộc ghi lý do đề xuất hủy gói.');
