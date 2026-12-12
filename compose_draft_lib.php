@@ -178,6 +178,19 @@ function ucd_upload_input_file(array $file, string $kind, string $draftFolderId,
     return qltk_od_upload_to_folder($tmp,$targetName,$draftFolderId,$od);
 }
 
+/** Return a draft-owned OneDrive item only when it still exists in the expected folder. */
+function ucd_get_draft_item_status(string $itemId,string $folderId,array $od): array {
+    if($itemId===''||$folderId==='')return [];
+    $token=qltk_od_token($od);
+    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,webUrl,parentReference,file';
+    $result=qltk_od_http($url,['Authorization: Bearer '.$token['access_token']],null,'GET',true);
+    if((int)($result['status']??0)===404)return [];
+    $item=$result['json']??[];
+    if((string)($item['parentReference']['id']??'')!==$folderId) return [];
+    if(empty($item['id']))return [];
+    return $item;
+}
+
 function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array $post, array $files, array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);
     ucd_validate_scope($db,$userId,$isAdmin,$draft);
@@ -199,7 +212,9 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     if(!empty($post['direct_prepare_only'])){
         return ['draft_page_id'=>$pageId,'page_file_saved'=>false,'direct_upload_ready'=>true];
     }
-    if(empty($page['page_onedrive_item_id'])){
+    $replacePage=!empty($post['replace_page_file']);
+    $oldPageItemId=(string)($page['page_onedrive_item_id']??'');
+    if(empty($page['page_onedrive_item_id'])||$replacePage){
         $pageFile=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['page_file']??['error'=>UPLOAD_ERR_NO_FILE]);
         $tmp=(string)($pageFile['tmp_name']??'');
         $fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp trang không phải PDF hợp lệ.');
@@ -208,6 +223,12 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
         $pageSha=hash_file('sha256',$tmp)?:'';
         $db->prepare('UPDATE compose_draft_pages SET page_file_name=?,page_file_size=?,page_file_sha256=?,page_onedrive_item_id=?,page_onedrive_url=? WHERE id=?')
            ->execute([(string)($pageUploaded['name']??$pageStored),(int)($pageUploaded['size']??$pageFile['size']),$pageSha,(string)($pageUploaded['id']??''),(string)($pageUploaded['webUrl']??''),$pageId]);
+        // Replace the old item only after the new upload and DB link are confirmed.
+        $newPageItemId=(string)($pageUploaded['id']??'');
+        if($replacePage&&$oldPageItemId!==''&&$oldPageItemId!==$newPageItemId){
+            try{$token=qltk_od_token($od);qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($oldPageItemId),['Authorization: Bearer '.$token['access_token']],null,'DELETE',true);}
+            catch(Throwable $cleanupError){error_log('QLTK replaced draft PDF cleanup: '.$cleanupError->getMessage());}
+        }
         if($isWholePdf){
             $sourceQ=$db->prepare('SELECT id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');
             $sourceQ->execute([$draftId,$group]);$sourceId=(int)$sourceQ->fetchColumn();
@@ -288,7 +309,9 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
     $group=trim((string)($post['source_group_key']??''));$sourceName=basename((string)($post['source_name']??''));$pageCount=(int)($post['page_count']??0);
     if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
     $q=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetch();
-    if($existing&&!empty($existing['onedrive_item_id']))return ['saved'=>true,'already_saved'=>true];
+    $replaceSource=!empty($post['replace_source_file']);
+    $oldSourceItemId=(string)($existing['onedrive_item_id']??'');
+    if($existing&&!empty($existing['onedrive_item_id'])&&!$replaceSource)return ['saved'=>true,'already_saved'=>true];
     $file=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['source_pdf']??['error'=>UPLOAD_ERR_NO_FILE]);
     if((int)($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail('Chưa nhận được PDF nguồn.');$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')ucd_fail('Tệp nguồn không phải PDF hợp lệ.');
     $original=basename((string)$file['name']);$stored='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
@@ -296,6 +319,11 @@ function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $p
     if($existing){
         $ins=$db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?');
         $ins->execute([$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),(int)$existing['id']]);
+        $newSourceItemId=(string)($uploaded['id']??'');
+        if($replaceSource&&$oldSourceItemId!==''&&$oldSourceItemId!==$newSourceItemId){
+            try{$token=qltk_od_token($od);qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($oldSourceItemId),['Authorization: Bearer '.$token['access_token']],null,'DELETE',true);}
+            catch(Throwable $cleanupError){error_log('QLTK replaced draft source cleanup: '.$cleanupError->getMessage());}
+        }
     }else{
         $ins=$db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)');
         $ins->execute([$draftId,$group,$sourceName?:$original,$pageCount,(string)($uploaded['name']??$stored),(int)($uploaded['size']??$file['size']),hash_file('sha256',$tmp)?:'',(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
@@ -390,7 +418,15 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od
     $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.file_sha256 AS source_file_sha256,s.file_name AS source_stored_name,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.source_group_key,p.source_page_no');
     $q->execute([$draftId]);$pages=$q->fetchAll();
     foreach($pages as &$page){
-        $e=$db->prepare('SELECT id,original_filename,file_extension,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$e->execute([(int)$page['id']]);$page['editables']=$e->fetchAll();$page['thumbnail_url']=ucd_od_thumbnail_url((string)($page['page_onedrive_item_id']??''),$od);
+        $pageItem=ucd_get_draft_item_status((string)($page['page_onedrive_item_id']??''),(string)$draft['onedrive_folder_id'],$od);
+        $page['page_file_exists']=!empty($pageItem['id']);
+        $page['page_file_name_actual']=(string)($pageItem['name']??'');
+        $sourceItem=ucd_get_draft_item_status((string)($page['source_item_id']??''),(string)$draft['onedrive_folder_id'],$od);
+        $page['source_file_exists']=!empty($sourceItem['id']);
+        $e=$db->prepare('SELECT id,original_filename,file_extension,file_size,onedrive_url,onedrive_item_id FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$e->execute([(int)$page['id']]);$editables=$e->fetchAll();
+        foreach($editables as &$editable){$editableItem=ucd_get_draft_item_status((string)$editable['onedrive_item_id'],(string)$draft['onedrive_folder_id'],$od);$editable['exists']=!empty($editableItem['id']);}unset($editable);
+        $page['editables']=$editables;
+        $page['thumbnail_url']=$page['page_file_exists']?ucd_od_thumbnail_url((string)($page['page_onedrive_item_id']??''),$od):'';
     }unset($page);
     return ['draft'=>$draft,'pages'=>$pages];
 }
