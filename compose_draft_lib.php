@@ -216,6 +216,10 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     }
     $replacePage=!empty($post['replace_page_file']);
     $oldPageItemId=(string)($page['page_onedrive_item_id']??'');
+    if($oldPageItemId!==''&&!$replacePage){
+        $existingPageItem=ucd_get_draft_item_status($oldPageItemId,(string)$draft['onedrive_folder_id'],$od);
+        if(empty($existingPageItem['id']))ucd_fail('PDF trang đã mất hoặc không còn trong thư mục bản nháp trên OneDrive. Hãy chọn lại PDF cho đúng trang rồi lưu nháp.');
+    }
     if(empty($page['page_onedrive_item_id'])||$replacePage){
         $pageFile=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['page_file']??['error'=>UPLOAD_ERR_NO_FILE]);
         $tmp=(string)($pageFile['tmp_name']??'');
