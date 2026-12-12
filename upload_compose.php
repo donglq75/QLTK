@@ -659,7 +659,10 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
       draftState.textContent='Đang đối chiếu PDF nguồn…';
       const bytes=await file.arrayBuffer(),pdf=await PDFLib.PDFDocument.load(bytes),count=pdf.getPageCount();
       if(count!==meta.pageCount)throw new Error('Số trang không khớp PDF nguồn trong bản nháp.');
-      if(meta.sourceItemId){
+      if(!meta.splitPages){
+       // Whole-PDF mode stores the page and source as the same OneDrive item.
+       // Let saveDraftAll upload it once and refresh both database links together.
+      }else if(meta.sourceItemId){
        const verify=new FormData();verify.append('action','verify_draft_source');verify.append('csrf',csrf);verify.append('draft_id',activeDraftId);verify.append('source_group_key',groupKey);verify.append('page_count',count);verify.append('source_pdf',file,file.name);await postCompose(verify);
       }else{
        const saveSource=new FormData();saveSource.append('action','save_draft_source');saveSource.append('csrf',csrf);saveSource.append('draft_id',activeDraftId);saveSource.append('source_group_key',groupKey);saveSource.append('source_name',meta.name);saveSource.append('page_count',count);if(meta.replaceSource)saveSource.append('replace_source_file','1');saveSource.append('source_pdf',file,file.name);await postCompose(saveSource);
