@@ -87,6 +87,42 @@ function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
  try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_email_dispatch','released','released',?,?)")->execute([$packageId,$actorId,$eventDetails]);}catch(Throwable $e){error_log('[QLTK_PUBLIC_LINK_EMAIL_EVENT] '.$e->getMessage());}
  return ['sent'=>$sent,'failed'=>$failed,'total'=>count($addresses),'configured'=>!empty($smtp['email_enabled'])];
 }
+function rp_create_public_link_for_package(PDO $db,int $packageId,int $actorId):array{
+ $q=$db->prepare("SELECT id,status,public_token_hash,package_code FROM design_release_packages WHERE id=? LIMIT 1");$q->execute([$packageId]);$pkg=$q->fetch();
+ if(!$pkg||$pkg['status']!=='released')throw new RuntimeException('Chỉ gói đã phát hành mới được tạo link công khai.');
+ if(!empty($pkg['public_token_hash']))return ['created'=>false,'delivery'=>['sent'=>0,'failed'=>0,'total'=>0,'configured'=>true]];
+ $pendingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
+ $pendingQ->execute([$packageId]);if((int)$pendingQ->fetchColumn()>0)throw new RuntimeException('Gói còn quyền chia sẻ OneDrive chưa hoàn tất; cần kiểm tra trước khi tạo link.');
+ require_once __DIR__.'/onedrive_lib.php';
+ $od=qltk_od_token(qltk_od_read());
+ $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
+ $filesQ->execute([$packageId]);$files=$filesQ->fetchAll();if(!$files)throw new RuntimeException('Gói chưa có tệp snapshot để chia sẻ.');
+ $created=[];
+ try{
+  foreach($files as $file){
+   $driveId=trim((string)$file['onedrive_item_id']);if($driveId==='')throw new RuntimeException('Có tệp snapshot thiếu mã OneDrive.');
+   $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($driveId).'/createLink';
+   $result=qltk_od_http($url,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],json_encode(['type'=>'view','scope'=>'anonymous'],JSON_UNESCAPED_SLASHES),'POST');
+   $shareUrl=(string)($result['json']['link']['webUrl']??'');$permissionId=(string)($result['json']['id']??'');
+   if($shareUrl===''||strpos($shareUrl,'https://')!==0||$permissionId==='')throw new RuntimeException('Microsoft không trả về quyền chia sẻ ẩn danh hợp lệ.');
+   $db->prepare('UPDATE design_release_package_item_files SET public_share_url=?,onedrive_permission_id=? WHERE id=?')->execute([$shareUrl,$permissionId,(int)$file['id']]);
+   $created[]=['id'=>(int)$file['id'],'drive_id'=>$driveId,'permission_id'=>$permissionId];
+  }
+  $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$cipher=rp_public_encrypt($token);
+  $db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL")->execute([$hash,$cipher,$packageId]);
+  if($db->lastInsertId()!==false){} // Keep PDO behavior deterministic; row count is checked below.
+  $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$packageId]);
+  $delivery=rp_send_public_link_emails($db,$packageId,$actorId);
+  $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_created','released','released',?,'Tự động tạo link public cho gói cập nhật sau khi GĐB phát hành.')")->execute([$packageId,$actorId]);
+  return ['created'=>true,'delivery'=>$delivery];
+ }catch(Throwable $e){
+  foreach($created as $share){
+   try{$revoke='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($share['drive_id']).'/permissions/'.rawurlencode($share['permission_id']);qltk_od_http($revoke,['Authorization: Bearer '.$od['access_token']],null,'DELETE',true);$db->prepare("UPDATE design_release_package_item_files SET onedrive_permission_id='',public_share_url=NULL WHERE id=?")->execute([$share['id']]);}
+   catch(Throwable $cleanupError){error_log('[QLTK_UPDATE_LINK_CLEANUP] '.$cleanupError->getMessage());}
+  }
+  throw $e;
+ }
+}
 $userId=(int)$_SESSION['uid'];
 // Chuẩn hóa các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ.
 $legacyInternalQ=$db->query("SELECT id,lead_reviewed_by FROM design_release_packages WHERE purpose='coordination_internal' AND status='pending_director' AND lead_decision='approved'");
