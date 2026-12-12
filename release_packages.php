@@ -61,7 +61,7 @@ function rp_public_url(string $token):string{
  return $scheme.'://'.$host.$basePath.'/public_release.php?t='.$token;
 }
 function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
- $q=$db->prepare("SELECT rp.public_token_ciphertext,rp.package_code,rp.title,rp.purpose,rp.released_at,p.code project_code,p.name project_name FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id WHERE rp.id=? AND rp.status='released' LIMIT 1");
+ $q=$db->prepare("SELECT rp.public_token_ciphertext,rp.package_code,rp.title,rp.purpose,rp.released_at,p.code project_code,p.name project_name,(SELECT oldp.package_code FROM design_release_update_assessments ua JOIN design_release_packages oldp ON oldp.id=ua.package_id WHERE ua.update_package_id=rp.id ORDER BY ua.id LIMIT 1) source_package_code,(SELECT GROUP_CONCAT(CONCAT(d.doc_code,' (',oldf.revision,' → ',nf.revision,')') ORDER BY d.doc_code SEPARATOR '; ') FROM design_release_update_assessments ua JOIN design_release_package_items i ON i.id=ua.package_item_id JOIN documents d ON d.id=i.document_id JOIN document_files oldf ON oldf.id=ua.old_document_file_id JOIN document_files nf ON nf.id=ua.new_document_file_id WHERE ua.update_package_id=rp.id) update_drawings FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id WHERE rp.id=? AND rp.status='released' LIMIT 1");
  $q->execute([$packageId]);$pkg=$q->fetch();if(!$pkg||empty($pkg['public_token_ciphertext']))throw new RuntimeException('Gói chưa có link public đang hoạt động.');
  $token=rp_public_decrypt((string)$pkg['public_token_ciphertext']);if($token==='')throw new RuntimeException('Không giải mã được link public. Hãy khôi phục mã link trước khi gửi email.');
  $publicUrl=rp_public_url($token);$smtp=qltk_smtp_read_config();$sent=0;$failed=0;$addresses=[];
@@ -75,7 +75,8 @@ function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
    $address=(string)$address;if(!filter_var($address,FILTER_VALIDATE_EMAIL))continue;
    $db->prepare("UPDATE design_release_recipients SET public_link_email_status='sending',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND snapshot_email=? AND public_link_email_status IN ('not_sent','failed','awaiting_public_link','not_configured')")->execute([$packageId,$address]);
    try{
-    $body="Kính gửi Quý Anh/Chị,\r\n\r\nQLTK thông báo gói hồ sơ thiết kế đã được phê duyệt và phát hành.\r\nDự án: ".(string)$pkg['project_code']." · ".(string)$pkg['project_name']."\r\nMã gói: ".(string)$pkg['package_code']."\r\nTên gói: ".(string)$pkg['title']."\r\nMục đích: ".($purposeLabels[(string)$pkg['purpose']]??(string)$pkg['purpose'])."\r\nThời điểm phát hành: ".(string)$pkg['released_at']."\r\n\r\nLiên kết xem/tải hồ sơ (không cần tài khoản QLTK):\r\n".$publicUrl."\r\n\r\nLưu ý: Link này có thể được thu hồi bởi Ban QLTK; vui lòng không chuyển tiếp ngoài các đơn vị liên quan.\r\n\r\nTrân trọng,\r\nQLTK - Quản lý thiết kế";
+    $updateInfo=!empty($pkg['source_package_code'])?"\r\nĐây là phiên bản cập nhật của gói: ".(string)$pkg['source_package_code']."\r\nBản vẽ cập nhật: ".(string)($pkg['update_drawings']??'Xem danh mục trong gói mới')."":"";
+    $body="Kính gửi Quý Anh/Chị,\r\n\r\nQLTK thông báo gói hồ sơ thiết kế đã được phê duyệt và phát hành.".$updateInfo."\r\nDự án: ".(string)$pkg['project_code']." · ".(string)$pkg['project_name']."\r\nMã gói: ".(string)$pkg['package_code']."\r\nTên gói: ".(string)$pkg['title']."\r\nMục đích: ".($purposeLabels[(string)$pkg['purpose']]??(string)$pkg['purpose'])."\r\nThời điểm phát hành: ".(string)$pkg['released_at']."\r\n\r\nLiên kết xem/tải hồ sơ (không cần tài khoản QLTK):\r\n".$publicUrl."\r\n\r\nLưu ý: Link này có thể được thu hồi bởi Ban QLTK; vui lòng không chuyển tiếp ngoài các đơn vị liên quan.\r\n\r\nTrân trọng,\r\nQLTK - Quản lý thiết kế";
     qltk_smtp_send_email($smtp,$address,'QLTK · Link gói phát hành '.$pkg['package_code'].' · '.$pkg['title'],$body);
     $db->prepare("UPDATE design_release_recipients SET public_link_email_status='sent',public_link_email_sent_at=NOW(),public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND snapshot_email=?")->execute([$packageId,$address]);$sent++;
    }catch(Throwable $mailError){
@@ -86,6 +87,44 @@ function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
  $eventDetails='Email link thành công: '.$sent.'; lỗi: '.$failed.'; tổng địa chỉ đủ điều kiện: '.count($addresses).(empty($smtp['email_enabled'])?'; SMTP chưa bật.':'');
  try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_email_dispatch','released','released',?,?)")->execute([$packageId,$actorId,$eventDetails]);}catch(Throwable $e){error_log('[QLTK_PUBLIC_LINK_EMAIL_EVENT] '.$e->getMessage());}
  return ['sent'=>$sent,'failed'=>$failed,'total'=>count($addresses),'configured'=>!empty($smtp['email_enabled'])];
+}
+function rp_create_public_link_for_package(PDO $db,int $packageId,int $actorId):array{
+ $q=$db->prepare("SELECT id,status,public_token_hash,package_code FROM design_release_packages WHERE id=? LIMIT 1");$q->execute([$packageId]);$pkg=$q->fetch();
+ if(!$pkg||$pkg['status']!=='released')throw new RuntimeException('Chỉ gói đã phát hành mới được tạo link công khai.');
+ if(!empty($pkg['public_token_hash']))return ['created'=>false,'delivery'=>rp_send_public_link_emails($db,$packageId,$actorId)];
+ $pendingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
+ $pendingQ->execute([$packageId]);if((int)$pendingQ->fetchColumn()>0)throw new RuntimeException('Gói còn quyền chia sẻ OneDrive chưa hoàn tất; cần kiểm tra trước khi tạo link.');
+ require_once __DIR__.'/onedrive_lib.php';
+ $od=qltk_od_token(qltk_od_read());
+ $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
+ $filesQ->execute([$packageId]);$files=$filesQ->fetchAll();if(!$files)throw new RuntimeException('Gói chưa có tệp snapshot để chia sẻ.');
+ $created=[];$createdTokenHash='';$linkActivated=false;
+ try{
+  foreach($files as $file){
+   $driveId=trim((string)$file['onedrive_item_id']);if($driveId==='')throw new RuntimeException('Có tệp snapshot thiếu mã OneDrive.');
+   $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($driveId).'/createLink';
+   $result=qltk_od_http($url,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],json_encode(['type'=>'view','scope'=>'anonymous'],JSON_UNESCAPED_SLASHES),'POST');
+   $shareUrl=(string)($result['json']['link']['webUrl']??'');$permissionId=(string)($result['json']['id']??'');
+   if($shareUrl===''||strpos($shareUrl,'https://')!==0||$permissionId==='')throw new RuntimeException('Microsoft không trả về quyền chia sẻ ẩn danh hợp lệ.');
+   $db->prepare('UPDATE design_release_package_item_files SET public_share_url=?,onedrive_permission_id=? WHERE id=?')->execute([$shareUrl,$permissionId,(int)$file['id']]);
+   $created[]=['id'=>(int)$file['id'],'drive_id'=>$driveId,'permission_id'=>$permissionId];
+  }
+  $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$cipher=rp_public_encrypt($token);
+  $tokenUpdate=$db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL");$tokenUpdate->execute([$hash,$cipher,$packageId]);if($tokenUpdate->rowCount()!==1)throw new RuntimeException('Gói vừa được cấp link bởi thao tác khác; hãy tải lại trang.');$createdTokenHash=$hash;$linkActivated=true;
+  $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$packageId]);
+  $delivery=rp_send_public_link_emails($db,$packageId,$actorId);
+  try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_created','released','released',?,'Tự động tạo link public cho gói cập nhật sau khi GĐB phát hành.')")->execute([$packageId,$actorId]);}catch(Throwable $eventError){error_log('[QLTK_UPDATE_LINK_EVENT] '.$eventError->getMessage());}
+  return ['created'=>true,'delivery'=>$delivery];
+ }catch(Throwable $e){
+  if(!$linkActivated){
+   if($createdTokenHash!=='')$db->prepare('UPDATE design_release_packages SET public_token_hash=NULL,public_token_ciphertext=NULL,public_link_revoked_at=NOW() WHERE id=? AND public_token_hash=?')->execute([$packageId,$createdTokenHash]);
+   foreach($created as $share){
+   try{$revoke='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($share['drive_id']).'/permissions/'.rawurlencode($share['permission_id']);qltk_od_http($revoke,['Authorization: Bearer '.$od['access_token']],null,'DELETE',true);$db->prepare("UPDATE design_release_package_item_files SET onedrive_permission_id='',public_share_url=NULL WHERE id=?")->execute([$share['id']]);}
+   catch(Throwable $cleanupError){error_log('[QLTK_UPDATE_LINK_CLEANUP] '.$cleanupError->getMessage());}
+   }
+  }
+  throw $e;
+ }
 }
 $userId=(int)$_SESSION['uid'];
 // Chuẩn hóa các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ.
@@ -690,10 +729,15 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
       'release_packages.php?project_id='.$pid.'&package_id='.$id,[(int)$pkg['created_by']],'release_package',$id);
     }
    } catch(Throwable $notifyError) { error_log('[QLTK_IN_APP_PACKAGE_DIRECTOR] '.$notifyError->getMessage()); }
+   $autoLinkNote='';
    if($decision==='approved'){
-    // Email có link được gửi ở bước tạo/khôi phục link public, không gửi email thiếu link tại bước duyệt.
+    $isUpdateQ=$db->prepare('SELECT id FROM design_release_update_assessments WHERE update_package_id=? LIMIT 1');$isUpdateQ->execute([$id]);$isUpdatePackage=(bool)$isUpdateQ->fetchColumn();
+    if($isUpdatePackage){
+     try{$autoLinkResult=rp_create_public_link_for_package($db,$id,$userId);$delivery=$autoLinkResult['delivery'];$autoLinkNote=' Đã tự động tạo link phiên bản mới và gửi email tới '.$delivery['sent'].' đầu mối'.($delivery['failed']?' (lỗi '.$delivery['failed'].')':'').(empty($delivery['configured'])?'; SMTP chưa bật.':' .');}
+     catch(Throwable $linkError){$autoLinkNote=' Chưa tạo được link public tự động; gói đã phát hành nhưng cần kiểm tra OneDrive và tạo link thủ công. Lỗi: '.$linkError->getMessage();error_log('[QLTK_AUTO_UPDATE_PUBLIC_LINK] package='.$id.' '.$linkError->getMessage());}
+    }
    }
-   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot. Sau khi tạo link public, QLTK sẽ tự gửi email kèm link tới các đầu mối Ban/đơn vị nhận.':'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
+   $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot.'.$autoLinkNote:'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   rp_fail('Thao tác không hợp lệ.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();if(($action??'')==='create_package'&&$e instanceof PDOException&&$rpCreateStep!=='')$error='Lỗi SQL tại bước '.$rpCreateStep.': '.$e->getMessage();}
