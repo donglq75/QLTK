@@ -397,7 +397,7 @@ if($canUpload){
 <label id="splitPdfLabel" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" checked style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
 <input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote" id="uploadFileHint">Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
 <p class="scrollnote" id="uploadProcessHint">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
-<div class="draft-panel"><h3>Bản nháp</h3><p class="scrollnote">Lưu hồ sơ đang soạn lên OneDrive để có thể mở lại và tiếp tục sau.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="saveDraft" class="secondary" disabled>Lưu nháp</button><button type="button" id="openDrafts" class="secondary">Mở nháp</button><button type="button" id="addSourcePdf" class="secondary" disabled>Bổ sung PDF nguồn</button></div><span id="draftState" class="muted"></span><div id="draftList" class="draft-list" hidden></div><div id="draftRecovery" class="draft-recovery" hidden></div></div><div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
+<div class="draft-panel"><h3>Bản nháp</h3><p class="scrollnote">Lưu hồ sơ đang soạn lên OneDrive để có thể mở lại và tiếp tục sau.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="saveDraft" class="secondary" disabled>Lưu nháp</button><button type="button" id="openDrafts" class="secondary">Danh sách nháp</button><button type="button" id="addSourcePdf" class="secondary" disabled>Bổ sung PDF nguồn</button></div><span id="draftState" class="muted"></span><div id="draftList" class="draft-list" hidden></div><div id="draftRecovery" class="draft-recovery" hidden></div></div><div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
 <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px"><button type="button" id="uploadAll" disabled>Gửi hồ sơ</button><span id="overallState" class="muted" role="status" aria-live="polite"></span></div>
 </section>
 <?php endif?>
@@ -426,7 +426,7 @@ if($canUpload){
   const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:Number(bundle.pageNo||0),pageCount:Number(bundle.pageCount||0),wholePdf:!!bundle.wholePdf,sourceIndex:bundle.sourceIndex,sourceMeta:sourceMeta})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   const constructionScope=document.getElementById('scope_type').value==='construction';
-  row.innerHTML='<div class="thumb"><span class="muted">'+(constructionScope?'Bộ hồ sơ':'Trang '+(idx+1))+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>'+(constructionScope?'Tên bộ hồ sơ *':'Tên bản vẽ ngắn gọn *')+'<input class="ptitle" maxlength="80" placeholder="'+(constructionScope?'VD: Shop Drawing hệ thống điều hòa':'VD: MB tầng 1')+'" required></label><label>'+(constructionScope?'Nội dung nhà thầu trình / comment':'Mô tả nội dung')+'<textarea class="pdesc" rows="2" placeholder="'+(constructionScope?'Tóm tắt nội dung trình, phạm vi và đề nghị KSTK xem xét':'Mô tả ngắn nội dung bản vẽ')+'"></textarea></label><label class="wide">'+(constructionScope?'Ghi chú / phản hồi cần lưu ý':'Thay đổi so với phiên bản trước')+'<textarea class="pchange" rows="2" placeholder="'+(constructionScope?'Ghi chú thêm (nếu có)':'VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước...')+'"></textarea></label><label class="wide">File nguồn / tài liệu kèm theo (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.psd,.ai,.indd,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể đính kèm nhiều file nguồn như DWG, PSD, RVT, IFC… Các file được lưu trên OneDrive và liên kết với phiên bản PDF này.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
+  row.innerHTML='<div class="thumb"><span class="muted">'+(constructionScope?'Bộ hồ sơ':'Trang '+(idx+1))+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>'+(constructionScope?'Tên bộ hồ sơ *':'Tên bản vẽ ngắn gọn *')+'<input class="ptitle" maxlength="80" placeholder="'+(constructionScope?'VD: Shop Drawing hệ thống điều hòa':'VD: MB tầng 1')+'" required></label><label>'+(constructionScope?'Nội dung nhà thầu trình / comment':'Mô tả nội dung')+'<textarea class="pdesc" rows="2" placeholder="'+(constructionScope?'Tóm tắt nội dung trình, phạm vi và đề nghị KSTK xem xét':'Mô tả ngắn nội dung bản vẽ')+'"></textarea></label><label class="wide">'+(constructionScope?'Ghi chú / phản hồi cần lưu ý':'Thay đổi so với phiên bản trước')+'<textarea class="pchange" rows="2" placeholder="'+(constructionScope?'Ghi chú thêm (nếu có)':'VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước...')+'"></textarea></label><label class="wide">File nguồn / tài liệu kèm theo (không bắt buộc)<input class="editable-input" type="file" multiple accept="*/*"><span class="scrollnote">Có thể đính kèm nhiều file nguồn như DWG, PSD, RVT, IFC… Có thể chọn file từ Recent hoặc duyệt thư mục trên Android. QLTK kiểm tra định dạng ở máy chủ; file được lưu trên OneDrive và liên kết với phiên bản PDF này.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div></div>';
   if(updateDocumentId){const titleInput=row.querySelector('.ptitle');titleInput.value=lockedTitle;titleInput.readOnly=true;titleInput.title='Tên bản vẽ được khóa theo định danh bản CURRENT';}rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
  }
  async function uploadPdfInChunks(file,draftId,onProgress){
@@ -571,7 +571,7 @@ if($canUpload){
     const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
     try{
      let result=null;
-     if(p.file&&!p.draftSaved){
+     if(p.file&&!p.draftSaved&&!p.draftPageId){
       const sf=new FormData();for(const [key,value] of fd.entries())sf.append(key,value);
       sf.set('action','create_draft_page_upload_session');sf.append('direct_prepare_only','1');sf.append('file_size',p.file.size);
       draftState.textContent='Đang tạo phiên tải trực tiếp lên OneDrive…';
@@ -581,7 +581,7 @@ if($canUpload){
       const done=new FormData();done.append('action','complete_direct_page_upload');done.append('csrf',csrf);done.append('draft_id',activeDraftId);done.append('draft_page_id',p.draftPageId);done.append('file_size',p.file.size);done.append('item_id',item.id);
       result=await postCompose(done);p.draftSaved=!!result.page_file_saved;
      }else{
-      if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
+      if(p.file&&!p.draftSaved){if(p.draftPageId)fd.append('replace_page_file','1');const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
       result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;
      }
      p.draftDirty=false;
@@ -633,20 +633,20 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    const groups={},existingByGroup={};
    result.pages.forEach((page,index)=>{
     let sourceMeta=groups[page.source_group_key];
-    if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_item_id,sourceSha256:page.source_file_sha256||'',sourceItemId:page.source_item_id||'',splitPages:!Boolean(Number(page.is_whole_pdf||0)),pageNos:new Set()};groups[page.source_group_key]=sourceMeta;existingByGroup[page.source_group_key]=[];}
+    if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_file_exists,replaceSource:!!page.source_item_id&&!page.source_file_exists,sourceSha256:page.source_file_sha256||'',sourceItemId:page.source_file_exists?(page.source_item_id||''):'',splitPages:!Boolean(Number(page.is_whole_pdf||0)),pageNos:new Set()};groups[page.source_group_key]=sourceMeta;existingByGroup[page.source_group_key]=[];}
     sourceMeta.pageNos.add(Number(page.source_page_no));
     const wholePdf=!!Number(page.is_whole_pdf||0);const row=addRow(null,wholePdf?(page.source_pdf_name||page.source_name||page.original_page_name)+' · PDF nguyên bộ ('+page.source_page_count+' trang)':(page.source_pdf_name||page.source_name||page.original_page_name)+' · trang '+page.source_page_no+'/'+page.source_page_count,{key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),wholePdf:wholePdf,sourceIndex:index,sourceMeta:sourceMeta});
     if(page.thumbnail_url){const thumbImg=document.createElement('img');thumbImg.src=page.thumbnail_url;thumbImg.alt='Xem trước trang '+page.source_page_no;thumbImg.loading='lazy';row.querySelector('.thumb').replaceChildren(thumbImg);}
-    const p=pages[pages.length-1];p.draftPageId=Number(page.id);
+    const p=pages[pages.length-1];p.draftPageId=Number(page.id);p.draftSaved=!!page.page_file_exists;
     if(!p.draftSaved&&!p.uploaded){
-     const recoverPage=document.createElement('label');recoverPage.className='wide';recoverPage.textContent='Bổ sung PDF trang đã tách (chưa lưu thành công)';
+     const recoverPage=document.createElement('label');recoverPage.className='wide';recoverPage.textContent='Chọn PDF trang (thiếu hoặc cần thay thế)';
      const pageInput=document.createElement('input');pageInput.type='file';pageInput.accept='application/pdf,.pdf';pageInput.className='page-pdf-recover';
-     pageInput.addEventListener('change',function(){p.file=pageInput.files&&pageInput.files[0]?pageInput.files[0]:null;p.originalPageName=p.file?p.file.name:p.originalPageName;p.draftDirty=true;});
+     pageInput.addEventListener('change',function(){p.file=pageInput.files&&pageInput.files[0]?pageInput.files[0]:null;if(p.file){p.originalPageName=p.file.name;p.draftSaved=false;p.draftDirty=true;row.querySelector('.page-state').textContent='Đã chọn PDF thay thế · nhấn Lưu nháp để đồng bộ lên OneDrive';}});
      recoverPage.appendChild(pageInput);row.querySelector('.page-fields').appendChild(recoverPage);
-    }p.draftSaved=!!page.page_onedrive_item_id;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
+    }p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
-    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(!p.draftSaved?'Thiếu PDF trang · cần bổ sung file đã tách':(!sourceMeta.draftSourceSaved?'Thiếu PDF gốc · cần bổ sung trước khi gửi':'Đã lưu nháp trên OneDrive · PDF sẵn sàng'));if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
-    if(page.editables&&page.editables.length){const saved=row.querySelector('.editable-saved');page.editables.forEach(x=>{const line=document.createElement('div');line.className='scrollnote';const a=document.createElement('a');a.href=x.onedrive_url||'#';a.target='_blank';a.rel='noopener';a.textContent=x.original_filename+' · '+Math.round(Number(x.file_size||0)/1024)+' KB';line.appendChild(a);saved.appendChild(line);});}
+    row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(!p.draftSaved?'Thiếu PDF trang · hãy chọn lại PDF trang này':(!sourceMeta.draftSourceSaved?'Thiếu PDF gốc · cần bổ sung trước khi gửi':'Đã xác minh PDF trang và PDF nguồn trên OneDrive'));if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
+    if(page.editables&&page.editables.length){const saved=row.querySelector('.editable-saved');page.editables.forEach(x=>{const line=document.createElement('div');line.className='scrollnote';if(x.exists){const a=document.createElement('a');a.href=x.onedrive_url||'#';a.target='_blank';a.rel='noopener';a.textContent=x.original_filename+' · '+Math.round(Number(x.file_size||0)/1024)+' KB';line.appendChild(a);}else{line.textContent='Thiếu file nguồn trên OneDrive: '+x.original_filename+' · hãy chọn lại trong ô File nguồn bên trên.';}saved.appendChild(line);});}
     existingByGroup[page.source_group_key].push({pageNo:Number(page.source_page_no),row:row});
    });
    Object.keys(groups).forEach(groupKey=>{
@@ -659,12 +659,15 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
       draftState.textContent='Đang đối chiếu PDF nguồn…';
       const bytes=await file.arrayBuffer(),pdf=await PDFLib.PDFDocument.load(bytes),count=pdf.getPageCount();
       if(count!==meta.pageCount)throw new Error('Số trang không khớp PDF nguồn trong bản nháp.');
-      if(meta.sourceItemId){
+      if(!meta.splitPages){
+       // Whole-PDF mode stores the page and source as the same OneDrive item.
+       // Let saveDraftAll upload it once and refresh both database links together.
+      }else if(meta.sourceItemId){
        const verify=new FormData();verify.append('action','verify_draft_source');verify.append('csrf',csrf);verify.append('draft_id',activeDraftId);verify.append('source_group_key',groupKey);verify.append('page_count',count);verify.append('source_pdf',file,file.name);await postCompose(verify);
       }else{
-       const saveSource=new FormData();saveSource.append('action','save_draft_source');saveSource.append('csrf',csrf);saveSource.append('draft_id',activeDraftId);saveSource.append('source_group_key',groupKey);saveSource.append('source_name',meta.name);saveSource.append('page_count',count);saveSource.append('source_pdf',file,file.name);await postCompose(saveSource);
+       const saveSource=new FormData();saveSource.append('action','save_draft_source');saveSource.append('csrf',csrf);saveSource.append('draft_id',activeDraftId);saveSource.append('source_group_key',groupKey);saveSource.append('source_name',meta.name);saveSource.append('page_count',count);if(meta.replaceSource)saveSource.append('replace_source_file','1');saveSource.append('source_pdf',file,file.name);await postCompose(saveSource);
       }
-      meta.sourceFile=file;meta.draftSourceSaved=true;meta.sourceItemId='saved';picker.dataset.sourceReady='1';
+      meta.sourceFile=file;meta.draftSourceSaved=true;meta.replaceSource=false;meta.sourceItemId='saved';picker.dataset.sourceReady='1';
       if(!meta.splitPages){
        const wholeIndex=pages.findIndex(p=>p.bundleKey===groupKey&&p.wholePdf);
        if(wholeIndex>=0){const wholePage=pages[wholeIndex];wholePage.file=file;wholePage.originalPageName=file.name;if(!wholePage.draftSaved)wholePage.draftDirty=true;wholePage.sourceMeta.sourceFile=file;wholePage.sourceMeta.draftSourceSaved=true;const wholeRow=rows.querySelector('[data-index="'+wholeIndex+'"]');wholeRow.querySelector('.page-state').textContent='Đã đối chiếu PDF nguyên bộ · nhấn Lưu bản nháp để lưu lại PDF';}
@@ -914,9 +917,34 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   const notReady=pending.find(row=>{const p=pages[Number(row.dataset.index)];return !p||!p.draftPageId||!p.draftSaved||!p.sourceMeta||!p.sourceMeta.draftSourceSaved;});
   if(notReady){const p=pages[Number(notReady.dataset.index)];overall.textContent='Chưa gửi: '+(p&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved?'PDF nguồn gốc chưa được lưu.':'PDF trang chưa được lưu.');return;}
   batchRunning=true;input.disabled=true;addButton.disabled=true;send.disabled=true;let sent=0;
-  try{for(let n=0;n<pending.length;n++){const row=pending[n],i=Number(row.dataset.index);if(pages[i]&&pages[i].uploaded)continue;overall.textContent='Đang tiếp nhận '+(n+1)+'/'+pending.length+' · '+row.querySelector('.ptitle').value.trim();await sendOne(i,true);if(pages[i]&&pages[i].uploaded)sent++;}}
-  catch(e){overall.textContent='Đợt gửi gặp lỗi ngoài dự kiến: '+(e&&e.message?e.message:String(e))+'. Các trang thành công vẫn được giữ nguyên.';}
-  finally{batchRunning=false;uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();const c=counts();overall.textContent='Đã tiếp nhận '+c.done+'/'+c.total+' trang. '+(c.failed+c.pending+c.uncertain?'Còn '+(c.failed+c.pending+c.uncertain)+' trang cần xử lý; xem lỗi tại từng trang và bấm Gửi lại hồ sơ.':'Toàn bộ hồ sơ đã được tiếp nhận.');}
+  try{
+   for(let n=0;n<pending.length;n++){
+    const row=pending[n],i=Number(row.dataset.index),p=pages[i];
+    if(!p||p.uploaded)continue;
+    overall.textContent='Đang tiếp nhận '+(n+1)+'/'+pending.length+' · '+row.querySelector('.ptitle').value.trim();
+    try{
+     await sendOne(i,true);
+     if(p.uploaded)sent++;
+     else if(!p.failed&&!p.uncertain){
+      p.failed=true;
+      const state=row.querySelector('.page-state');
+      if(state){state.textContent='Chưa hoàn tất lượt gửi. Bạn có thể thử lại riêng trang này hoặc bấm Gửi lại hồ sơ.';state.className='page-state fail';}
+     }
+    }catch(pageError){
+     // Isolate unexpected per-page failures so one bad response never aborts the remaining batch.
+     // sendOne sets this lock before constructing the request; release it even if setup throws.
+     uploadBusy=false;
+     p.failed=true;p.uncertain=false;
+     const state=row.querySelector('.page-state');
+     if(state){state.textContent='Lỗi khi gửi trang này: '+(pageError&&pageError.message? pageError.message:String(pageError));state.className='page-state fail';}
+    }
+    await yieldToBrowser();
+   }
+  }finally{
+   batchRunning=false;uploadBusy=false;input.disabled=false;addButton.disabled=false;refreshOverall();
+   const c=counts();
+   overall.textContent='Đã tiếp nhận '+c.done+'/'+c.total+' trang. '+(c.failed+c.pending+c.uncertain?'Còn '+(c.failed+c.pending+c.uncertain)+' trang cần xử lý; xem trạng thái tại từng trang rồi bấm Gửi lại hồ sơ.':'Toàn bộ hồ sơ đã được tiếp nhận.');
+  }
  });
  refreshDrafts();
  const area=document.getElementById('area_id'),building=document.getElementById('building_id');
