@@ -90,6 +90,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    $draftId=(int)($_POST['draft_id']??0);
    $_POST['direct_prepare_only']='1';
    $prepared=ucd_save_page($db,$userId,$isAdmin,$draftId,$_POST,[],$od);
+   if(!empty($prepared['already_submitted']))uc_json(['ok'=>true]+$prepared);
    $draft=ucd_get_owned_draft($db,$draftId,$userId);
    $pageId=(int)$prepared['draft_page_id'];
    $original=basename((string)($_POST['page_original_name']??$_POST['source_name']??'concept.pdf'));
@@ -583,6 +584,7 @@ if($canUpload){
       sf.set('action','create_draft_page_upload_session');sf.append('direct_prepare_only','1');sf.append('file_size',p.file.size);
       draftState.textContent='Đang tạo phiên tải trực tiếp lên OneDrive…';
       const session=await postCompose(sf);p.draftPageId=Number(session.draft_page_id);
+      if(session.already_submitted){markPageUploaded(p,row,session);saved++;await yieldToBrowser();continue;}
       draftState.textContent='Đang tải trực tiếp PDF lên OneDrive…';
       const item=await uploadDirectToOneDrive(p.file,session.upload_url,(n,total)=>{draftState.textContent='Đang tải trực tiếp OneDrive: '+n+'/'+total+' phần ('+Math.round(n/total*100)+'%)…';});
       const done=new FormData();done.append('action','complete_direct_page_upload');done.append('csrf',csrf);done.append('draft_id',activeDraftId);done.append('draft_page_id',p.draftPageId);done.append('file_size',p.file.size);done.append('item_id',item.id);
@@ -590,6 +592,7 @@ if($canUpload){
      }else{
       if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
       result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;
+      if(result.already_submitted){markPageUploaded(p,row,result);saved++;await yieldToBrowser();continue;}
      }
      p.draftDirty=false;
      if(!result.page_file_saved)throw new Error('PDF trang chưa được lưu lên OneDrive.');
