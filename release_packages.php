@@ -467,7 +467,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($progressStatus===false||$progressStatus==='completed')rp_fail('Phần bộ môn đã hoàn thành hoặc không còn chờ xác nhận.');
    $done=$decision==='not_needed';
    $db->prepare("UPDATE design_release_package_discipline_progress SET update_decision=?,status=?,completed_by=?,completed_at=?,decision_by=?,decision_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$decision,$done?'completed':'pending',$done?$userId:null,$done?date('Y-m-d H:i:s'):null,$userId,$id,$did]);
-   $db->prepare("UPDATE design_release_update_assessments SET status=?,decision_at=NOW() WHERE package_id=? AND discipline_id=? AND status IN ('needs_update','not_needed') AND (update_package_id IS NULL OR update_package_id=?)")->execute([$done?'not_needed':'needs_update',$sourcePackageId,$did,$id]);
+   if($done)$db->prepare("UPDATE design_release_update_assessments SET status='not_needed',decision_at=NOW() WHERE package_id=? AND discipline_id=? AND status='needs_update' AND (update_package_id IS NULL OR update_package_id=?)")->execute([$sourcePackageId,$did,$id]);
+   else $db->prepare("UPDATE design_release_update_assessments SET status='needs_update',decision_at=NOW() WHERE package_id=? AND discipline_id=? AND status='not_needed' AND update_package_id=?")->execute([$sourcePackageId,$did,$id]);
    $dnQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$dnQ->execute([$did]);$dn=(string)$dnQ->fetchColumn();
    $eventText=$done?'Bộ môn '.$dn.' xác nhận KHÔNG CẦN CẬP NHẬT.':'Bộ môn '.$dn.' xác nhận CẦN CẬP NHẬT và sẽ thay thế/bổ sung hồ sơ.';
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_discipline_decided',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,$eventText]);
