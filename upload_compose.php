@@ -812,10 +812,10 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  function refreshOverall(){
   const c=counts();
   if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed+c.uncertain)+' bản vẽ';return;}
-  if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
+  if(c.total&&c.done===c.total){send.textContent=updateDocumentId?'Đã gửi bản cập nhật':'Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
   if(c.uncertain){send.textContent='Cần kiểm tra trạng thái';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' · '+c.uncertain+' trang chưa rõ kết quả. Hãy kiểm tra trạng thái từng trang; QLTK đang khóa gửi lại để tránh trùng.';return;}
-  if(c.failed){send.textContent=c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
-  else{send.textContent='Gửi các trang đã chọn vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
+  if(c.failed){send.textContent=updateDocumentId?'Gửi lại bản cập nhật':(c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi');overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
+  else{send.textContent=updateDocumentId?'Gửi bản cập nhật vào hàng chờ duyệt':'Gửi các trang đã chọn vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
   send.disabled=c.total===0||(c.pending===0&&c.failed===0);
  }
  async function reconcileLegacyPage(p){
