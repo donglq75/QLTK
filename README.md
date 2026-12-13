@@ -163,3 +163,8 @@ Run `migration_v37_release_package_multidiscipline.sql` once after migration v36
 - Contact snapshots are refreshed from active directory records at final GĐB approval. Contacts or units deactivated before release are retained in history but are not emailed.
 - When an external package is finally approved by GĐB, QLTK sends one email per distinct snapshot email address if SMTP is enabled in the private SMTP configuration. Per-recipient delivery status/error is retained on the package. A public-view link is included only if one already exists; otherwise the email is a release notice and asks the recipient to contact Ban QLTK for access.
 - Deployment: back up the database; confirm migrations v22 and v37 have run; run `migration_v38_release_directory_recipients.sql` once; then upload the updated `release_packages.php`. No migration needs to be rerun when only the PHP file is replaced.
+
+
+## Hướng dẫn nghiệp vụ gói phát hành và cập nhật
+
+Quy trình đề xuất cập nhật gói phát hành, phê duyệt CNDA/GĐB, xác nhận phạm vi theo bộ môn, thời gian dự kiến và bảo toàn snapshot/link public được mô tả trong [HDSD_QLTK.md](HDSD_QLTK.md). Luồng này sử dụng migration v45 và v46; sao lưu database và chạy các migration còn thiếu đúng thứ tự trước khi triển khai PHP tương ứng.
