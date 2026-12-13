@@ -76,7 +76,8 @@ if($roles['specialist']){
  ORDER BY project_code,source_code,discipline_name";
  $uq=$db->prepare($updateTaskSql);$uq->execute([$userId,$userId,$userId]);$specialistUpdateTasks=$uq->fetchAll();
 }
-$specialistUpdateTaskCount=count($specialistUpdateTasks);
+$specialistUpdateTaskIds=array_values(array_unique(array_map(static function($task){return (int)$task['target_package_id'];},$specialistUpdateTasks)));
+$specialistUpdateTaskCount=count($specialistUpdateTaskIds);
 
 $sections=[];
 if($roles['specialist']){
