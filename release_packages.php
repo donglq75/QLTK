@@ -459,7 +459,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='decide_update_discipline'){
-   if(!$editable||!rp_update_source_package_id($db,$id))rp_fail('Chỉ gói nháp cập nhật mới có bước xác nhận này.');
+   $sourcePackageId=rp_update_source_package_id($db,$id);
+   if(!$editable||!$sourcePackageId)rp_fail('Chỉ gói nháp cập nhật mới có bước xác nhận này.');
    $did=(int)($_POST['discipline_id']??0);$decision=(string)($_POST['update_decision']??'');
    if(!in_array($decision,['needs_update','not_needed'],true))rp_fail('Lựa chọn cập nhật bộ môn không hợp lệ.');
    if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail('Bạn chỉ được xác nhận bộ môn được phân công.');
