@@ -8,6 +8,7 @@ $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);ex
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
+require_once __DIR__.'/project_notifications_lib.php';
 function scd_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function scd_csrf():string{if(empty($_SESSION['current_drawings_csrf']))$_SESSION['current_drawings_csrf']=bin2hex(random_bytes(32));return $_SESSION['current_drawings_csrf'];}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice='';
@@ -37,7 +38,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định phê duyệt đề xuất không hợp lệ.');
    $pq=$db->prepare("SELECT id,project_id,purpose,status,update_proposal_status,package_code FROM design_release_packages WHERE id=? LIMIT 1");$pq->execute([$packageId]);$proposal=$pq->fetch();
    if(!$proposal||$proposal['status']!=='released')throw new RuntimeException('Không tìm thấy gói nguồn đã phát hành.');
-   $leadQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$leadQ->execute([$userId,(int)$proposal['project_id']);$isProjectLead=(bool)$leadQ->fetchColumn();
+   $leadQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$leadQ->execute([$userId,(int)$proposal['project_id']]);$isProjectLead=(bool)$leadQ->fetchColumn();
    $directorQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id IS NULL AND role_key='director' AND active=1 LIMIT 1");$directorQ->execute([$userId]);$isProjectDirector=(bool)$directorQ->fetchColumn();
    $isExternal=$proposal['purpose']!=='coordination_internal';
    if($proposal['update_proposal_status']==='pending_lead'&&$isProjectLead){
@@ -50,6 +51,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    }else{throw new RuntimeException('Bạn không có thẩm quyền hoặc đề xuất không còn ở bước chờ duyệt của bạn.');}
    $eventText='Đề xuất cập nhật gói '.$proposal['package_code'].' · '.($decision==='approved'?'Đồng ý':'Không đồng ý').($comments!==''?' · '.$comments:'').' · Trạng thái: '.$next;
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_proposal_review',?,?,?,?)")->execute([$packageId,$proposal['update_proposal_status'],$next,$userId,$eventText]);
+   try{
+    if($next==='pending_director'){$targets=$db->query("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1")->fetchAll(PDO::FETCH_COLUMN);qltk_create_project_notifications($db,(int)$proposal['project_id'],'action_required','Đề xuất cập nhật gói chờ GĐB duyệt','CNDA đã duyệt đề xuất cập nhật gói '.$proposal['package_code'].'. GĐB vui lòng xem xét tại mục Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$proposal['project_id'],array_map('intval',$targets),'release_update_proposal',$packageId);}
+   }catch(Throwable $notifyError){error_log('[QLTK_UPDATE_PROPOSAL_REVIEW_NOTIFY] '.$notifyError->getMessage());}
    $_SESSION['current_drawings_notice']=$next==='approved'?'Đề xuất đã được phê duyệt. QLTK đang khởi tạo gói cập nhật từ snapshot gói nguồn.':($next==='pending_director'?'CNDA đã duyệt đề xuất. Đề xuất đã chuyển GĐB phê duyệt.':'Đề xuất cập nhật đã bị từ chối.');
    if($next==='approved'){header('Location: release_packages.php?project_id='.(int)$proposal['project_id'].'&package_id='.$packageId.'&auto_create_update=1');exit;}
    header('Location: specialist_current_drawings.php?project_id='.(int)$proposal['project_id']);exit;
@@ -69,10 +73,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare("UPDATE design_release_update_assessments SET status=?,decision_by=?,decision_at=NOW(),notes=? WHERE id=? AND status='pending'")
       ->execute([$decision,$userId,$notes,$assessmentId]);
    if($decision==='needs_update'){
-    $db->prepare("UPDATE design_release_packages SET update_proposal_status=IF(update_proposal_status IN ('none','rejected'),'pending_lead',update_proposal_status),update_proposal_requested_by=IF(update_proposal_status IN ('none','rejected'),?,update_proposal_requested_by),update_proposal_requested_at=IF(update_proposal_status IN ('none','rejected'),NOW(),update_proposal_requested_at) WHERE id=? AND status='released'")
+    $db->prepare("UPDATE design_release_packages SET update_proposal_requested_by=IF(update_proposal_status IN ('none','rejected'),?,update_proposal_requested_by),update_proposal_requested_at=IF(update_proposal_status IN ('none','rejected'),NOW(),update_proposal_requested_at),update_proposal_status=IF(update_proposal_status IN ('none','rejected'),'pending_lead',update_proposal_status) WHERE id=? AND status='released'")
       ->execute([$userId,(int)$assessment['package_id']]);
    }
    $db->commit();
+   if($decision==='needs_update'){
+    try{$notifyQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");$notifyQ->execute([(int)$assessment['project_id']]);qltk_create_project_notifications($db,(int)$assessment['project_id'],'action_required','Đề xuất cập nhật gói phát hành cần CNDA duyệt','Một chuyên viên đã đề xuất cập nhật gói phát hành. Vui lòng xem xét tại mục Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$assessment['project_id'],array_map('intval',$notifyQ->fetchAll(PDO::FETCH_COLUMN)),'release_update_proposal',(int)$assessment['package_id']);}catch(Throwable $notifyError){error_log('[QLTK_UPDATE_PROPOSAL_NOTIFY] '.$notifyError->getMessage());}
+   }
    $_SESSION['current_drawings_notice']=$decision==='needs_update'?'Đã gửi đề xuất cập nhật gói phát hành. Gói đang chờ cấp có thẩm quyền phê duyệt; sau khi duyệt, QLTK sẽ tự tạo gói cập nhật.':'Đã ghi nhận gói không cần cập nhật; snapshot phát hành cũ được giữ nguyên.';
    header('Location: specialist_current_drawings.php?project_id='.(int)($_POST['project_id']??0));exit;
   }
