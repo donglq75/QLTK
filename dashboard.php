@@ -45,10 +45,44 @@ $specialistRecipientPkgScope="EXISTS(SELECT 1 FROM design_release_recipients rr 
 $leadPkgScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=rp.project_id AND r.role_key='project_lead' AND r.active=1)";
 $directorPkgScope=$directorScope;
 
+$specialistUpdateTasks=[];
+if($roles['specialist']){
+ $updateTaskSql="SELECT DISTINCT src.id source_package_id,src.project_id,src.package_code source_code,src.title source_title,up.id target_package_id,up.package_code target_code,up.title target_title,p.code project_code,p.name project_name,d.name discipline_name,'Cần cập nhật bản vẽ' task_label
+ FROM design_release_update_assessments a
+ JOIN design_release_packages src ON src.id=a.package_id AND src.status='released'
+ JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
+ JOIN design_release_packages up ON up.id=a.update_package_id AND up.status IN ('draft','returned_to_specialist')
+ JOIN design_release_package_discipline_progress dp ON dp.package_id=up.id AND dp.discipline_id=a.discipline_id AND dp.status='pending' AND dp.update_decision='needs_update'
+ JOIN project_user_roles ur ON ur.user_id=? AND ur.project_id=src.project_id AND ur.role_key='specialist' AND ur.discipline_id=a.discipline_id AND ur.active=1
+ JOIN disciplines d ON d.id=a.discipline_id JOIN projects p ON p.id=src.project_id
+ WHERE a.status='needs_update'
+ UNION
+ SELECT DISTINCT src.id,src.project_id,src.package_code,src.title,up.id,up.package_code,up.title,p.code,p.name,d.name,'Chờ xác nhận cập nhật'
+ FROM design_release_package_references pr
+ JOIN design_release_packages up ON up.id=pr.package_id AND up.status IN ('draft','returned_to_specialist') AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%'
+ JOIN design_release_packages src ON src.id=pr.referenced_package_id AND src.status='released'
+ JOIN design_release_package_discipline_progress dp ON dp.package_id=up.id AND dp.status='pending' AND (dp.update_decision IS NULL OR dp.update_decision='needs_update')
+ JOIN project_user_roles ur ON ur.user_id=? AND ur.project_id=src.project_id AND ur.role_key='specialist' AND ur.discipline_id=dp.discipline_id AND ur.active=1
+ JOIN disciplines d ON d.id=dp.discipline_id JOIN projects p ON p.id=src.project_id
+ UNION
+ SELECT DISTINCT src.id,src.project_id,src.package_code,src.title,src.id,src.package_code,src.title,p.code,p.name,d.name,'Chờ tạo gói cập nhật'
+ FROM design_release_update_assessments a
+ JOIN design_release_packages src ON src.id=a.package_id AND src.status='released'
+ JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
+ JOIN project_user_roles ur ON ur.user_id=? AND ur.project_id=src.project_id AND ur.role_key='specialist' AND ur.discipline_id=a.discipline_id AND ur.active=1
+ JOIN disciplines d ON d.id=a.discipline_id JOIN projects p ON p.id=src.project_id
+ WHERE a.status='needs_update' AND a.update_package_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM design_release_package_references pr JOIN design_release_packages up ON up.id=pr.package_id AND up.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') WHERE pr.referenced_package_id=src.id AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%')
+ ORDER BY project_code,source_code,discipline_name";
+ $uq=$db->prepare($updateTaskSql);$uq->execute([$userId,$userId,$userId]);$specialistUpdateTasks=$uq->fetchAll();
+}
+$specialistUpdateTaskCount=count($specialistUpdateTasks);
+
 $sections=[];
 if($roles['specialist']){
  $sections[]=['title'=>'Chuyên viên','subtitle'=>'Công việc thuộc các dự án và bộ môn được phân công'];
  $sections[count($sections)-1]['cards']=[
+  ['Gói cần cập nhật', $specialistUpdateTaskCount,'Bản vẽ/bộ môn cần rà soát hoặc cập nhật theo gói đã phát hành','dashboard.php#release-update-tasks'],
   ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPendingPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
   ['Gói đang trình duyệt',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),'Đang chờ CN hoặc GĐB','release_packages.php'],
   ['Gói phối hợp chờ tiếp nhận',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $specialistRecipientPkgScope",[$userId]),'Gói nội bộ đã phát hành nhưng bạn chưa mở xác nhận tiếp nhận','released_products.php'],
@@ -119,6 +153,11 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 <?php foreach($sections as $section):?><section class="role-section"><div class="role-head"><div><h2><?=dash_h($section['title'])?></h2><div class="muted"><?=dash_h($section['subtitle'])?></div></div></div><div class="cards">
 <?php foreach($section['cards'] as $card):?><a class="metric" href="<?=dash_h($card[3])?>"><span><?=dash_h($card[0])?></span><strong><?=number_format((int)$card[1])?></strong><span><?=dash_h($card[2])?></span></a><?php endforeach?>
 </div></section><?php endforeach?>
+<section class="panel" id="release-update-tasks"><h2>Gói phát hành cần cập nhật</h2>
+<?php if($roles['specialist']&&$specialistUpdateTasks):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Gói nguồn đã phát hành</th><th>Bộ môn</th><th>Việc cần làm</th><th></th></tr>
+<?php foreach($specialistUpdateTasks as $task):?><tr><td><b><?=dash_h($task['project_code'])?></b><br><?=dash_h($task['project_name'])?></td><td><b><?=dash_h($task['source_code'])?></b><br><?=dash_h($task['source_title'])?></td><td><?=dash_h($task['discipline_name'])?></td><td><span class="tag"><?=dash_h($task['task_label'])?></span></td><td><a href="release_packages.php?project_id=<?=(int)$task['project_id']?>&package_id=<?=(int)$task['target_package_id']?>">Mở xử lý</a></td></tr><?php endforeach?></table></div>
+<?php elseif($roles['specialist']):?><div class="empty">Hiện không có gói phát hành nào yêu cầu cập nhật thuộc bộ môn bạn phụ trách.</div><?php else:?><div class="empty">Mục này dành cho Chuyên viên được phân công bộ môn.</div><?php endif?>
+</section>
 <section class="panel"><h2>Gói phát hành gần đây / cần theo dõi</h2>
 <?php if($packageRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Mã gói / tên gói</th><th>Bộ môn</th><th>Mục đích</th><th>Trạng thái</th><th>Ngày tạo</th><th>Ý kiến / diễn biến gần nhất</th><th></th></tr>
 <?php foreach($packageRows as $p):?><tr><td><b><?=dash_h($p['project_code'])?></b><br><?=dash_h($p['project_name'])?></td><td><b><?=dash_h($p['package_code'])?></b><br><?=dash_h($p['title'])?></td><td><?=dash_h($p['discipline_name'])?></td><td><?=dash_h($p['purpose']==='coordination_internal'?'Phối hợp nội bộ':($p['purpose']==='coordination_external'?'Phối hợp bên ngoài':$p['purpose']))?></td><td><span class="tag"><?=dash_h(dash_status($p['status']))?></span></td><td><?=dash_h($p['created_at'])?></td><td><?=dash_h($p['latest_event_details']??'')?></td><td><a href="<?=dash_h(($p['status']==='released'&&$p['purpose']==='coordination_internal'?'released_products.php':'release_packages.php').'?project_id='.$p['project_id'].'&package_id='.$p['id'])?>">Mở gói</a></td></tr><?php endforeach?></table></div><?php else:?><div class="empty">Chưa có gói phát hành trong phạm vi phân công.</div><?php endif?>
