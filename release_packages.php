@@ -254,12 +254,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!rp_can_project($db,$userId,$isAdmin,$isDirector,$pid))rp_fail('Bạn không được truy cập Project này.');
   if($action==='create_update_draft'){
    if($pkg['status']!=='released')rp_fail('Chỉ tạo gói cập nhật từ gói đã phát hành.');
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id'])))rp_fail('Bạn chưa được phân công vào gói này để tạo bản nháp cập nhật.');
+   $proposalApproved=($pkg['update_proposal_status']??'')==='approved';
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']))&&!($isDirector&&$proposalApproved))rp_fail('Bạn chưa được phân công hoặc chưa có phê duyệt đề xuất để tạo gói cập nhật.');
    $sourceMetaQ=$db->prepare("SELECT rp.*,d.name issuing_discipline,COALESCE(pc.consultant_name,'') consultant_name FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id LEFT JOIN project_consultants pc ON pc.id=rp.project_consultant_id WHERE rp.id=? AND rp.project_id=?");$sourceMetaQ->execute([$id,$pid]);$pkg=$sourceMetaQ->fetch();if(!$pkg)rp_fail('Không đọc được thông tin gói nguồn.');
    $db->beginTransaction();
-   $lock=$db->prepare('SELECT id,status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
+   $lock=$db->prepare('SELECT id,status,update_proposal_status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
    $lock->execute([$id,$pid]);$locked=$lock->fetch();
    if(!$locked||$locked['status']!=='released')rp_fail('Gói nguồn không còn ở trạng thái đã phát hành.');
+   if($isDirector&&($locked['update_proposal_status']??'')!=='approved')rp_fail('GĐB chỉ được khởi tạo gói cập nhật sau khi đề xuất cập nhật đã được phê duyệt đầy đủ.');
    $existingQ=$db->prepare("SELECT rp.id update_package_id,rp.status FROM design_release_package_references pr JOIN design_release_packages rp ON rp.id=pr.package_id WHERE pr.referenced_package_id=? AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY rp.id DESC LIMIT 1");
    $existingQ->execute([$id]);$existing=$existingQ->fetch();
    if($existing&&$existing['update_package_id']){
@@ -276,7 +278,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL
       AND nf.sequence_no=(SELECT MAX(f2.sequence_no) FROM document_files f2 WHERE f2.document_id=i.document_id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved'))
       ORDER BY a.id");
-   $assessQ->execute([$id]);$updates=$assessQ->fetchAll();$isUpdateLead=rp_can_lead($db,$userId,$isAdmin,$pid);
+   $assessQ->execute([$id]);$updates=$assessQ->fetchAll();$isUpdateLead=rp_can_lead($db,$userId,$isAdmin,$pid)||($isDirector&&$proposalApproved);
    if(!$isAdmin&&!$isUpdateLead){$assignedQ=$db->prepare("SELECT discipline_id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND active=1");$assignedQ->execute([$userId,$pid]);$assignedIds=array_map('intval',$assignedQ->fetchAll(PDO::FETCH_COLUMN));$updates=array_values(array_filter($updates,static function($u)use($assignedIds){return in_array((int)$u['discipline_id'],$assignedIds,true);}));}
    if(!$updates)rp_fail('Bộ môn bạn được phân công chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT. Nếu bộ môn khác đã tạo gói cập nhật, hãy mở gói cập nhật hiện có để xác nhận phần của mình.');
    foreach($updates as $u){if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$u['discipline_id'])&&!$isUpdateLead)rp_fail('Bạn không có quyền xử lý bản vẽ thuộc bộ môn '.$u['snapshot_discipline'].'.');$validQ=$db->prepare("SELECT id FROM document_files WHERE id=? AND document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved')");$validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.');}
@@ -867,8 +869,10 @@ if($package&&$package['status']==='released'){
  $uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;
  if(!$updateDraftState){$uq=$db->prepare("SELECT a.status,NULL update_package_id,NULL update_package_status,NULL update_package_code FROM design_release_update_assessments a JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL ORDER BY a.id DESC LIMIT 1");$uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;}
 }
+$proposalAutoCreate=$package&&$package['status']==='released'&&($package['update_proposal_status']??'')==='approved'&&(rp_can_lead($db,$userId,$isAdmin,$projectId)||$isDirector);
 $canCreateUpdateDraft=$package&&$package['status']==='released'&&$updateDraftState&&
- (rp_can_lead($db,$userId,$isAdmin,$projectId)||rp_can_package_specialist($db,$userId,$isAdmin,$projectId,$packageDisciplineIds));
+ (rp_can_lead($db,$userId,$isAdmin,$projectId)||rp_can_package_specialist($db,$userId,$isAdmin,$projectId,$packageDisciplineIds)||$proposalAutoCreate);
+$autoCreateUpdate=($proposalAutoCreate&&!empty($_GET['auto_create_update'])&&!empty($updateDraftState)&&empty($updateDraftState['update_package_id']));
 
 ?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gói phát hành · QLTK</title>
 <style>
@@ -957,7 +961,9 @@ if($updateableItems):?>
 <h3>Lịch sử xử lý</h3><table class="table"><tr><th>Thời điểm</th><th>Sự kiện</th><th>Người thực hiện</th><th>Chi tiết</th></tr><?php foreach($events as $ev):?><tr><td class="small"><?=rph($ev['created_at'])?></td><td><?=rph($ev['event_key'])?></td><td><?=rph($ev['actor_name']??'')?></td><td><?=rph($ev['details'])?></td></tr><?php endforeach?></table>
 </section><?php elseif(!$canCreate):?><section class="card">Chọn một gói phát hành ở danh sách bên trái. Chủ nhiệm dự án có thể tạo gói mới.</section><?php endif?>
 </section></div><?php endif?>
-<?php endif?></main><script>
+<?php endif?>
+<?php if(!empty($autoCreateUpdate)):?><form id="autoCreateUpdateForm" method="post" style="display:none"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="create_update_draft"><input type="hidden" name="project_id" value="<?=$projectId?>"><input type="hidden" name="package_id" value="<?=$packageId?>"></form><script>document.getElementById('autoCreateUpdateForm').submit();</script><?php endif?>
+</main><script>
 (function(){var host=document.getElementById('packageDisciplines'),add=document.getElementById('addPackageDiscipline');if(host&&add){var first=host.querySelector('select');if(first){var opts=first.innerHTML;add.addEventListener('click',function(){var row=document.createElement('div');row.className='discipline-row row';row.style.marginTop='7px';var sel=document.createElement('select');sel.name='package_discipline_ids[]';sel.required=true;sel.innerHTML=opts;var del=document.createElement('button');del.type='button';del.className='btn danger';del.textContent='Bỏ';del.addEventListener('click',function(){row.remove();});row.appendChild(sel);row.appendChild(del);host.appendChild(row);});}}})();
 (function(){var group=document.getElementById('purposeGroup');if(!group)return;var internal=document.getElementById('internalFields'),external=document.getElementById('externalFields');function sync(){var isInternal=group.value==='internal';internal.hidden=!isInternal;external.hidden=isInternal;internal.querySelectorAll('input,select,textarea').forEach(function(el){el.disabled=!isInternal;});external.querySelectorAll('input,select,textarea').forEach(function(el){el.disabled=isInternal;});}group.addEventListener('change',sync);sync();})();
 </script></html>
