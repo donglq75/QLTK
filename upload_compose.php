@@ -932,9 +932,10 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   if(!updateDocumentId&&(!discipline||(!constructionScope&&(!stage||!consultant)))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   // Keep the duplicate guard, then submit each checked page through the exact
   // same sendOne() path used by its individual button (including HTTP 303 retry).
-  const seenDraftIds=new Set(),seenSourcePages=new Set();
+  const seenDraftIds=new Set(),seenSourcePages=new Set(),seenUpdateDocuments=new Set();
   for(const row of selected){
    const p=pages[Number(row.dataset.index)];
+   if(updateDocumentId){const targetId=Number(p&&p.updateDocumentId||0);if(!targetId){overall.textContent='Đã dừng: có PDF chưa được gán cho bản vẽ CURRENT đích.';return;}if(seenUpdateDocuments.has(targetId)){overall.textContent='Đã dừng: một bản vẽ CURRENT đang được gán cho nhiều PDF trong cùng đợt. Mỗi bản vẽ chỉ nhận một PDF mỗi đợt.';return;}seenUpdateDocuments.add(targetId);}
    if(p.draftPageId){if(seenDraftIds.has(Number(p.draftPageId))){overall.textContent='Đã dừng: nhiều dòng đang trỏ tới cùng một trang bản nháp. Hãy tải lại bản nháp sau khi cập nhật QLTK.';return;}seenDraftIds.add(Number(p.draftPageId));}
    const sourcePage=String(p.bundleKey)+'|'+String(p.pageNo);
    if(seenSourcePages.has(sourcePage)){overall.textContent='Đã dừng: PDF nguồn có số trang bị lặp trong danh sách. Chưa có hồ sơ nào được gửi.';return;}
