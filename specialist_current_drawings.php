@@ -73,8 +73,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare("UPDATE design_release_update_assessments SET status=?,decision_by=?,decision_at=NOW(),notes=? WHERE id=? AND status='pending'")
       ->execute([$decision,$userId,$notes,$assessmentId]);
    if($decision==='needs_update'){
-    $db->prepare("UPDATE design_release_packages SET update_proposal_requested_by=IF(update_proposal_status IN ('none','rejected'),?,update_proposal_requested_by),update_proposal_requested_at=IF(update_proposal_status IN ('none','rejected'),NOW(),update_proposal_requested_at),update_proposal_status=IF(update_proposal_status IN ('none','rejected'),'pending_lead',update_proposal_status) WHERE id=? AND status='released'")
-      ->execute([$userId,(int)$assessment['package_id']]);
+    $stateQ=$db->prepare("SELECT rp.update_proposal_status,(SELECT COUNT(*) FROM design_release_package_references pr JOIN design_release_packages up ON up.id=pr.package_id WHERE pr.referenced_package_id=rp.id AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND up.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release')) active_update_count FROM design_release_packages rp WHERE rp.id=? AND rp.status='released' FOR UPDATE");
+    $stateQ->execute([(int)$assessment['package_id']]);$proposalState=$stateQ->fetch();
+    $resetProposal=$proposalState&&(int)$proposalState['active_update_count']===0&&in_array((string)$proposalState['update_proposal_status'],['none','rejected','approved'],true);
+    $db->prepare("UPDATE design_release_packages SET update_proposal_requested_by=IF(?=1,?,update_proposal_requested_by),update_proposal_requested_at=IF(?=1,NOW(),update_proposal_requested_at),update_proposal_lead_by=IF(?=1,NULL,update_proposal_lead_by),update_proposal_lead_at=IF(?=1,NULL,update_proposal_lead_at),update_proposal_director_by=IF(?=1,NULL,update_proposal_director_by),update_proposal_director_at=IF(?=1,NULL,update_proposal_director_at),update_proposal_status=IF(?=1,'pending_lead',update_proposal_status) WHERE id=? AND status='released'")
+      ->execute([(int)$resetProposal,$userId,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$assessment['package_id']]);
    }
    $db->commit();
    if($decision==='needs_update'){
