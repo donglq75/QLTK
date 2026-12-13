@@ -65,7 +65,7 @@ if($roles['specialist']){
  JOIN project_user_roles ur ON ur.user_id=? AND ur.project_id=src.project_id AND ur.role_key='specialist' AND ur.discipline_id=dp.discipline_id AND ur.active=1
  JOIN disciplines d ON d.id=dp.discipline_id JOIN projects p ON p.id=src.project_id
  UNION
- SELECT DISTINCT src.id,src.project_id,src.package_code,src.title,src.id,src.package_code,src.title,p.code,p.name,d.name,'Chờ tạo gói cập nhật'
+ SELECT DISTINCT src.id,src.project_id,src.package_code,src.title,src.id,src.package_code,src.title,p.code,p.name,d.name,CASE src.update_proposal_status WHEN 'pending_lead' THEN 'Chờ CNDA duyệt đề xuất' WHEN 'pending_director' THEN 'Chờ GĐB duyệt đề xuất' WHEN 'approved' THEN 'Chờ QLTK tạo gói cập nhật' ELSE 'Chờ tạo gói cập nhật' END
  FROM design_release_update_assessments a
  JOIN design_release_packages src ON src.id=a.package_id AND src.status='released'
  JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
@@ -95,6 +95,7 @@ if($roles['project_lead']){
  $sections[]=['title'=>'Chủ nhiệm dự án','subtitle'=>'Các dự án bạn được phân công điều hành'];
  $sections[count($sections)-1]['cards']=[
   ['Gói chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='pending_lead'",[$userId]),'Cần xem xét và quyết định','release_packages.php'],
+  ['Đề xuất cập nhật chờ CNDA',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_lead'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
   ['Gói đã chuyển GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='pending_director'",[$userId]),'Đang chờ phê duyệt cuối','release_packages.php'],
   ['Hồ sơ chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $leadDocScope AND f.review_status='pending_lead'",[$userId]),'Hồ sơ bản vẽ cần duyệt','document_review.php'],
   ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='released'",[$userId]),'Tra cứu sản phẩm đã phát hành','released_products.php']
@@ -105,6 +106,7 @@ if($roles['director']){
  $sections[count($sections)-1]['cards']=[
   ['Hồ sơ chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $directorDocScope AND f.review_status='pending_director'",[$userId]),'Bản vẽ đã qua Chủ nhiệm','document_review.php'],
   ['Gói chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='pending_director'",[$userId]),'Sản phẩm cần phê duyệt cuối','release_packages.php'],
+  ['Đề xuất cập nhật chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_director'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
   ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='released'",[$userId]),'Các sản phẩm chính thức','released_products.php']
  ];
 }
