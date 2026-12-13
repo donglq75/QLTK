@@ -329,16 +329,21 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='with
 if(isset($_GET['submission_withdrawn']))$notice='Đã thu hồi toàn bộ bản trình. Các tệp và lịch sử vẫn được giữ nguyên; bạn có thể tạo bản nháp mới để chỉnh sửa và trình lại.';
 if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
 else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
-$updateDocumentId=(int)($_GET['update_document_id']??0);$updateDocument=null;
+$updateDocumentId=(int)($_GET['update_document_id']??0);$updateDocument=null;$updateDocuments=[];
+$requestedUpdateIds=$_GET['update_document_ids']??[];if(!is_array($requestedUpdateIds))$requestedUpdateIds=preg_split('/[,;]+/',(string)$requestedUpdateIds);
+$requestedUpdateIds=array_values(array_unique(array_filter(array_map('intval',$requestedUpdateIds),static function($v){return $v>0;})));
+if($updateDocumentId>0&&!$requestedUpdateIds)$requestedUpdateIds=[$updateDocumentId];
 $projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
-if($updateDocumentId>0){
- $uq=$db->prepare("SELECT d.*,f.revision current_file_revision FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE d.id=? LIMIT 1");
- $uq->execute([$updateDocumentId]);$updateDocument=$uq->fetch();
- if(!$updateDocument || (int)$updateDocument['project_id']!==$projectId || !uc_can_project($db,$userId,$isAdmin,(int)$updateDocument['project_id'],(int)$updateDocument['discipline_id'])){
-  $updateDocument=null;$updateDocumentId=0;$error='Bản vẽ không còn CURRENT hoặc tài khoản không được phân công bộ môn này.';
- }else{$projectId=(int)$updateDocument['project_id'];}
+if($requestedUpdateIds){
+ $marks=implode(',',array_fill(0,count($requestedUpdateIds),'?'));
+ $uq=$db->prepare("SELECT d.*,f.revision current_file_revision FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE d.id IN ($marks) AND d.project_id=? AND f.id=(SELECT MAX(f2.id) FROM document_files f2 WHERE f2.document_id=d.id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved')) ORDER BY FIELD(d.id,".implode(',',array_map('intval',$requestedUpdateIds)).")");
+ $uq->execute(array_merge($requestedUpdateIds,[$projectId]));$updateDocuments=$uq->fetchAll();
+ $valid=count($updateDocuments)===count($requestedUpdateIds);
+ if($valid){$first=$updateDocuments[0];foreach($updateDocuments as $ud){if(!uc_can_project($db,$userId,$isAdmin,(int)$ud['project_id'],(int)$ud['discipline_id'])){$valid=false;break;}foreach(['project_area_id','project_building_id','project_stage_id','discipline_id','project_consultant_id','project_contract_package_id','project_contractor_id'] as $k){if((int)($ud[$k]??0)!==(int)($first[$k]??0)){$valid=false;break 2;}}}}
+ if(!$valid){$updateDocuments=[];$updateDocumentId=0;$requestedUpdateIds=[];$error='Các bản vẽ phải còn CURRENT, thuộc cùng Project và cùng phạm vi khu vực/công trình/giai đoạn/bộ môn/TVTK (hoặc gói thầu/nhà thầu), đồng thời bạn phải được phân công bộ môn.';}
+ else{$updateDocument=$updateDocuments[0];$updateDocumentId=(int)$updateDocument['id'];$projectId=(int)$updateDocument['project_id'];}
 }
-if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocumentId=0;}
+if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocuments=[];$updateDocumentId=0;}
 $areas=$buildings=$stages=$disciplines=$consultants=$contractPackages=$contractors=[];
 if($projectId){
  $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
@@ -421,7 +426,7 @@ if($canUpload){
  const addButton=document.getElementById('addPdfButton');
  const splitPdfPages=document.getElementById('splitPdfPages');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
- const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,stageDisciplineOptions=<?=json_encode($stageDisciplineOptions??[],JSON_UNESCAPED_UNICODE)?>,consultantScopeOptions=<?=json_encode($consultantScopeOptions??[],JSON_UNESCAPED_UNICODE)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
+ const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,stageDisciplineOptions=<?=json_encode($stageDisciplineOptions??[],JSON_UNESCAPED_UNICODE)?>,consultantScopeOptions=<?=json_encode($consultantScopeOptions??[],JSON_UNESCAPED_UNICODE)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;const updateDocuments=<?=json_encode(array_map(static function($d){return ['id'=>(int)$d['id'],'title'=>(string)$d['title'],'revision'=>(string)$d['current_file_revision']];},$updateDocuments),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)?>;
  const pages=[];let activeDraftId=0,draftBusy=false;const draftClientKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
  const saveDraftButton=document.getElementById('saveDraft'),draftState=document.getElementById('draftState'),draftList=document.getElementById('draftList'),draftRecovery=document.getElementById('draftRecovery');
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
