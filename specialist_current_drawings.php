@@ -36,7 +36,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if((string)($_POST['action']??'')==='review_update_proposal'){
    $packageId=(int)($_POST['package_id']??0);$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
    if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định phê duyệt đề xuất không hợp lệ.');
-   $pq=$db->prepare("SELECT id,project_id,purpose,status,update_proposal_status,package_code FROM design_release_packages WHERE id=? LIMIT 1");$pq->execute([$packageId]);$proposal=$pq->fetch();
+   $pq=$db->prepare("SELECT id,project_id,purpose,status,update_proposal_status,update_proposal_requested_by,package_code FROM design_release_packages WHERE id=? LIMIT 1");$pq->execute([$packageId]);$proposal=$pq->fetch();
    if(!$proposal||$proposal['status']!=='released')throw new RuntimeException('Không tìm thấy gói nguồn đã phát hành.');
    $leadQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$leadQ->execute([$userId,(int)$proposal['project_id']]);$isProjectLead=(bool)$leadQ->fetchColumn();
    $directorQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id IS NULL AND role_key='director' AND active=1 LIMIT 1");$directorQ->execute([$userId]);$isProjectDirector=(bool)$directorQ->fetchColumn();
@@ -53,6 +53,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_proposal_review',?,?,?,?)")->execute([$packageId,$proposal['update_proposal_status'],$next,$userId,$eventText]);
    try{
     if($next==='pending_director'){$targets=$db->query("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1")->fetchAll(PDO::FETCH_COLUMN);qltk_create_project_notifications($db,(int)$proposal['project_id'],'action_required','Đề xuất cập nhật gói chờ GĐB duyệt','CNDA đã duyệt đề xuất cập nhật gói '.$proposal['package_code'].'. GĐB vui lòng xem xét tại mục Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$proposal['project_id'],array_map('intval',$targets),'release_update_proposal',$packageId);}
+    elseif($next==='rejected'&&!empty($proposal['update_proposal_requested_by'])){qltk_create_project_notifications($db,(int)$proposal['project_id'],'action_required','Đề xuất cập nhật gói đã bị từ chối','Đề xuất cập nhật gói '.$proposal['package_code'].' đã bị từ chối. Vui lòng xem ý kiến xử lý tại Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$proposal['project_id'],[(int)$proposal['update_proposal_requested_by']],'release_update_proposal',$packageId);}
    }catch(Throwable $notifyError){error_log('[QLTK_UPDATE_PROPOSAL_REVIEW_NOTIFY] '.$notifyError->getMessage());}
    $_SESSION['current_drawings_notice']=$next==='approved'?'Đề xuất đã được phê duyệt. QLTK đang khởi tạo gói cập nhật từ snapshot gói nguồn.':($next==='pending_director'?'CNDA đã duyệt đề xuất. Đề xuất đã chuyển GĐB phê duyệt.':'Đề xuất cập nhật đã bị từ chối.');
    if($next==='approved'){header('Location: release_packages.php?project_id='.(int)$proposal['project_id'].'&package_id='.$packageId.'&auto_create_update=1');exit;}
