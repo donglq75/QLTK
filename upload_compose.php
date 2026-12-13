@@ -627,7 +627,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    if(!failed)draftState.textContent='Đã lưu bản nháp #'+activeDraftId+' · '+saved+' trang. Bạn có thể đóng màn hình và tiếp tục sau.';
    await refreshDrafts();
   }catch(e){failed++;draftState.textContent='Không lưu được bản nháp: '+e.message;}
-  finally{draftBusy=false;saveDraftButton.disabled=pages.length===0;send.disabled=pages.length===0;addButton.disabled=false;lockDraftScope();}
+  finally{draftBusy=false;saveDraftButton.disabled=pages.length===0;addButton.disabled=false;lockDraftScope();refreshOverall();}
   return failed===0;
  }
  async function openDraft(draftId){
