@@ -853,7 +853,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    const prepared=await saveDraftAll();
    if(!prepared||!p.draftPageId||!p.draftSaved){
     state.textContent='Chưa đồng bộ đủ bản nháp lên OneDrive. Hãy kiểm tra PDF nguồn/file đính kèm rồi thử lại.';
-    state.className='page-state fail';p.failed=true;retry.hidden=false;return;
+    state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;
    }
   }
   if(p.uncertain){
@@ -864,10 +864,10 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   }
   // A fresh submission already holds the original PDF in memory and sends it once
   // with the first page. Require a persisted source only when working in Draft mode.
-  if(activeDraftId&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc trong bản nháp. Hãy bổ sung PDF nguồn và lưu nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
-  if(p.draftPageId&&!p.draftSaved){state.textContent='Thiếu PDF trang trên OneDrive. Hãy bổ sung PDF trang và lưu bản nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
+  if(activeDraftId&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc trong bản nháp. Hãy bổ sung PDF nguồn và lưu nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;}
+  if(p.draftPageId&&!p.draftSaved){state.textContent='Thiếu PDF trang trên OneDrive. Hãy bổ sung PDF trang và lưu bản nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;}
   const title=row.querySelector('.ptitle').value.trim();
-  if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
+  if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;}
   if(!title){row.querySelector('.ptitle').focus();overall.textContent='Hãy nhập tên cho bản vẽ này trước khi gửi.';return;}
   const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
   if(!updateDocumentId&&(!discipline||(!constructionScope&&(!stage||!consultant)))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
@@ -896,18 +896,18 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
      state.textContent='Mạng gián đoạn · QLTK đang kiểm tra máy chủ đã tiếp nhận trang này chưa…';
      const check=await waitForLegacyPage(p,6);
      if(check.state==='submitted'){markPageUploaded(p,row,check);recovered=true;}
-     else if(check.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Máy chủ vẫn đang xử lý. QLTK chưa gửi lại để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+     else if(check.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Máy chủ vẫn đang xử lý. QLTK chưa gửi lại để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=!!updateDocumentId;recovered=true;}
      else{
       state.textContent='Máy chủ xác nhận chưa ghi nhận · QLTK tự thử gửi lại một lần…';
       try{result=await postCompose(fd,840000);markPageUploaded(p,row,result);recovered=true;}
       catch(retryError){
        const finalCheck=await waitForLegacyPage(p,6);
        if(finalCheck.state==='submitted'){markPageUploaded(p,row,finalCheck);recovered=true;}
-       else if(finalCheck.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Lượt gửi lại vẫn đang được máy chủ xử lý. QLTK khóa gửi tiếp để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+       else if(finalCheck.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Lượt gửi lại vẫn đang được máy chủ xử lý. QLTK khóa gửi tiếp để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=!!updateDocumentId;recovered=true;}
        else lastError=retryError;
       }
      }
-    }catch(reconcileError){p.uncertain=true;p.failed=false;state.textContent='Không xác định được kết quả lưu. QLTK khóa gửi lại để tránh tạo phiên bản trùng; hãy kiểm tra trạng thái sau.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+    }catch(reconcileError){p.uncertain=true;p.failed=false;state.textContent='Không xác định được kết quả lưu. QLTK khóa gửi lại để tránh tạo phiên bản trùng; hãy kiểm tra trạng thái sau.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=!!updateDocumentId;recovered=true;}
    }
    if(!recovered){state.textContent='Chưa gửi: '+(lastError?lastError.message:e.message);state.className='page-state fail';p.failed=true;retry.textContent='Thử lại bản vẽ này';retry.hidden=!!updateDocumentId;retry.disabled=false;}
 
