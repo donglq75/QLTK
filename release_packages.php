@@ -800,6 +800,36 @@ if($projectId){
  $q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$buildings=$q->fetchAll();
  $q=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,stage_code');$q->execute([$projectId]);$stages=$q->fetchAll();$q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE project_id=? AND active=1 ORDER BY consultant_name');$q->execute([$projectId]);$consultants=$q->fetchAll();
  $q=$db->prepare("SELECT rp.*,COALESCE((SELECT GROUP_CONCAT(d2.code ORDER BY d2.sort_order,d2.name SEPARATOR ', ') FROM design_release_package_disciplines pd2 JOIN disciplines d2 ON d2.id=pd2.discipline_id WHERE pd2.package_id=rp.id),d.code) issuing_discipline,p.code project_code FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id JOIN projects p ON p.id=rp.project_id WHERE rp.project_id=? ORDER BY rp.created_at DESC,rp.id DESC");$q->execute([$projectId]);$packages=$q->fetchAll();
+ $priorityQ=$db->prepare("SELECT DISTINCT src.id source_id,src.package_code source_code,src.title source_title,up.id target_id,up.package_code target_code,up.title target_title,d.name discipline_name,pur.task_label
+ FROM design_release_update_assessments a
+ JOIN design_release_packages src ON src.id=a.package_id AND src.project_id=? AND src.status='released'
+ JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
+ JOIN design_release_packages up ON up.id=a.update_package_id AND up.project_id=src.project_id AND up.status IN ('draft','returned_to_specialist')
+ JOIN design_release_package_discipline_progress dp ON dp.package_id=up.id AND dp.discipline_id=a.discipline_id AND dp.status='pending' AND dp.update_decision='needs_update'
+ JOIN disciplines d ON d.id=a.discipline_id
+ JOIN (SELECT 'Cần cập nhật bản vẽ' task_label) pur
+ WHERE a.status='needs_update'
+ UNION
+ SELECT DISTINCT src.id,src.package_code,src.title,up.id,up.package_code,up.title,d.name,'Chờ xác nhận cập nhật'
+ FROM design_release_package_references pr
+ JOIN design_release_packages up ON up.id=pr.package_id AND up.project_id=? AND up.status IN ('draft','returned_to_specialist') AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%'
+ JOIN design_release_packages src ON src.id=pr.referenced_package_id AND src.status='released'
+ JOIN design_release_package_discipline_progress dp ON dp.package_id=up.id AND dp.status='pending' AND (dp.update_decision IS NULL OR dp.update_decision='needs_update')
+ JOIN project_user_roles ur ON ur.project_id=src.project_id AND ur.role_key='specialist' AND ur.active=1 AND ur.discipline_id=dp.discipline_id
+ JOIN disciplines d ON d.id=dp.discipline_id
+ WHERE ur.user_id=?
+ UNION
+ SELECT DISTINCT src.id,src.package_code,src.title,src.id,src.package_code,src.title,d.name,'Chờ tạo gói cập nhật'
+ FROM design_release_update_assessments a
+ JOIN design_release_packages src ON src.id=a.package_id AND src.project_id=? AND src.status='released'
+ JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
+ JOIN project_user_roles ur ON ur.project_id=src.project_id AND ur.role_key='specialist' AND ur.active=1 AND ur.discipline_id=a.discipline_id AND ur.user_id=?
+ JOIN disciplines d ON d.id=a.discipline_id
+ WHERE a.status='needs_update' AND a.update_package_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM design_release_package_references pr JOIN design_release_packages up ON up.id=pr.package_id AND up.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') WHERE pr.referenced_package_id=src.id AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%')
+ ORDER BY source_code,discipline_name");
+ $priorityQ->execute([$projectId,$projectId,$userId,$projectId,$userId]);$priorityPackages=$priorityQ->fetchAll();
+
  if($packageId){$q=$db->prepare("SELECT rp.*,COALESCE((SELECT GROUP_CONCAT(d2.code ORDER BY d2.sort_order,d2.name SEPARATOR ', ') FROM design_release_package_disciplines pd2 JOIN disciplines d2 ON d2.id=pd2.discipline_id WHERE pd2.package_id=rp.id),d.code) issuing_discipline,p.code project_code,p.name project_name,pc.consultant_name,CONCAT(COALESCE(a.code,''),' · ',COALESCE(a.name,'')) area_label,CONCAT(COALESCE(b.code,''),' · ',COALESCE(b.name,'')) building_label,CONCAT(COALESCE(s.stage_code,''),' · ',COALESCE(s.stage_name,'')) wbs_stage_label FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id JOIN projects p ON p.id=rp.project_id LEFT JOIN project_areas a ON a.id=rp.project_area_id LEFT JOIN project_buildings b ON b.id=rp.project_building_id LEFT JOIN project_stages s ON s.id=rp.project_stage_id LEFT JOIN project_consultants pc ON pc.id=rp.project_consultant_id WHERE rp.id=? AND rp.project_id=?");$q->execute([$packageId,$projectId]);$package=$q->fetch();
   if($package){
    $pendingPermissionQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
@@ -849,7 +879,7 @@ $canCreateUpdateDraft=$package&&$package['status']==='released'&&$updateDraftSta
 <?php if($notice):?><div class="notice"><?=rph($notice)?></div><?php endif?><?php if($error):?><div class="error"><?=rph($error)?></div><?php endif?>
 <?php if(!$projects):?><section class="card">Tài khoản chưa được phân công vào Project nào.</section><?php else:?>
 <form class="card" method="get"><div class="row"><div style="flex:1;min-width:220px"><label>Project</label><select name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=rph($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=rph($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button type="submit" class="btn secondary">Mở Project</button></div></form>
-<?php if($selectedProject):?><div class="layout"><aside class="card"><h2>Danh sách gói</h2><?php foreach($packages as $p):?><a class="package-link <?=$packageId===(int)$p['id']?'active':''?>" href="release_packages.php?project_id=<?=$projectId?>&package_id=<?=$p['id']?>"><b><?=rph($p['package_code'])?></b> <span class="small muted"><?=rph($p['package_version']??'v1')?></span><br><?=rph($p['title'])?><br><span class="tag"><?=rph($statusLabels[$p['status']]??$p['status'])?></span><span class="small muted"> · <?=rph($p['issuing_discipline'])?></span></a><?php endforeach?><?php if(!$packages):?><p class="muted">Project chưa có gói phát hành.</p><?php endif?></aside>
+<?php if($selectedProject):?><div class="layout"><aside class="card"><?php if($priorityPackages):?><div class="item" style="border-color:#d8a64b;background:#fffaf0"><h2 style="margin:0 0 9px">⚠ Gói cần cập nhật</h2><?php foreach($priorityPackages as $pp):?><a class="package-link" style="border-color:#e7c77f;background:#fff" href="release_packages.php?project_id=<?=$projectId?>&package_id=<?=(int)$pp['target_id']?>"><b><?=rph($pp['source_code'])?></b> · <?=rph($pp['discipline_name'])?><br><?=rph($pp['source_title'])?><br><span class="tag"><?=rph($pp['task_label'])?></span><?php if((int)$pp['target_id']!==(int)$pp['source_id']):?><br><span class="small muted">Gói xử lý: <?=rph($pp['target_code'])?></span><?php endif?></a><?php endforeach?></div><?php endif?><h2>Danh sách gói</h2><?php foreach($packages as $p):?><a class="package-link <?=$packageId===(int)$p['id']?'active':''?>" href="release_packages.php?project_id=<?=$projectId?>&package_id=<?=$p['id']?>"><b><?=rph($p['package_code'])?></b> <span class="small muted"><?=rph($p['package_version']??'v1')?></span><br><?=rph($p['title'])?><br><span class="tag"><?=rph($statusLabels[$p['status']]??$p['status'])?></span><span class="small muted"> · <?=rph($p['issuing_discipline'])?></span></a><?php endforeach?><?php if(!$packages):?><p class="muted">Project chưa có gói phát hành.</p><?php endif?></aside>
 <section>
 <?php if($canCreate):?><section class="card"><h2>Tạo gói phát hành mới</h2><form method="post"><input type="hidden" name="csrf" value="<?=rph(rp_csrf())?>"><input type="hidden" name="action" value="create_package"><input type="hidden" name="project_id" value="<?=$projectId?>">
 <div class="section-title">Thông tin chung của gói</div>
