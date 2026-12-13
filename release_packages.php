@@ -272,7 +272,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       FROM design_release_update_assessments a
       JOIN design_release_package_items i ON i.id=a.package_item_id AND i.package_id=a.package_id
       JOIN documents d ON d.id=i.document_id
-      JOIN document_files nf ON nf.document_id=i.document_id AND nf.is_current=1 AND nf.review_status IN ('approved','legacy_approved')
+      JOIN document_files nf ON nf.id=a.new_document_file_id AND nf.document_id=i.document_id AND nf.is_current=1 AND nf.review_status IN ('approved','legacy_approved')
       WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL
       AND nf.sequence_no=(SELECT MAX(f2.sequence_no) FROM document_files f2 WHERE f2.document_id=i.document_id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved'))
       ORDER BY a.id");
@@ -833,7 +833,7 @@ $updateDraftState=null;
 if($package&&$package['status']==='released'){
  $uq=$db->prepare("SELECT 'needs_update' status,rp.id update_package_id,rp.status update_package_status,rp.package_code update_package_code FROM design_release_package_references pr JOIN design_release_packages rp ON rp.id=pr.package_id WHERE pr.referenced_package_id=? AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY rp.id DESC LIMIT 1");
  $uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;
- if(!$updateDraftState){$uq=$db->prepare("SELECT a.status,NULL update_package_id,NULL update_package_status,NULL update_package_code FROM design_release_update_assessments a WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL ORDER BY a.id DESC LIMIT 1");$uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;}
+ if(!$updateDraftState){$uq=$db->prepare("SELECT a.status,NULL update_package_id,NULL update_package_status,NULL update_package_code FROM design_release_update_assessments a JOIN document_files f ON f.id=a.new_document_file_id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE a.package_id=? AND a.status='needs_update' AND a.update_package_id IS NULL ORDER BY a.id DESC LIMIT 1");$uq->execute([$packageId]);$updateDraftState=$uq->fetch()?:null;}
 }
 $canCreateUpdateDraft=$package&&$package['status']==='released'&&$updateDraftState&&
  (rp_can_lead($db,$userId,$isAdmin,$projectId)||rp_can_package_specialist($db,$userId,$isAdmin,$projectId,$packageDisciplineIds));
