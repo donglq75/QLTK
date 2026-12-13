@@ -413,11 +413,29 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od
 
 function ucd_od_move_rename(string $itemId,string $folderId,string $name,array $od): array {
     if($itemId===''||$folderId==='')ucd_fail('Thiếu mã tệp hoặc thư mục OneDrive khi chuyển bản nháp.');
-    $token=qltk_od_token($od);
+    $token=qltk_od_token($od);$auth='Authorization: Bearer '.$token['access_token'];
+    // Idempotency: a prior request may have moved the same item to its target
+    // folder even though PHP timed out before committing the database transaction.
+    // Recognize that exact item instead of attempting the same move again.
+    $targetUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).':/'.rawurlencode($name);
+    $target=qltk_od_http($targetUrl,[$auth],null,'GET',true);
+    if((int)$target['status']===200){
+        $existing=$target['json'];
+        if((string)($existing['id']??'')===$itemId&&(string)($existing['parentReference']['id']??'')===$folderId)return $existing;
+        ucd_fail('OneDrive đã có một tệp khác cùng tên "'.$name.'" trong thư mục đích. QLTK dừng để tránh ghi đè hồ sơ; hãy kiểm tra thư mục nhận trước khi gửi lại.');
+    }
     $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId);
     $payload=json_encode(['name'=>$name,'parentReference'=>['id'=>$folderId]],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
-    $r=qltk_od_http($url,['Authorization: Bearer '.$token['access_token'],'Content-Type: application/json'],$payload,'PATCH');
-    return $r['json'];
+    try{
+        $r=qltk_od_http($url,[$auth,'Content-Type: application/json'],$payload,'PATCH');
+        return $r['json'];
+    }catch(Throwable $e){
+        // Close the race where Graph completed the move just before returning
+        // a timeout/conflict response to the caller.
+        $retry=qltk_od_http($targetUrl,[$auth],null,'GET',true);
+        if((int)$retry['status']===200&&(string)($retry['json']['id']??'')===$itemId)return $retry['json'];
+        throw $e;
+    }
 }
 
 function ucd_delete_draft(PDO $db,int $userId,int $draftId,array $od): array {
