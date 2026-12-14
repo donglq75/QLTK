@@ -121,6 +121,35 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_record_cloud_source($db,$userId,$draftId,$pageId,(string)($_POST['cloud_selection_token']??''));
    uc_json(['ok'=>true]+$result);
   }
+  if($action==='create_draft_source_upload_session'){
+   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
+   if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
+   $group=trim((string)($_POST['source_group_key']??''));$pageCount=(int)($_POST['page_count']??0);$size=(int)($_POST['file_size']??0);
+   if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)throw new RuntimeException('Thông tin PDF nguồn không hợp lệ.');
+   $sourceName=basename((string)($_POST['source_name']??'source.pdf'));$original=basename((string)($_POST['file_name']??$sourceName));
+   $target='DRAFT_'.$draftId.'_SOURCE_'.$group.'_'.preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
+   $session=qltk_od_create_browser_upload_session((string)$draft['onedrive_folder_id'],$target,$size,$od);
+   uc_json(['ok'=>true,'upload_url'=>$session['upload_url'],'upload_name'=>$session['name'],'expiration'=>$session['expiration']]);
+  }
+  if($action==='complete_direct_source_upload'){
+   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
+   if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
+   $group=trim((string)($_POST['source_group_key']??''));$pageCount=(int)($_POST['page_count']??0);$expectedSize=(int)($_POST['file_size']??0);
+   if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)throw new RuntimeException('Thông tin PDF nguồn không hợp lệ.');
+   $item=qltk_od_verify_uploaded_item((string)($_POST['item_id']??''),(string)$draft['onedrive_folder_id'],$expectedSize,$od);
+   $sourceName=basename((string)($_POST['source_name']??$item['name']));
+   $q=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=? LIMIT 1');$q->execute([$draftId,$group]);$existing=$q->fetch();
+   if($existing&&!empty($existing['onedrive_item_id'])&&(string)$existing['onedrive_item_id']!==(string)$item['id'])throw new RuntimeException('PDF nguồn của nhóm này đã được lưu bằng một tệp OneDrive khác.');
+   if($existing){
+    $db->prepare('UPDATE compose_draft_sources SET source_name=?,page_count=?,file_name=?,file_size=?,file_sha256=?,onedrive_item_id=?,onedrive_url=? WHERE id=?')
+      ->execute([$sourceName,$pageCount,(string)$item['name'],$expectedSize,'',(string)$item['id'],(string)$item['webUrl'],(int)$existing['id']]);
+   }else{
+    $db->prepare('INSERT INTO compose_draft_sources(draft_id,source_group_key,source_name,page_count,file_name,file_size,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?,?)')
+      ->execute([$draftId,$group,$sourceName,$pageCount,(string)$item['name'],$expectedSize,'',(string)$item['id'],(string)$item['webUrl']]);
+   }
+   $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+   uc_json(['ok'=>true,'saved'=>true,'file_name'=>(string)$item['name'],'file_size'=>$expectedSize,'onedrive_item_id'=>(string)$item['id']]);
+  }
   if($action==='create_draft'){
    $result=ucd_create_draft($db,$userId,$isAdmin,$_POST,$od);
    uc_json(['ok'=>true]+$result);
