@@ -12,6 +12,11 @@ $roles=qltk_nav_roles($db);
 if($roles['admin']){header('Location: index.php?page=home');exit;}
 if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');}
 $userId=(int)$_SESSION['uid'];
+$specialistDraftRows=[];
+if($roles['specialist']){
+ $draftQ=$db->prepare("SELECT cd.id,cd.project_id,cd.scope_type,cd.updated_at,p.code project_code,p.name project_name,di.code discipline_code,di.name discipline_name,COALESCE(ps.stage_code,'SHOP') stage_code,COALESCE(ps.stage_name,'Shop Drawing') stage_name,COALESCE(pc.consultant_code,ct.contractor_code) party_code,COALESCE(pc.consultant_name,ct.contractor_name) party_name,cp.package_code,(SELECT COUNT(*) FROM compose_draft_pages pg WHERE pg.draft_id=cd.id) page_count,(SELECT COUNT(*) FROM compose_draft_pages pg WHERE pg.draft_id=cd.id AND pg.status='submitted') submitted_count FROM compose_drafts cd JOIN projects p ON p.id=cd.project_id AND p.archived_at IS NULL JOIN disciplines di ON di.id=cd.discipline_id LEFT JOIN project_stages ps ON ps.id=cd.stage_id LEFT JOIN project_consultants pc ON pc.id=cd.consultant_id LEFT JOIN project_contractors ct ON ct.id=cd.contractor_id LEFT JOIN project_contract_packages cp ON cp.id=cd.contract_package_id WHERE cd.user_id=? AND cd.status='draft' ORDER BY cd.updated_at DESC,cd.id DESC LIMIT 30");
+ $draftQ->execute([$userId]);$specialistDraftRows=$draftQ->fetchAll();
+}
 require_once __DIR__.'/project_notifications_lib.php';
 qltk_sync_pending_release_package_notifications($db,$userId);
 // Chuyển các gói phối hợp nội bộ đã được CN duyệt theo quy trình cũ sang trạng thái phát hành cuối.
@@ -156,6 +161,11 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 <?php foreach($sections as $section):?><section class="role-section"><div class="role-head"><div><h2><?=dash_h($section['title'])?></h2><div class="muted"><?=dash_h($section['subtitle'])?></div></div></div><div class="cards">
 <?php foreach($section['cards'] as $card):?><a class="metric" href="<?=dash_h($card[3])?>"><span><?=dash_h($card[0])?></span><strong><?=number_format((int)$card[1])?></strong><span><?=dash_h($card[2])?></span></a><?php endforeach?>
 </div></section><?php endforeach?>
+<?php if($roles['specialist']):?><section class="panel" id="my-compose-drafts"><h2>Bản nháp đang soạn <span class="tag"><?=count($specialistDraftRows)?></span></h2>
+<p class="muted">Các bản nháp do bạn tạo, chưa trình duyệt. Chọn “Mở và tiếp tục” để quay lại đúng hồ sơ đang làm.</p>
+<?php if($specialistDraftRows):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Bộ môn / giai đoạn</th><th>TVTK / gói thầu</th><th>Tiến độ</th><th>Cập nhật gần nhất</th><th></th></tr>
+<?php foreach($specialistDraftRows as $dr):?><tr><td><b><?=dash_h($dr['project_code'])?></b><br><?=dash_h($dr['project_name'])?></td><td><?=dash_h($dr['discipline_code'])?><br><?=dash_h($dr['scope_type']==='construction'?'Shop Drawing':$dr['stage_code'].' · '.$dr['stage_name'])?></td><td><?=dash_h($dr['scope_type']==='construction'?'Gói '.($dr['package_code']??'').' · ':'')?><?=dash_h($dr['party_code']??'')?><?=!empty($dr['party_name'])?' · '.dash_h($dr['party_name']):''?></td><td><?=number_format((int)$dr['submitted_count'])?>/<?=number_format((int)$dr['page_count'])?> trang đã trình</td><td><?=dash_h($dr['updated_at'])?></td><td><a href="upload_compose.php?project_id=<?=(int)$dr['project_id']?>&amp;resume_draft=<?=(int)$dr['id']?>">Mở và tiếp tục</a></td></tr><?php endforeach?></table></div>
+<?php else:?><div class="empty">Bạn chưa có bản nháp nào đang soạn.</div><?php endif?></section><?php endif?>
 <section class="panel" id="release-update-tasks"><h2>Gói phát hành cần cập nhật</h2>
 <?php if($roles['specialist']&&$specialistUpdateTasks):?><div class="table-wrap"><table><tr><th>Dự án</th><th>Gói nguồn đã phát hành</th><th>Bộ môn</th><th>Việc cần làm</th><th></th></tr>
 <?php foreach($specialistUpdateTasks as $task):?><tr><td><b><?=dash_h($task['project_code'])?></b><br><?=dash_h($task['project_name'])?></td><td><b><?=dash_h($task['source_code'])?></b><br><?=dash_h($task['source_title'])?></td><td><?=dash_h($task['discipline_name'])?></td><td><span class="tag"><?=dash_h($task['task_label'])?></span></td><td><a href="release_packages.php?project_id=<?=(int)$task['project_id']?>&package_id=<?=(int)$task['target_package_id']?>">Mở xử lý</a></td></tr><?php endforeach?></table></div>
