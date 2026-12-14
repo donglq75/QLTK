@@ -38,6 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = (string)($_POST['action'] ?? '');
         $projectId = (int)($_POST['project_id'] ?? 0);
         try {
+            $activeProjectQ = $db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');
+            $activeProjectQ->execute([$projectId]);
+            if (!$activeProjectQ->fetchColumn()) throw new RuntimeException('Project không tồn tại hoặc đã được lưu trữ.');
             if ($action === 'add_link') {
                 $sourceId = (int)($_POST['source_document_id'] ?? 0);
                 $referenceIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['reference_document_ids'] ?? [])))));
