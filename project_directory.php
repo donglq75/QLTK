@@ -169,14 +169,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 if($selectedProject){
  // Ban QLTK members are sourced from existing account/role assignments, never duplicated as separate accounts.
  $q=$db->prepare("SELECT id FROM project_directory_units WHERE project_id=? AND unit_kind='internal' AND unit_name='Ban QLTK' LIMIT 1");$q->execute([$projectId]);$internalUnitId=(int)$q->fetchColumn();
- if(!$internalUnitId){
+ if(!$internalUnitId&&$canManageSelected){
   $db->prepare("INSERT INTO project_directory_units(project_id,unit_name,unit_kind,sort_order,active,created_by,updated_by) VALUES(?,'Ban QLTK','internal',20,1,?,?)")->execute([$projectId,$userId,$userId]);
   $internalUnitId=(int)$db->lastInsertId();
  }
- $q=$db->prepare("SELECT DISTINCT u.id,u.name,u.email FROM project_user_roles r JOIN users u ON u.id=r.user_id WHERE u.active=1 AND r.active=1 AND r.role_key IN ('director','project_lead','specialist') AND (r.project_id=? OR (r.role_key='director' AND r.project_id IS NULL))");
- $q->execute([$projectId]);$assignedUsers=$q->fetchAll();
- $sync=$db->prepare("INSERT INTO project_directory_members(project_id,unit_id,user_id,display_name,email,active,created_by,updated_by) VALUES(?,?,?,?,?,1,?,?) ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),email=VALUES(email),active=1,updated_by=VALUES(updated_by)");
- foreach($assignedUsers as $a){$sync->execute([$projectId,$internalUnitId,(int)$a['id'],$a['name'],$a['email'],$userId,$userId]);}
+ if($internalUnitId&&$canManageSelected){
+  $q=$db->prepare("SELECT DISTINCT u.id,u.name,u.email FROM project_user_roles r JOIN users u ON u.id=r.user_id WHERE u.active=1 AND r.active=1 AND r.role_key IN ('director','project_lead','specialist') AND (r.project_id=? OR (r.role_key='director' AND r.project_id IS NULL))");
+  $q->execute([$projectId]);$assignedUsers=$q->fetchAll();
+  $sync=$db->prepare("INSERT INTO project_directory_members(project_id,unit_id,user_id,display_name,email,active,created_by,updated_by) VALUES(?,?,?,?,?,1,?,?) ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),email=VALUES(email),active=1,updated_by=VALUES(updated_by)");
+  foreach($assignedUsers as $a){$sync->execute([$projectId,$internalUnitId,(int)$a['id'],$a['name'],$a['email'],$userId,$userId]);}
+ }
  $q=$db->prepare("SELECT id,unit_name,unit_kind,sort_order,active FROM project_directory_units WHERE project_id=? ORDER BY sort_order,unit_name,id");$q->execute([$projectId]);$units=$q->fetchAll();
  $membersByUnit=[];
  foreach($units as $unit){
