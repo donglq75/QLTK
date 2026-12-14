@@ -1068,7 +1068,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   }
  });
  rows.addEventListener('click',function(e){
-  const cloudSource=e.target.closest('.add-cloud-editable');if(cloudSource){const row=cloudSource.closest('.page-row');if(!row)return;cloudTargetPageIndex=Number(row.dataset.index);cloudMode='editable';document.getElementById('oneDrivePickerTitle').textContent='Chọn file nguồn trên OneDrive';cloudPanel.hidden=false;const saved=restoreCloudStack();cloudStack.splice(0,cloudStack.length,...saved);loadCloudFolder(cloudStack.length?cloudStack[cloudStack.length-1].id:'');cloudStatus.textContent='Chọn file nguồn cần gắn với bản vẽ này.';return;}
+  const cloudSource=e.target.closest('.add-cloud-editable');if(cloudSource){if(input.disabled||draftBusy){cloudStatus.textContent='Đợi QLTK xử lý và tự lưu PDF xong rồi hãy chọn file nguồn.';return;}const row=cloudSource.closest('.page-row');if(!row)return;cloudTargetPageIndex=Number(row.dataset.index);cloudMode='editable';document.getElementById('oneDrivePickerTitle').textContent='Chọn file nguồn trên OneDrive';cloudPanel.hidden=false;const saved=restoreCloudStack();cloudStack.splice(0,cloudStack.length,...saved);loadCloudFolder(cloudStack.length?cloudStack[cloudStack.length-1].id:'');cloudStatus.textContent='Chọn file nguồn cần gắn với bản vẽ này.';return;}
   const retry=e.target.closest('.retry-one');if(!retry||uploadBusy||batchRunning)return;
   const row=retry.closest('.page-row');if(!row)return;
   const p=pages[Number(row.dataset.index)];if(p&&p.uncertain)retry.textContent='Đang kiểm tra…';
