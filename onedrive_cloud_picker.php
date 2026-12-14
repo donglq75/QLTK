@@ -60,7 +60,19 @@ try{
    if($ok===false||$status<200||$status>=300)throw new RuntimeException('Không tải được PDF từ OneDrive (HTTP '.$status.'). '.($err?:''));
    if((int)filesize($tmp)!==$size)throw new RuntimeException('Dung lượng bản tải về không khớp thông tin OneDrive.');
    $sig=file_get_contents($tmp,false,null,0,5);if($sig!=='%PDF-')throw new RuntimeException('Nội dung tải về không phải PDF hợp lệ.');
+   // Keep authoritative source metadata server-side; the browser receives only an opaque one-time selection token.
+   if(!isset($_SESSION['qltk_cloud_selections'])||!is_array($_SESSION['qltk_cloud_selections']))$_SESSION['qltk_cloud_selections']=[];
+   foreach($_SESSION['qltk_cloud_selections'] as $oldToken=>$oldSelection){
+    if(!is_array($oldSelection)||((int)($oldSelection['created_epoch']??0)<time()-3600))unset($_SESSION['qltk_cloud_selections'][$oldToken]);
+   }
+   $selectionToken=bin2hex(random_bytes(32));
+   $_SESSION['qltk_cloud_selections'][$selectionToken]=[
+    'user_id'=>$userId,'provider'=>'onedrive','item_id'=>(string)($meta['id']??$itemId),
+    'name'=>$name,'size'=>$size,'modified'=>(string)($meta['lastModifiedDateTime']??''),
+    'selected_at'=>date('Y-m-d H:i:s'),'created_epoch'=>time()
+   ];
    header('Content-Type: application/pdf');header('Content-Length: '.(int)filesize($tmp));header('Content-Disposition: attachment; filename="'.rawurlencode($name).'"');header('Cache-Control: no-store, private');
+   header('X-QLTK-Cloud-Selection: '.$selectionToken);header('Access-Control-Expose-Headers: X-QLTK-Cloud-Selection');
    readfile($tmp);@unlink($tmp);exit;
   }finally{if(is_file($tmp))@unlink($tmp);}
  }
