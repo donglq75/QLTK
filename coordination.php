@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+$projects = $db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();
 $projectId = (int)($_GET['project_id'] ?? ($projects ? $projects[0]['id'] : 0));
 $projectExists = false;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $projectExists = true;
