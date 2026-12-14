@@ -45,23 +45,35 @@ function pd_event(PDO $db,int $projectId,int $userId,string $key,string $detail)
  $q->execute([$projectId,$key,$userId,$detail]);
 }
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
-$roleQ=$db->prepare("SELECT project_id FROM project_user_roles WHERE user_id=? AND role_key='project_lead' AND active=1 AND project_id IS NOT NULL");
-$roleQ->execute([$userId]);$leadProjectIds=array_values(array_unique(array_map('intval',$roleQ->fetchAll(PDO::FETCH_COLUMN))));
-if(!$isAdmin&&!$leadProjectIds){http_response_code(403);exit('Chỉ Admin hoặc Chủ nhiệm dự án được quản lý Project Directory.');}
+$roleQ=$db->prepare("SELECT role_key,project_id FROM project_user_roles WHERE user_id=? AND active=1 AND role_key IN ('project_lead','specialist','director')");
+$roleQ->execute([$userId]);$roleRows=$roleQ->fetchAll();
+$leadProjectIds=[];$specialistProjectIds=[];$isDirector=false;
+foreach($roleRows as $rr){
+ if($rr['role_key']==='project_lead'&&$rr['project_id']!==null)$leadProjectIds[]=(int)$rr['project_id'];
+ if($rr['role_key']==='specialist'&&$rr['project_id']!==null)$specialistProjectIds[]=(int)$rr['project_id'];
+ if($rr['role_key']==='director'&&$rr['project_id']===null)$isDirector=true;
+}
+$leadProjectIds=array_values(array_unique($leadProjectIds));
+$specialistProjectIds=array_values(array_unique($specialistProjectIds));
+$visibleProjectIds=array_values(array_unique(array_merge($leadProjectIds,$specialistProjectIds)));
+$canViewAllProjects=$isAdmin||$isDirector;
+if(!$canViewAllProjects&&!$visibleProjectIds){http_response_code(403);exit('Bạn chưa được phân công Project để xem Project Directory.');}
 $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);
 $error='';$notice=(string)($_SESSION['project_directory_notice']??'');unset($_SESSION['project_directory_notice']);
 if(empty($_SESSION['project_directory_csrf']))$_SESSION['project_directory_csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['project_directory_csrf'];
-if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
+if($canViewAllProjects){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
 else{
- $marks=implode(',',array_fill(0,count($leadProjectIds),'?'));
- $q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') AND archived_at IS NULL ORDER BY name');$q->execute($leadProjectIds);$projects=$q->fetchAll();
+ $marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));
+ $q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') AND archived_at IS NULL ORDER BY name');$q->execute($visibleProjectIds);$projects=$q->fetchAll();
 }
 if(!$projectId&&$projects)$projectId=(int)$projects[0]['id'];
 $selectedProject=null;foreach($projects as $p)if((int)$p['id']===$projectId)$selectedProject=$p;
 if($projectId&&!$selectedProject){http_response_code(403);exit('Project không thuộc phạm vi quản lý của bạn.');}
+$canManageSelected=$isAdmin||($projectId>0&&in_array($projectId,$leadProjectIds,true));
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
+  if(!$canManageSelected)throw new RuntimeException('CV và GĐB chỉ có quyền xem Project Directory; thao tác cập nhật do Admin/CNDA thực hiện.');
   if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$selectedProject)throw new RuntimeException('Hãy chọn Project trước khi cập nhật.');
   $action=(string)($_POST['action']??'');
@@ -202,13 +214,14 @@ if($selectedProject){
 }
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Directory · QLTK</title>
 <style>
+.directory-readonly .top-grid form,.directory-readonly .unit-head form,.directory-readonly td form,.directory-readonly td details.edit,.directory-readonly .unit>div:last-child{display:none!important}
 :root{--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb;--blue:#1556a2}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:var(--ink)}main{max-width:1320px;margin:22px auto;padding:0 16px}h1{margin:0 0 7px;font-size:25px}h2{font-size:18px;margin:0}.muted{color:var(--muted)}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px;margin:14px 0}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:220px}label{display:block;font-size:12px;font-weight:bold;margin-bottom:6px;color:#40546d}input,select{width:100%;padding:9px;border:1px solid #cbd6e3;border-radius:7px;background:#fff;color:var(--ink);font:14px Arial}.field{min-width:160px;flex:1}.btn,button{display:inline-block;border:0;border-radius:7px;padding:9px 12px;background:var(--blue);color:#fff;text-decoration:none;font-weight:bold;font-size:12px;cursor:pointer}.btn.secondary{background:#edf3fa;color:var(--blue)}.btn.danger,button.danger{background:#8b3434}.notice,.error{padding:11px;border-radius:8px;margin:12px 0}.notice{background:#eef6ff;border:1px solid #d2e4fa}.error{background:#fff0f0;color:#8e2525}.unit{background:#fff;border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden}.unit-head{padding:13px 15px;background:#f8fafd;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}.unit-head h2{flex:1}.kind{font-size:11px;padding:4px 8px;border-radius:20px;background:#e9f1fb;color:#31577f;font-weight:bold}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:940px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid #e8edf3;vertical-align:middle}th{background:#fff;color:#5b6d82;font-size:11px;text-transform:uppercase;white-space:nowrap}td{font-size:13px}tr:last-child td{border-bottom:0}.person{font-weight:bold}.sub{font-size:11px;color:var(--muted);margin-top:4px}.pill{display:inline-block;padding:4px 7px;border-radius:15px;background:#eef3f8;color:#40546d;font-size:11px}.inactive{opacity:.55}.inline-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline-form input{min-width:130px}.empty{padding:22px;text-align:center;color:var(--muted)}details.edit{min-width:180px}details.edit summary{color:var(--blue);cursor:pointer;font-size:12px;font-weight:bold}.editbox{padding:10px;background:#f8fafd;border:1px solid var(--line);border-radius:8px;min-width:260px}.editbox .field{margin:8px 0}.hint{font-size:12px;line-height:1.5;color:var(--muted)}.top-grid{display:grid;grid-template-columns:minmax(240px,1fr) minmax(280px,1.5fr);gap:12px}@media(max-width:700px){main{padding:0 9px;margin:14px auto}.card{padding:12px}.top-grid{grid-template-columns:1fr}.unit-head{padding:11px}}
-</style></head><body>
+</style></head><body class="<?=!$canManageSelected?'directory-readonly':''?>">
 <?php qltk_render_app_nav($db,'directory',(string)($cfg['app_name']??'QLTK')); ?>
-<main><h1>Project Directory</h1><p class="muted">Danh sách đầu mối theo từng Ban/Phòng của Project. Thành viên Ban QLTK lấy trực tiếp từ tài khoản và phân công hiện có; các Ban/Phòng bên ngoài quản lý như danh bạ dự án.</p>
+<main><h1>Project Directory</h1><p class="muted">Danh sách đầu mối theo từng Ban/Phòng của Project. Thành viên Ban QLTK lấy trực tiếp từ tài khoản và phân công hiện có; các Ban/Phòng bên ngoài quản lý như danh bạ dự án.<?php if(!$canManageSelected):?> <b>Chế độ xem:</b> CV/GĐB chỉ tra cứu; quyền cập nhật thuộc Admin/CNDA.<?php endif?></p>
 <?php if($notice):?><div class="notice"><?=pdh($notice)?></div><?php endif?><?php if($error):?><div class="error"><?=pdh($error)?></div><?php endif?>
 <?php if(!$projects):?><div class="card empty">Chưa có Project được phân công quản lý.</div><?php else:?>
-<div class="card"><form method="get" class="row"><div class="grow"><label for="project_id">Project đang quản lý</label><select id="project_id" name="project_id"><?php foreach($projects as $p):?><option value="<?=pdh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=pdh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button type="submit">Mở Project</button></form></div>
+<div class="card"><form method="get" class="row project-select-form"><div class="grow"><label for="project_id">Project đang quản lý</label><select id="project_id" name="project_id"><?php foreach($projects as $p):?><option value="<?=pdh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=pdh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button type="submit">Mở Project</button></form></div>
 <?php if($selectedProject):?>
 <div class="card"><div class="top-grid">
 <div><b><?=pdh($selectedProject['code'].' · '.$selectedProject['name'])?></b><p class="hint">Mỗi người một dòng. Thông tin vai trò và bộ môn của Ban QLTK được lấy từ phân quyền hiện hữu, không tạo thêm tài khoản hoặc phân quyền trùng lặp.</p></div>
