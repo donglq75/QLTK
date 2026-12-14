@@ -35,10 +35,12 @@ function qltk_nav_items(array $roles, string $active): array {
     }
     if ($roles['admin'] || $roles['project_lead']) {
         $add('workspace','Project được giao','project_workspace.php','Dự án');
-        $add('directory','Project Directory','project_directory.php','Dự án');
         $add('schedule','Tiến độ & WBS','schedule.php','Dự án');
     } elseif ($roles['specialist'] || $roles['director']) {
         $add('schedule','Tiến độ & WBS','schedule.php','Dự án');
+    }
+    if ($roles['admin'] || $roles['specialist'] || $roles['project_lead'] || $roles['director']) {
+        $add('directory','Project Directory','project_directory.php','Dự án');
     }
     if ($roles['admin'] || $roles['specialist']) {
         $add('upload','Tiếp nhận & quản lý hồ sơ','upload_compose.php','Hồ sơ thiết kế');
@@ -188,5 +190,88 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     function qltkToggleMenu(force){var d=document.getElementById("qltkDrawer"),b=document.getElementById("qltkBackdrop"),open=typeof force==="boolean"?force:!d.classList.contains("open");d.classList.toggle("open",open);b.classList.toggle("open",open);var btn=document.querySelector(".qltk-menu-button");if(btn)btn.setAttribute("aria-expanded",open?"true":"false");}
     document.addEventListener("keydown",function(e){if(e.key==="Escape"){qltkToggleMenu(false);var a=document.querySelector(".qltk-account");if(a)a.removeAttribute("open");}});
     document.addEventListener("click",function(e){var a=document.querySelector(".qltk-account");if(a&&a.open&&!a.contains(e.target))a.removeAttribute("open");});
+
+    // Shared Windows-Explorer-style sorting for data tables across QLTK.
+    (function(){
+      function textOf(el){return (el&&el.getAttribute("data-sort-value")!==null?el.getAttribute("data-sort-value"):(el?el.textContent:"")).replace(/\\s+/g," ").trim();}
+      function stageRank(v){var s=String(v||"").toUpperCase();var m=s.match(/\\b(BVTC|TKKT|TKCS|CONCEPT)\\b/);if(!m)return 99;return {"CONCEPT":1,"TKCS":2,"TKKT":3,"BVTC":4}[m[1]]||99;}
+      function parseDate(v){
+        var s=String(v||"").trim(),m=s.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{2,4})/);
+        if(m){var y=Number(m[3]);if(y<100)y+=2000;return new Date(y,Number(m[2])-1,Number(m[1])).getTime();}
+        var t=Date.parse(s);return isNaN(t)?null:t;
+      }
+      function parseNumber(v){
+        var s=String(v||"").replace(/[^0-9,.-]/g,"");
+        if(s.indexOf(",")>=0&&s.indexOf(".")>=0)s=s.replace(/\\./g,"").replace(",",".");
+        else if((s.match(/\\./g)||[]).length>1)s=s.replace(/\\./g,"");
+        else s=s.replace(",",".");
+        var n=Number(s);return isNaN(n)?null:n;
+      }
+      function compare(a,b,kind,dir){
+        if(a===""&&b!=="")return 1;if(b===""&&a!=="")return -1;
+        var c=0;
+        if(kind==="stage"){var ar=stageRank(a),br=stageRank(b);c=ar-br;if(c===0)c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
+        else if(kind==="number"){var an=parseNumber(a),bn=parseNumber(b);if(an!==null&&bn!==null)c=an-bn;else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
+        else if(kind==="date"){var ad=parseDate(a),bd=parseDate(b);if(ad!==null&&bd!==null)c=ad-bd;else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
+        else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});
+        return c*dir;
+      }
+      function sortKind(label){
+        var h=String(label||"").toLowerCase();
+        if(/giai đoạn|giai doan/.test(h))return "stage";
+        if(/ngày|thời điểm|thoi diem|thời gian|created|updated/.test(h))return "date";
+        if(/dung lượng|kích thước|phan tram|\%|khối lượng|so luong|số lượng|stt/.test(h))return "number";
+        return "text";
+      }
+      function init(){
+        var tables=document.querySelectorAll("table");
+        for(var ti=0;ti<tables.length;ti++){
+          var table=tables[ti];if(table.hasAttribute("data-no-sort")||table.getAttribute("data-sort-ready")==="1")continue;
+          var head=table.tHead;
+          // Support legacy tables whose first row of <th> cells is placed directly in <tbody>.
+          if(!head||!head.rows.length){
+            var firstBody=table.tBodies&&table.tBodies.length?table.tBodies[0]:null;
+            var firstRow=firstBody&&firstBody.rows.length?firstBody.rows[0]:null;
+            if(firstRow&&firstRow.cells.length&&Array.prototype.every.call(firstRow.cells,function(cell){return cell.tagName==="TH";})){
+              head=table.createTHead();
+              head.appendChild(firstRow);
+            }
+          }
+          if(!head||!head.rows.length)continue;
+          var headers=head.rows[head.rows.length-1].cells;if(!headers||!headers.length)continue;
+          var bodies=table.tBodies;if(!bodies.length)continue;
+          table.setAttribute("data-sort-ready","1");
+          var activeHeader=null,activeDirection=0;
+          for(let ci=0;ci<headers.length;ci++){
+            (function(th,index){
+              var label=textOf(th);
+              if(!label||/^(thao tác|thao tac|hành động|hanh dong|tác vụ|tac vu|chọn|chon)$/i.test(label)||th.querySelector("a,button,input,select"))return;
+              th.classList.add("qltk-sortable-th");th.setAttribute("role","button");th.setAttribute("tabindex","0");th.setAttribute("aria-label",label+"; bấm để sắp xếp");
+              var arrow=document.createElement("span");arrow.className="qltk-sort-arrow";arrow.setAttribute("aria-hidden","true");th.appendChild(arrow);
+              function run(){
+                if(activeHeader===th)activeDirection=activeDirection===1?-1:1;else{activeHeader=th;activeDirection=1;}
+                var direction=activeDirection;
+                for(var hi=0;hi<headers.length;hi++){headers[hi].removeAttribute("aria-sort");var old=headers[hi].querySelector(".qltk-sort-arrow");if(old)old.textContent="";}
+                th.setAttribute("aria-sort",direction===1?"ascending":"descending");arrow.textContent=direction===1?"▲":"▼";
+                var kind=sortKind(label);
+                for(var bi=0;bi<bodies.length;bi++){
+                  var body=bodies[bi],rows=Array.prototype.slice.call(body.rows);
+                  if(rows.length<2||rows.some(function(row){return row.cells.length===1&&row.cells[0].colSpan>1;}))continue;
+                  rows.sort(function(ra,rb){
+                    var av=textOf(ra.cells[index]),bv=textOf(rb.cells[index]);
+                    return compare(av,bv,kind,direction);
+                  });
+                  for(var ri=0;ri<rows.length;ri++)body.appendChild(rows[ri]);
+                }
+              }
+              th.addEventListener("click",run);
+              th.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();run();}});
+            })(headers[ci],ci);
+          }
+        }
+      }
+      var style=document.createElement("style");style.textContent=".qltk-sortable-th{cursor:pointer;user-select:none;white-space:normal}.qltk-sortable-th:hover{background:rgba(21,86,162,.07)}.qltk-sort-arrow{display:inline-block;margin-left:6px;font-size:10px;color:#1556a2;vertical-align:middle;min-width:10px}.qltk-sortable-th[aria-sort=ascending],.qltk-sortable-th[aria-sort=descending]{color:#1556a2}";document.head.appendChild(style);
+      if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+    })();
     </script>';
 }

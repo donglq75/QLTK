@@ -571,25 +571,25 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
     $monitor=$headers['Location'];
     if(strpos($monitor,'https://')!==0)ucd_fail('Microsoft trả về địa chỉ theo dõi sao chép không hợp lệ.');
 
-    $operation=[];
+    // Personal OneDrive may return a legacy SharePoint operation-monitor URL.
+    // Polling that URL can produce HTTP 303 to the personal site root instead
+    // of an operation-status document. The destination item path is stable and
+    // can be checked directly through Microsoft Graph, without following that
+    // cross-host redirect or risking forwarding the bearer token.
+    $copy=[];
     for($attempt=0;$attempt<45;$attempt++){
         if($attempt>0)usleep(700000);
-        $check=qltk_od_http($monitor,[$auth],null,'GET');
-        $operation=$check['json'];
-        $state=strtolower((string)($operation['status']??''));
-        if($state==='completed')break;
-        if($state==='failed'){
-            $reason=(string)($operation['error']['message']??'Không rõ nguyên nhân');
-            ucd_fail('Microsoft sao chép PDF nguồn thất bại: '.$reason);
+        $check=qltk_od_http($existingUrl,[$auth],null,'GET',true);
+        if((int)$check['status']===200){
+            $copy=$check['json'];
+            break;
         }
     }
-    if(strtolower((string)($operation['status']??''))!=='completed'||empty($operation['resourceId'])){
-        ucd_fail('Quá thời gian chờ Microsoft sao chép PDF nguồn. Bản nháp vẫn được giữ nguyên; hãy thử gửi lại sau.');
+    if(empty($copy)){
+        ucd_fail('Quá thời gian chờ OneDrive tạo bản sao file nguồn. Bản nháp vẫn được giữ nguyên; hãy thử lại sau.');
     }
-    $copyUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$operation['resourceId']).'?$select=id,name,size,webUrl,parentReference';
-    $copy=qltk_od_http($copyUrl,[$auth],null,'GET')['json'];
-    if((string)($copy['parentReference']['id']??'')!==$folderId)ucd_fail('Bản sao PDF chưa nằm trong thư mục chờ duyệt.');
-    if(empty($copy['id'])||(int)($copy['size']??0)<1||empty($copy['webUrl']))ucd_fail('Bản sao PDF đã tạo nhưng thông tin tệp chưa đầy đủ.');
+    if((string)($copy['parentReference']['id']??'')!==$folderId)ucd_fail('Bản sao file nguồn chưa nằm trong đúng thư mục bản nháp.');
+    if(empty($copy['id'])||(int)($copy['size']??0)!==$sourceSize||empty($copy['webUrl']))ucd_fail('OneDrive đã tạo bản sao nhưng thông tin tệp chưa đầy đủ hoặc dung lượng không khớp.');
     return ['id'=>(string)$copy['id'],'name'=>(string)($copy['name']??$name),'size'=>(int)$copy['size'],'webUrl'=>(string)$copy['webUrl']];
 }
 
