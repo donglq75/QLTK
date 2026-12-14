@@ -131,7 +131,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
 }
 if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY code')->fetchAll();}
 else{$marks=implode(',',array_fill(0,count($leadIds),'?'));$q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') AND archived_at IS NULL ORDER BY code');$q->execute($leadIds);$projects=$q->fetchAll();}
-$projectId=(int)($_GET['project_id']??($projects[0]['id']??0));if($projectId){ps_require_project($projectId,$isAdmin,$leadIds);}
+$projectId=(int)($_GET['project_id']??($projects[0]['id']??0));if($projectId){$activeProjectQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeProjectQ->execute([$projectId]);if(!$activeProjectQ->fetchColumn()){http_response_code(404);exit('Project không tồn tại hoặc đã được lưu trữ.');}ps_require_project($projectId,$isAdmin,$leadIds);}
 $q=$db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');$q->execute([$projectId]);$schedules=$q->fetchAll();$scheduleId=(int)($_GET['schedule_id']??($schedules[0]['id']??0));
 if($scheduleId){$q=$db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');$q->execute([$scheduleId,$projectId]);if(!$q->fetchColumn())$scheduleId=0;}
 if($scheduleId){$q=$db->prepare("INSERT IGNORE INTO project_wbs_mappings(schedule_task_id,project_id,target_type,mapping_status) SELECT t.id,s.project_id,'unclassified','suggested' FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.schedule_id=?");$q->execute([$scheduleId]);}
