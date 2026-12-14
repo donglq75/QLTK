@@ -30,6 +30,20 @@ function uc_can_project(PDO $db,int $userId,bool $isAdmin,int $projectId,int $di
  $q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND discipline_id=? AND active=1 LIMIT 1");
  $q->execute([$userId,$projectId,$disciplineId]);return (bool)$q->fetchColumn();
 }
+function uc_record_cloud_source(PDO $db,int $userId,int $draftId,int $pageId,string $token):void{
+ $token=trim($token);if($token==='')return;
+ if(!preg_match('/^[a-f0-9]{64}$/i',$token))throw new RuntimeException('Mã xác nhận nguồn OneDrive không hợp lệ. Hãy chọn lại tệp.');
+ $selection=$_SESSION['qltk_cloud_selections'][$token]??null;
+ if(!is_array($selection)||(int)($selection['user_id']??0)!==$userId||(string)($selection['provider']??'')!=='onedrive')throw new RuntimeException('Phiên xác nhận nguồn OneDrive đã hết hạn. Hãy chọn lại tệp từ OneDrive.');
+ if((int)($selection['created_epoch']??0)<time()-3600)throw new RuntimeException('Mã xác nhận nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.');
+ $pageQ=$db->prepare('SELECT id FROM compose_draft_pages WHERE id=? AND draft_id=? LIMIT 1');$pageQ->execute([$pageId,$draftId]);if(!$pageQ->fetchColumn())throw new RuntimeException('Không tìm thấy trang nháp để gắn nguồn OneDrive.');
+ $modified=null;$rawModified=(string)($selection['modified']??'');if($rawModified!==''){$ts=strtotime($rawModified);if($ts!==false)$modified=date('Y-m-d H:i:s',$ts);}
+ $existing=$db->prepare('SELECT source_item_id FROM compose_cloud_source_records WHERE draft_page_id=? LIMIT 1');$existing->execute([$pageId]);$existingId=$existing->fetchColumn();
+ if($existingId!==false&&$existingId!==null){if(!hash_equals((string)$existingId,(string)$selection['item_id']))throw new RuntimeException('Trang nháp đã gắn với nguồn cloud khác.');unset($_SESSION['qltk_cloud_selections'][$token]);return;}
+ $ins=$db->prepare('INSERT INTO compose_cloud_source_records(draft_id,draft_page_id,user_id,provider,source_item_id,source_name,source_size,source_modified_at,selected_at,copied_at) VALUES(?,?,?,?,?,?,?,?,?,NOW())');
+ $ins->execute([$draftId,$pageId,$userId,'onedrive',(string)$selection['item_id'],(string)$selection['name'],(int)$selection['size'],$modified,(string)$selection['selected_at']]);
+ unset($_SESSION['qltk_cloud_selections'][$token]);
+}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
 $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1');$roleQ->execute([$userId]);$roleKeys=$roleQ->fetchAll(PDO::FETCH_COLUMN);
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
@@ -104,6 +118,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    $draft=ucd_get_owned_draft($db,$draftId,$userId);
    $item=qltk_od_verify_uploaded_item((string)($_POST['item_id']??''),(string)$draft['onedrive_folder_id'],$expectedSize,$od);
    $result=ucd_finalize_direct_page($db,$userId,$isAdmin,$draftId,$pageId,$item);
+   uc_record_cloud_source($db,$userId,$draftId,$pageId,(string)($_POST['cloud_selection_token']??''));
    uc_json(['ok'=>true]+$result);
   }
   if($action==='create_draft'){
@@ -116,6 +131,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    @ignore_user_abort(true);
    $draftId=(int)($_POST['draft_id']??0);
    $result=ucd_save_page($db,$userId,$isAdmin,$draftId,$_POST,$_FILES,$od);
+   if(empty($result['already_submitted'])&&!empty($result['page_file_saved']))uc_record_cloud_source($db,$userId,$draftId,(int)($result['draft_page_id']??0),(string)($_POST['cloud_selection_token']??''));
    uc_json(['ok'=>true]+$result);
   }
   if($action==='save_draft_source'){
