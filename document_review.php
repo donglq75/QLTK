@@ -12,6 +12,11 @@ function dr_released_package_lock(PDO $db,int $fileId,int $documentId,string $re
  $q=$db->prepare("SELECT rp.package_code,rp.title FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE rp.status='released' AND (i.document_file_id=? OR (i.document_id=? AND (i.document_file_id IS NULL OR i.snapshot_revision=?))) ORDER BY rp.released_at DESC,rp.id DESC LIMIT 1");
  $q->execute([$fileId,$documentId,$revision]);$row=$q->fetch();return $row?:null;
 }
+function dr_validate_recall_period(PDO $db,int $days):void{
+ $q=$db->prepare('SELECT DATE_ADD(NOW(), INTERVAL ? DAY)');
+ $q->execute([$days]);
+ if(!$q->fetchColumn())throw new RuntimeException('Thời hạn quá lớn, không thể xác định ngày hết hạn hợp lệ.');
+}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice=$_SESSION['document_review_notice']??'';unset($_SESSION['document_review_notice']);
 if($_SERVER['REQUEST_METHOD']==='POST'){
  $recallMoves=[];
@@ -22,6 +27,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($fileId<1)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
    $days=filter_var($_POST['recall_period_days']??null,FILTER_VALIDATE_INT);
    if($days===false||$days<1||$days>2147483647)throw new RuntimeException('Thời hạn thu hồi phải là số nguyên dương hợp lệ.');
+   dr_validate_recall_period($db,(int)$days);
    $db->beginTransaction();
    $q=$db->prepare('SELECT f.* FROM document_files f WHERE f.id=? FOR UPDATE');$q->execute([$fileId]);$file=$q->fetch();
    if(!$file||$file['review_status']!=='approved'||(int)$file['is_current']!==1)throw new RuntimeException('Chỉ có thể thiết lập thời hạn cho phiên bản đang được duyệt và là bản chính thức.');
@@ -119,6 +125,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($decision==='approved'){
     $days=filter_var($_POST['recall_period_days']??null,FILTER_VALIDATE_INT);
     if($days===false||$days<1||$days>2147483647)throw new RuntimeException('GĐB phải nhập thời hạn thu hồi là số nguyên dương hợp lệ.');
+    dr_validate_recall_period($db,(int)$days);
     $recallDays=$days;
    }
   } else throw new RuntimeException('Phiên bản này không ở trạng thái chờ duyệt.');
