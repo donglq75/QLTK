@@ -30,6 +30,9 @@ function qltk_nav_items(array $roles, string $active): array {
         $items[] = ['key'=>$key,'label'=>$label,'url'=>$url,'group'=>$group,'active'=>$isActive];
     };
     $add('dashboard','Tổng quan công việc','dashboard.php','Tổng quan');
+    if ($roles['admin']) {
+        $add('projects','Tạo & quản lý dự án','index.php?page=projects','Dự án');
+    }
     if ($roles['admin'] || $roles['project_lead']) {
         $add('workspace','Project được giao','project_workspace.php','Dự án');
         $add('directory','Project Directory','project_directory.php','Dự án');
