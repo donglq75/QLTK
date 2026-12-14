@@ -49,7 +49,7 @@ $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);$canUpload=$isAdmin||$isSpecialist;
 $error='';$notice='';
 
-if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['create_project_contractor','assign_package_contractor','chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page' ,'reconcile_upload_page'],true)){
+if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''),['create_project_contractor','assign_package_contractor','chunk_upload','create_draft_page_upload_session','complete_direct_page_upload','create_draft_source_upload_session','complete_direct_source_upload','create_draft','save_draft_page','save_draft_source','save_draft_editable','list_drafts','load_draft','verify_draft_ready','verify_draft_source','delete_draft','submit_draft_page' ,'reconcile_upload_page'],true)){
  try{
   if(!hash_equals((string)($_SESSION['upload_compose_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
   if(!$canUpload)throw new RuntimeException('Tài khoản này không có quyền sử dụng Compose Draft.');
@@ -122,7 +122,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_json(['ok'=>true]+$result);
   }
   if($action==='create_draft_source_upload_session'){
-   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
+   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
    if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
    $group=trim((string)($_POST['source_group_key']??''));$pageCount=(int)($_POST['page_count']??0);$size=(int)($_POST['file_size']??0);
    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)throw new RuntimeException('Thông tin PDF nguồn không hợp lệ.');
@@ -132,7 +132,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
    uc_json(['ok'=>true,'upload_url'=>$session['upload_url'],'upload_name'=>$session['name'],'expiration'=>$session['expiration']]);
   }
   if($action==='complete_direct_source_upload'){
-   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);
+   $draftId=(int)($_POST['draft_id']??0);$draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
    if((string)$draft['status']!=='draft')throw new RuntimeException('Bản nháp không còn ở trạng thái chỉnh sửa.');
    $group=trim((string)($_POST['source_group_key']??''));$pageCount=(int)($_POST['page_count']??0);$expectedSize=(int)($_POST['file_size']??0);
    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)throw new RuntimeException('Thông tin PDF nguồn không hợp lệ.');
