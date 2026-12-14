@@ -90,10 +90,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  }catch(Throwable $e){$error=$e->getMessage();}
 }
 if(isset($_SESSION['current_drawings_notice'])){$notice=(string)$_SESSION['current_drawings_notice'];unset($_SESSION['current_drawings_notice']);}
-if($canSeeAll){$projects=$db->query("SELECT id,code,name FROM projects ORDER BY name")->fetchAll();}
+if($canSeeAll){$projects=$db->query("SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name")->fetchAll();}
 else{
  $marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));
- $q=$db->prepare("SELECT id,code,name FROM projects WHERE id IN ($marks) ORDER BY name");
+ $q=$db->prepare("SELECT id,code,name FROM projects WHERE id IN ($marks) AND archived_at IS NULL ORDER BY name");
  $q->execute($visibleProjectIds);$projects=$q->fetchAll();
 }
 if($projectId>0&&!array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;}))$projectId=0;
@@ -104,7 +104,7 @@ $sql="SELECT d.id document_id,d.project_id,d.discipline_id,p.code project_code,p
  JOIN projects p ON p.id=d.project_id LEFT JOIN disciplines di ON di.id=d.discipline_id
  LEFT JOIN project_areas pa ON pa.id=d.project_area_id LEFT JOIN project_buildings pb ON pb.id=d.project_building_id
  LEFT JOIN project_stages ps ON ps.id=d.project_stage_id LEFT JOIN project_consultants pc ON pc.id=d.project_consultant_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id
- WHERE 1=1";
+ WHERE p.archived_at IS NULL";
 $args=[];
 if($projectId>0){$sql.=" AND d.project_id=?";$args[]=$projectId;}
 if(!$canSeeAll){
