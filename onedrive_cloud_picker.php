@@ -48,8 +48,14 @@ try{
   $tmp=tempnam(sys_get_temp_dir(),'qltk_odcp_');if($tmp===false)throw new RuntimeException('Không tạo được tệp tạm trên hosting.');
   try{
    $fh=fopen($tmp,'wb');if(!$fh)throw new RuntimeException('Không ghi được tệp tạm.');
+   $downloadUrl='';
    $ch=curl_init('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'/content');
-   curl_setopt_array($ch,[CURLOPT_FILE=>$fh,CURLOPT_FOLLOWLOCATION=>true,CURLOPT_MAXREDIRS=>5,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$od['access_token']],CURLOPT_CONNECTTIMEOUT=>20,CURLOPT_TIMEOUT=>240]);
+   curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$od['access_token']],CURLOPT_CONNECTTIMEOUT=>20,CURLOPT_TIMEOUT=>60,CURLOPT_HEADERFUNCTION=>static function($curl,$line)use(&$downloadUrl){if(stripos($line,'Location:')===0)$downloadUrl=trim(substr($line,9));return strlen($line); }]);
+   $redirectBody=curl_exec($ch);$redirectStatus=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$redirectError=curl_error($ch);curl_close($ch);
+   if($redirectBody===false||$redirectStatus!==302||$downloadUrl===''||stripos($downloadUrl,'https://')!==0)throw new RuntimeException('Microsoft không cấp URL tải PDF an toàn (HTTP '.$redirectStatus.'). '.($redirectError?:''));
+   // The Graph bearer token is deliberately NOT forwarded to the pre-authenticated download URL.
+   $ch=curl_init($downloadUrl);
+   curl_setopt_array($ch,[CURLOPT_FILE=>$fh,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_CONNECTTIMEOUT=>20,CURLOPT_TIMEOUT=>240]);
    $ok=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$err=curl_error($ch);curl_close($ch);fclose($fh);
    if($ok===false||$status<200||$status>=300)throw new RuntimeException('Không tải được PDF từ OneDrive (HTTP '.$status.'). '.($err?:''));
    if((int)filesize($tmp)!==$size)throw new RuntimeException('Dung lượng bản tải về không khớp thông tin OneDrive.');
