@@ -611,6 +611,7 @@ if ($isSystemAdmin || $isDirector) {
 $projectId = (int)($_GET['project_id'] ?? ($projects[0]['id'] ?? 0));
 $project = null;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $project = $p;
+if ($projectId > 0 && !$project) $projectId = 0;
 $canEditSchedule = $projectId > 0 && in_array($projectId, $leadProjectIds, true);
 $schedules = [];
 if ($project) {
