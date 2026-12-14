@@ -612,7 +612,7 @@ if($canUpload){
    for(let i=0;i<pages.length;i++){
     const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]');draftState.textContent='Đang lưu bản vẽ '+(i+1)+'/'+pages.length+' · '+p.sourceName+'…';
     if(p.uploaded){saved++;continue;}
-    const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');if(p.file&&p.file.__qltkCloudSelectionToken)fd.append('cloud_selection_token',p.file.__qltkCloudSelectionToken);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);if(updateDocumentId)fd.append('update_document_id',String(p.updateDocumentId||updateDocumentId));
+    const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');const cloudToken=(p.sourceMeta&&!p.sourceMeta.cloudSourceRecorded&&p.sourceMeta.sourceFile&&p.sourceMeta.sourceFile.__qltkCloudSelectionToken)?p.sourceMeta.sourceFile.__qltkCloudSelectionToken:((p.file&&p.file.__qltkCloudSelectionToken)?p.file.__qltkCloudSelectionToken:'');if(cloudToken)fd.append('cloud_selection_token',cloudToken);fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);if(updateDocumentId)fd.append('update_document_id',String(p.updateDocumentId||updateDocumentId));
     try{
      let result=null;
      if(p.file&&!p.draftSaved){
@@ -623,11 +623,11 @@ if($canUpload){
       if(session.already_submitted){markPageUploaded(p,row,session);saved++;await yieldToBrowser();continue;}
       draftState.textContent='Đang tải trực tiếp PDF lên OneDrive…';
       const item=await uploadDirectToOneDrive(p.file,session.upload_url,(n,total)=>{draftState.textContent='Đang tải trực tiếp OneDrive: '+n+'/'+total+' phần ('+Math.round(n/total*100)+'%)…';});
-      const done=new FormData();done.append('action','complete_direct_page_upload');done.append('csrf',csrf);done.append('draft_id',activeDraftId);done.append('draft_page_id',p.draftPageId);done.append('file_size',p.file.size);done.append('item_id',item.id);if(p.file.__qltkCloudSelectionToken)done.append('cloud_selection_token',p.file.__qltkCloudSelectionToken);
-      result=await postCompose(done);p.draftSaved=!!result.page_file_saved;
+      const done=new FormData();done.append('action','complete_direct_page_upload');done.append('csrf',csrf);done.append('draft_id',activeDraftId);done.append('draft_page_id',p.draftPageId);done.append('file_size',p.file.size);done.append('item_id',item.id);if(cloudToken)done.append('cloud_selection_token',cloudToken);
+      result=await postCompose(done);p.draftSaved=!!result.page_file_saved;if(cloudToken&&p.sourceMeta)p.sourceMeta.cloudSourceRecorded=true;
      }else{
       if(p.file&&!p.draftSaved){const uploadId=await uploadPdfInChunks(p.file,activeDraftId,(n,total,retry)=>{draftState.textContent='Đang tải PDF '+p.sourceName+' lên hosting: '+n+'/'+total+' phần… '+(retry||'');});fd.append('chunk_upload_id',uploadId);fd.append('chunk_file_name',p.file.name);fd.append('chunk_file_size',p.file.size);}
-      result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;
+      result=await postCompose(fd,840000);p.draftPageId=Number(result.draft_page_id);p.draftSaved=!!result.page_file_saved;if(cloudToken&&p.sourceMeta)p.sourceMeta.cloudSourceRecorded=true;
       if(result.already_submitted){markPageUploaded(p,row,result);saved++;await yieldToBrowser();continue;}
      }
      p.draftDirty=false;
