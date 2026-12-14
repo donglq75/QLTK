@@ -118,7 +118,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e instanceof PDOException?'Không lưu được. Có thể email đã tồn tại hoặc migration v7 chưa được chạy.':$e->getMessage();}
 }
 $users=$db->query('SELECT id,name,email,role,active FROM users ORDER BY active DESC,name')->fetchAll();
-$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();
 $disciplines=$db->query('SELECT id,code,name FROM disciplines WHERE active=1 ORDER BY sort_order,name')->fetchAll();
 $roles=$db->query("SELECT r.*,u.name user_name,u.email,p.code project_code,p.name project_name,d.code discipline_code,d.name discipline_name FROM project_user_roles r JOIN users u ON u.id=r.user_id LEFT JOIN projects p ON p.id=r.project_id LEFT JOIN disciplines d ON d.id=r.discipline_id WHERE r.active=1 ORDER BY u.name,r.role_key,p.name,d.name")->fetchAll();
 ?><!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tài khoản & phân quyền · QLTK</title>

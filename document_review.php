@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $docLookup=$db->prepare('SELECT document_id FROM document_files WHERE id=?');$docLookup->execute([$fileId]);$documentId=(int)$docLookup->fetchColumn();
    if($documentId<1)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
    $db->beginTransaction();$lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');$lockDoc->execute([$documentId]);
-   $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.current_revision,d.onedrive_url current_document_url,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
+   $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.current_revision,d.onedrive_url current_document_url,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? AND p.archived_at IS NULL FOR UPDATE');
    $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
    if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự thu hồi quyết định duyệt.');
    $actorStage='';
@@ -79,7 +79,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->beginTransaction();
   $lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
   $lockDoc->execute([$documentId]);
-  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.discipline_id,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
+  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.discipline_id,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? AND p.archived_at IS NULL FOR UPDATE');
   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
   if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.');
   $roleStage='';
@@ -136,9 +136,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!empty($oldFiles)){
     $releasedItems=$db->prepare("SELECT i.id package_item_id,i.package_id FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=? AND rp.status='released'");
     $assessmentInsert=$db->prepare("INSERT IGNORE INTO design_release_update_assessments(project_id,package_id,package_item_id,old_document_file_id,new_document_file_id,discipline_id,status) VALUES(?,?,?,?,?,?,'pending')");
+    $supersede=$db->prepare("UPDATE design_release_update_assessments
+      SET notes=CONCAT(IF(TRIM(COALESCE(notes,''))='', '', CONCAT(TRIM(notes),'\\n')), 'Phiên bản này đã được thay thế; trạng thái đánh giá trước đó: ', status, '. Chỉ lưu vết, không phát hành.'),
+          status='superseded',decision_at=COALESCE(decision_at,NOW())
+      WHERE package_item_id=? AND status IN ('pending','needs_update','not_needed') AND new_document_file_id<>?");
     foreach($oldFiles as $oldVersion){
      $releasedItems->execute([(int)$oldVersion['id']]);
      foreach($releasedItems->fetchAll(PDO::FETCH_ASSOC) as $releasedItem){
+      $supersede->execute([(int)$releasedItem['package_item_id'],$fileId]);
       $assessmentInsert->execute([(int)$file['project_id'],(int)$releasedItem['package_id'],(int)$releasedItem['package_item_id'],(int)$oldVersion['id'],$fileId,(int)$file['discipline_id']]);
      }
     }
@@ -194,7 +199,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $error=$e->getMessage();
  }
 }
-$q=$db->query("SELECT f.id,f.document_id,f.revision,f.file_name,f.file_size,f.onedrive_url,f.review_status,f.uploaded_at,d.project_id,d.doc_code,d.title,d.stage,d.discipline,d.project_contract_package_id,d.project_contractor_id,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name,d.submission_group_key,d.submission_source_name,d.submission_page_no,d.submission_page_count,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status IN ('pending_lead','pending_director') ORDER BY CASE f.review_status WHEN 'pending_lead' THEN 1 ELSE 2 END,f.uploaded_at");
+$q=$db->query("SELECT f.id,f.document_id,f.revision,f.file_name,f.file_size,f.onedrive_url,f.review_status,f.uploaded_at,d.project_id,d.doc_code,d.title,d.stage,d.discipline,d.project_contract_package_id,d.project_contractor_id,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name,d.submission_group_key,d.submission_source_name,d.submission_page_no,d.submission_page_count,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE p.archived_at IS NULL AND f.review_status IN ('pending_lead','pending_director') ORDER BY CASE f.review_status WHEN 'pending_lead' THEN 1 ELSE 2 END,f.uploaded_at");
 $pending=$q->fetchAll();$visible=[];
 $leadCheck=$db->prepare("SELECT r.id FROM project_user_roles r WHERE r.user_id=? AND r.project_id=? AND r.role_key='project_lead' AND r.active=1 LIMIT 1");
 $directorCheck=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$directorCheck->execute([$userId]);$isDirector=(bool)$directorCheck->fetchColumn();
@@ -223,7 +228,7 @@ unset($item);
 <?php if($p['review_status']==='pending_director'&&!$isDirector):?><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Lý do thu hồi quyết định Chủ nhiệm<textarea name="comments" rows="2" required maxlength="1000"></textarea></label><div class="actions"><button class="reject" name="action" value="withdraw_lead_approval" onclick="return confirm('Thu hồi quyết định Chủ nhiệm và đưa hồ sơ về hàng chờ Chủ nhiệm?')">Thu hồi trình GĐB</button></div></form><?php else:?><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Ý kiến duyệt / lý do trả lại<textarea name="comments" rows="2"></textarea></label><div class="actions"><button name="decision" value="approved">Duyệt</button><button class="reject" name="decision" value="rejected">Trả lại</button></div></form><?php endif?></section><?php endforeach?>
 <?php if(!$visible):?><section class="card"><p class="muted">Hiện không có hồ sơ chờ duyệt trong phạm vi phân công của tài khoản này.</p></section><?php endif?>
 <?php if($isDirector):
-$approvedQ=$db->query("SELECT f.id,f.revision,f.file_name,f.onedrive_url,f.uploaded_at,d.doc_code,d.title,d.stage,d.discipline,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status='approved' AND f.is_current=1 AND NOT EXISTS(SELECT 1 FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=f.id AND rp.status='released') ORDER BY f.uploaded_at DESC LIMIT 100");
+$approvedQ=$db->query("SELECT f.id,f.revision,f.file_name,f.onedrive_url,f.uploaded_at,d.doc_code,d.title,d.stage,d.discipline,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE p.archived_at IS NULL AND f.review_status='approved' AND f.is_current=1 AND NOT EXISTS(SELECT 1 FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=f.id AND rp.status='released') ORDER BY f.uploaded_at DESC LIMIT 100");
 $approvedCurrent=$approvedQ->fetchAll();
 ?>
 <section class="card"><h2>Thu hồi phê duyệt cấp cuối</h2><p class="muted">Chỉ hiển thị các phiên bản đang là bản chính thức và chưa thuộc gói phát hành đã được GĐB phê duyệt. Hồ sơ đã nằm trong sản phẩm phát hành được giữ nguyên và không xuất hiện ở danh sách thao tác thu hồi.</p>

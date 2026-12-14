@@ -35,6 +35,7 @@ try{
   }elseif($action==='assign_project'){
    $companyId=(int)($_POST['company_id']??0);$projectId=(int)($_POST['project_id']??0);
    if($companyId<1||$projectId<1)throw new RuntimeException('Chọn TVTK và Project cần liên kết.');
+   $activeProjectQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeProjectQ->execute([$projectId]);if(!$activeProjectQ->fetchColumn())throw new RuntimeException('Project không tồn tại hoặc đã được lưu trữ.');
    if(!$isAdmin){$q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$q->execute([$userId,$projectId]);if(!$q->fetchColumn())throw new RuntimeException('Project không thuộc phạm vi Chủ nhiệm được phân công.');}
    $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException('Không tìm thấy TVTK đang hoạt động.');
    $q=$db->prepare('SELECT id FROM project_consultants WHERE project_id=? AND (company_id=? OR consultant_code=? OR consultant_name=?) ORDER BY (company_id IS NOT NULL) DESC,id ASC LIMIT 1');$q->execute([$projectId,$companyId,$company['company_code'],$company['company_name']]);$existingId=(int)$q->fetchColumn();
@@ -63,14 +64,14 @@ try{
  }
 }catch(Throwable $e){$error=$e->getMessage();}
 if(isset($_GET['created']))$notice='Đã tạo hồ sơ TVTK dùng chung.';
-if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
-else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.role_key='project_lead' AND r.active=1 ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
+else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.role_key='project_lead' AND r.active=1 AND p.archived_at IS NULL ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
 $companies=$db->query('SELECT c.*, (SELECT COUNT(*) FROM project_consultants pc WHERE pc.company_id=c.id AND pc.active=1) project_count, (SELECT COUNT(*) FROM consultant_company_profiles cp WHERE cp.company_id=c.id) profile_count FROM consultant_companies c ORDER BY c.active DESC,c.company_name')->fetchAll();
 if($selectedCompany<1&&$companies)$selectedCompany=(int)$companies[0]['id'];
 $company=null;$profiles=[];$linkedProjects=[];
 if($selectedCompany){$q=$db->prepare('SELECT * FROM consultant_companies WHERE id=?');$q->execute([$selectedCompany]);$company=$q->fetch()?:null;
  if($company){$q=$db->prepare('SELECT * FROM consultant_company_profiles WHERE company_id=? ORDER BY revision_no DESC');$q->execute([$selectedCompany]);$profiles=$q->fetchAll();
- $q=$db->prepare('SELECT p.id,p.code,p.name,pc.active FROM project_consultants pc JOIN projects p ON p.id=pc.project_id WHERE pc.company_id=? ORDER BY p.name');$q->execute([$selectedCompany]);$linkedProjects=$q->fetchAll();}}
+ $q=$db->prepare('SELECT p.id,p.code,p.name,pc.active FROM project_consultants pc JOIN projects p ON p.id=pc.project_id WHERE pc.company_id=? AND p.archived_at IS NULL ORDER BY p.name');$q->execute([$selectedCompany]);$linkedProjects=$q->fetchAll();}}
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hồ sơ TVTK · QLTK</title>
 <style>
 :root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.layout{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:14px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}label{display:block;font-size:13px;font-weight:700;margin:9px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial}textarea{min-height:65px}.btn,button{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;text-decoration:none;cursor:pointer}.muted{color:var(--muted);font-size:13px}.notice{background:#edf6ff;padding:11px;border-radius:8px}.error{background:#fff0f0;color:#8e2525;padding:11px;border-radius:8px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:13px}th{color:#52657c;background:#f7f9fc}.company-link{display:block;padding:10px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}.company-link.active{background:#eaf2fc;color:#1556a2;font-weight:700}.tablewrap{overflow:auto}@media(max-width:760px){.layout{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
