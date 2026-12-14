@@ -116,15 +116,30 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
 }
 
 function ucd_create_draft(PDO $db, int $userId, bool $isAdmin, array $input, array $od): array {
-    $scope=ucd_validate_scope($db,$userId,$isAdmin,$input);
     $updateDocumentId=(int)($input['update_document_id']??0);
     if($updateDocumentId>0){
-        $currentQ=$db->prepare("SELECT id,project_id,project_area_id,project_building_id,project_stage_id,discipline_id,project_consultant_id,project_contract_package_id,project_contractor_id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1");
-        $currentQ->execute([$updateDocumentId,(int)$scope['project_id']]);$current=$currentQ->fetch(PDO::FETCH_ASSOC);
-        if(!$current)ucd_fail('Không tìm thấy bản vẽ CURRENT cần cập nhật trong Project.');
-        if((int)$current['project_area_id']!==(int)($scope['area_id']??0)||(int)$current['project_building_id']!==(int)($scope['building_id']??0)||(int)$current['project_stage_id']!==(int)($scope['stage_id']??0)||(int)$current['discipline_id']!==(int)$scope['discipline_id']||(int)$current['project_consultant_id']!==(int)($scope['consultant_id']??0)||(int)$current['project_contract_package_id']!==(int)($scope['contract_package_id']??0)||(int)$current['project_contractor_id']!==(int)($scope['contractor_id']??0))ucd_fail('Thông tin định danh của bản vẽ cập nhật không khớp bản gốc.');
+        // CURRENT update: the database record is authoritative. Never require
+        // disabled browser selects to be posted or trust client-supplied scope.
+        $currentQ=$db->prepare("SELECT d.id,d.project_id,d.project_area_id,d.project_building_id,d.project_stage_id,d.discipline_id,d.project_consultant_id,d.project_contract_package_id,d.project_contractor_id,d.title
+            FROM documents d WHERE d.id=? LIMIT 1");
+        $currentQ->execute([$updateDocumentId]);$current=$currentQ->fetch(PDO::FETCH_ASSOC);
+        if(!$current)ucd_fail('Không tìm thấy bản vẽ CURRENT cần cập nhật.');
+        $projectId=(int)$current['project_id'];$disciplineId=(int)$current['discipline_id'];
+        if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))ucd_fail('Bạn không được phân công Project/bộ môn của bản vẽ CURRENT này.');
         $approvedQ=$db->prepare("SELECT id FROM document_files WHERE document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved') LIMIT 1");
         $approvedQ->execute([$updateDocumentId]);if(!$approvedQ->fetchColumn())ucd_fail('Chỉ được cập nhật bản vẽ đang CURRENT và đã duyệt.');
+        $isConstruction=(int)($current['project_contract_package_id']??0)>0;
+        $scopeInput=[
+            'project_id'=>$projectId,'scope_type'=>$isConstruction?'construction':'design',
+            'area_id'=>(int)($current['project_area_id']??0),'building_id'=>(int)($current['project_building_id']??0),
+            'discipline_id'=>$disciplineId,'stage_id'=>(int)($current['project_stage_id']??0),
+            'consultant_id'=>(int)($current['project_consultant_id']??0),
+            'contract_package_id'=>(int)($current['project_contract_package_id']??0),
+            'contractor_id'=>(int)($current['project_contractor_id']??0)
+        ];
+        $scope=ucd_validate_scope($db,$userId,$isAdmin,$scopeInput);
+    }else{
+        $scope=ucd_validate_scope($db,$userId,$isAdmin,$input);
     }
     $clientKey=trim((string)($input['draft_client_key']??''));
     if(!preg_match('/^[a-f0-9-]{36}$/i',$clientKey))ucd_fail('Thiếu mã nhận diện bản nháp. Hãy tải lại trang và thử lại.');
@@ -186,11 +201,23 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
     $pageNo=(int)($post['page_no']??0);$pageCount=(int)($post['page_count']??0);$isWholePdf=!empty($post['is_whole_pdf']);
     $sourceName=basename((string)($post['source_name']??''));$pageOriginalName=basename((string)($post['page_original_name']??''));
     $title=trim((string)($post['short_title']??''));$description=trim((string)($post['description']??''));$change=trim((string)($post['change_note']??''));
+    $pageUpdateDocumentId=(int)($post['update_document_id']??0);
+    if($pageUpdateDocumentId>0){
+        $targetQ=$db->prepare("SELECT d.id,d.project_id,d.project_area_id,d.project_building_id,d.project_stage_id,d.discipline_id,d.project_consultant_id,d.project_contract_package_id,d.project_contractor_id
+            FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')
+            WHERE d.id=? AND d.project_id=? LIMIT 1");
+        $targetQ->execute([$pageUpdateDocumentId,(int)$draft['project_id']]);$target=$targetQ->fetch(PDO::FETCH_ASSOC);
+        if(!$target)ucd_fail('Bản vẽ được chọn không còn CURRENT hoặc không thuộc Project của đợt cập nhật.');
+        if(!uc_can_project($db,$userId,$isAdmin,(int)$target['project_id'],(int)$target['discipline_id']))ucd_fail('Bạn không được phân công bộ môn của bản vẽ được chọn.');
+        foreach(['project_area_id'=>'area_id','project_building_id'=>'building_id','project_stage_id'=>'stage_id','discipline_id'=>'discipline_id','project_consultant_id'=>'consultant_id','project_contract_package_id'=>'contract_package_id','project_contractor_id'=>'contractor_id'] as $dbKey=>$draftKey){
+            if((int)($target[$dbKey]??0)!==(int)($draft[$draftKey]??0))ucd_fail('Các bản vẽ trong cùng một đợt phải cùng phạm vi khu vực, công trình, giai đoạn, bộ môn và TVTK/nhà thầu.');
+        }
+    }elseif(!empty($draft['update_document_id'])){$pageUpdateDocumentId=(int)$draft['update_document_id'];}
     if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageNo<1||$pageCount<1||$pageNo>$pageCount||$pageCount>200||($isWholePdf&&$pageNo!==1))ucd_fail('Thông tin nhóm PDF/trang không hợp lệ.');
     if(function_exists('mb_strlen')&&mb_strlen($title,'UTF-8')>80)ucd_fail('Tên bản vẽ tối đa 80 ký tự.');
     $existingPageQ=$db->prepare('SELECT id,status,document_file_id FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');$existingPageQ->execute([$draftId,$group,$pageNo]);$existingPage=$existingPageQ->fetch();if($existingPage&&(string)$existingPage['status']==='submitted'){$submittedFileQ=$db->prepare('SELECT id,revision,file_name FROM document_files WHERE id=?');$submittedFileQ->execute([(int)$existingPage['document_file_id']]);$submittedFile=$submittedFileQ->fetch()?:[];return ['draft_page_id'=>(int)$existingPage['id'],'already_submitted'=>true,'document_file_id'=>(int)($submittedFile['id']??$existingPage['document_file_id']),'revision'=>(string)($submittedFile['revision']??''),'file_name'=>(string)($submittedFile['file_name']??'')];}
-    $db->prepare("INSERT INTO compose_draft_pages(draft_id,source_group_key,source_pdf_name,source_page_no,source_page_count,original_page_name,short_title,description,change_note,is_whole_pdf,status) VALUES(?,?,?,?,?,?,?,?,?,?, 'draft') ON DUPLICATE KEY UPDATE source_pdf_name=IF(status='submitted',source_pdf_name,VALUES(source_pdf_name)),source_page_count=IF(status='submitted',source_page_count,VALUES(source_page_count)),original_page_name=IF(status='submitted',original_page_name,VALUES(original_page_name)),short_title=IF(status='submitted',short_title,VALUES(short_title)),description=IF(status='submitted',description,VALUES(description)),change_note=IF(status='submitted',change_note,VALUES(change_note)),is_whole_pdf=IF(status='submitted',is_whole_pdf,VALUES(is_whole_pdf)),updated_at=IF(status='submitted',updated_at,NOW())")
-       ->execute([$draftId,$group,$sourceName,$pageNo,$pageCount,($pageOriginalName!==''?$pageOriginalName:$sourceName),$title,$description,$change,$isWholePdf?1:0]);
+    $db->prepare("INSERT INTO compose_draft_pages(draft_id,update_document_id,source_group_key,source_pdf_name,source_page_no,source_page_count,original_page_name,short_title,description,change_note,is_whole_pdf,status) VALUES(?,?,?,?,?,?,?,?,?,?,?, 'draft') ON DUPLICATE KEY UPDATE update_document_id=IF(status='submitted',update_document_id,VALUES(update_document_id)),source_pdf_name=IF(status='submitted',source_pdf_name,VALUES(source_pdf_name)),source_page_count=IF(status='submitted',source_page_count,VALUES(source_page_count)),original_page_name=IF(status='submitted',original_page_name,VALUES(original_page_name)),short_title=IF(status='submitted',short_title,VALUES(short_title)),description=IF(status='submitted',description,VALUES(description)),change_note=IF(status='submitted',change_note,VALUES(change_note)),is_whole_pdf=IF(status='submitted',is_whole_pdf,VALUES(is_whole_pdf)),updated_at=IF(status='submitted',updated_at,NOW())")
+       ->execute([$draftId,$pageUpdateDocumentId?:null,$group,$sourceName,$pageNo,$pageCount,($pageOriginalName!==''?$pageOriginalName:$sourceName),$title,$description,$change,$isWholePdf?1:0]);
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE draft_id=? AND source_group_key=? AND source_page_no=?');
     $q->execute([$draftId,$group,$pageNo]);$page=$q->fetch();
     if(!$page)ucd_fail('Không lưu được thông tin trang nháp.');
@@ -387,7 +414,7 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od
         $titleQ->execute([(int)$draft['update_document_id'],(int)$draft['project_id']]);
         $draft['update_document_title']=(string)($titleQ->fetchColumn()?:'');
     }
-    $q=$db->prepare('SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.file_sha256 AS source_file_sha256,s.file_name AS source_stored_name,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key WHERE p.draft_id=? ORDER BY p.source_group_key,p.source_page_no');
+    $q=$db->prepare("SELECT p.*,s.source_name,s.page_count AS source_file_page_count,s.file_sha256 AS source_file_sha256,s.file_name AS source_stored_name,s.onedrive_item_id AS source_item_id,s.onedrive_url AS source_url,ud.title AS update_document_title,(SELECT uf.revision FROM document_files uf WHERE uf.document_id=ud.id AND uf.is_current=1 AND uf.review_status IN ('approved','legacy_approved') ORDER BY uf.sequence_no DESC LIMIT 1) AS update_document_revision FROM compose_draft_pages p LEFT JOIN compose_draft_sources s ON s.draft_id=p.draft_id AND s.source_group_key=p.source_group_key LEFT JOIN documents ud ON ud.id=p.update_document_id WHERE p.draft_id=? ORDER BY p.source_group_key,p.source_page_no");
     $q->execute([$draftId]);$pages=$q->fetchAll();
     foreach($pages as &$page){
         $e=$db->prepare('SELECT id,original_filename,file_extension,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? ORDER BY id');$e->execute([(int)$page['id']]);$page['editables']=$e->fetchAll();$page['thumbnail_url']=ucd_od_thumbnail_url((string)($page['page_onedrive_item_id']??''),$od);
@@ -398,11 +425,29 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od
 
 function ucd_od_move_rename(string $itemId,string $folderId,string $name,array $od): array {
     if($itemId===''||$folderId==='')ucd_fail('Thiếu mã tệp hoặc thư mục OneDrive khi chuyển bản nháp.');
-    $token=qltk_od_token($od);
+    $token=qltk_od_token($od);$auth='Authorization: Bearer '.$token['access_token'];
+    // Idempotency: a prior request may have moved the same item to its target
+    // folder even though PHP timed out before committing the database transaction.
+    // Recognize that exact item instead of attempting the same move again.
+    $targetUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).':/'.rawurlencode($name);
+    $target=qltk_od_http($targetUrl,[$auth],null,'GET',true);
+    if((int)$target['status']===200){
+        $existing=$target['json'];
+        if((string)($existing['id']??'')===$itemId&&(string)($existing['parentReference']['id']??'')===$folderId)return $existing;
+        ucd_fail('OneDrive đã có một tệp khác cùng tên "'.$name.'" trong thư mục đích. QLTK dừng để tránh ghi đè hồ sơ; hãy kiểm tra thư mục nhận trước khi gửi lại.');
+    }
     $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId);
     $payload=json_encode(['name'=>$name,'parentReference'=>['id'=>$folderId]],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
-    $r=qltk_od_http($url,['Authorization: Bearer '.$token['access_token'],'Content-Type: application/json'],$payload,'PATCH');
-    return $r['json'];
+    try{
+        $r=qltk_od_http($url,[$auth,'Content-Type: application/json'],$payload,'PATCH');
+        return $r['json'];
+    }catch(Throwable $e){
+        // Close the race where Graph completed the move just before returning
+        // a timeout/conflict response to the caller.
+        $retry=qltk_od_http($targetUrl,[$auth],null,'GET',true);
+        if((int)$retry['status']===200&&(string)($retry['json']['id']??'')===$itemId)return $retry['json'];
+        throw $e;
+    }
 }
 
 function ucd_delete_draft(PDO $db,int $userId,int $draftId,array $od): array {
@@ -525,10 +570,11 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
     $identity=($draft['scope_type']??'design')==='construction'
         ?hash('sha256',implode('|',['construction',(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['discipline_id'],(int)$draft['contract_package_id'],(int)$draft['contractor_id'],uc_normalize_title($title)]))
         :hash('sha256',implode('|',[(int)$draft['project_id'],(int)($draft['area_id']??0),(int)($draft['building_id']??0),(int)$draft['stage_id'],(int)$draft['discipline_id'],(int)$draft['consultant_id'],uc_normalize_title($title)]));
-    if(!empty($draft['update_document_id'])){
-        $lockedQ=$db->prepare('SELECT id,document_identity_key FROM documents WHERE id=? AND project_id=? LIMIT 1');
-        $lockedQ->execute([(int)$draft['update_document_id'],(int)$draft['project_id']]);$locked=$lockedQ->fetch(PDO::FETCH_ASSOC);
-        if(!$locked||(string)$locked['document_identity_key']!==$identity)ucd_fail('Không thể thay đổi định danh bản vẽ khi tạo phiên bản cập nhật. Hãy mở lại từ danh sách bản vẽ CURRENT.');
+    $updateDocumentId=(int)($page['update_document_id']??$draft['update_document_id']??0);
+    if($updateDocumentId>0){
+        $lockedQ=$db->prepare("SELECT d.id,d.document_identity_key FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE d.id=? AND d.project_id=? LIMIT 1");
+        $lockedQ->execute([$updateDocumentId,(int)$draft['project_id']]);$locked=$lockedQ->fetch(PDO::FETCH_ASSOC);
+        if(!$locked||(string)$locked['document_identity_key']!==$identity)ucd_fail('Không thể thay đổi định danh bản vẽ khi tạo phiên bản cập nhật. Hãy chọn đúng hồ sơ CURRENT tương ứng với PDF này.');
     }
     $requestKey=hash('sha256','compose_draft_page|'.$userId.'|'.$draftId.'|'.$pageId);
     $requestLockName='qltk_req_'.substr($requestKey,0,48);
@@ -552,8 +598,14 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
         if(!$lockedPage)ucd_fail('Trang bản nháp không còn tồn tại.');
         if((string)$lockedPage['status']==='submitted')ucd_fail('Trang này đã được gửi nhưng chưa tìm thấy bản ghi tiếp nhận tương ứng. Hãy liên hệ quản trị viên để kiểm tra, không gửi lại.');
         if((string)$lockedPage['status']!=='draft')ucd_fail('Trang bản nháp không còn ở trạng thái có thể gửi.');
-        $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');
-        $q->execute([(int)$draft['project_id'],$identity]);$doc=$q->fetch();
+        if($updateDocumentId>0){
+            $q=$db->prepare('SELECT * FROM documents WHERE id=? AND project_id=? FOR UPDATE');
+            $q->execute([$updateDocumentId,(int)$draft['project_id']]);$doc=$q->fetch();
+            if(!$doc)ucd_fail('Không tìm thấy hồ sơ CURRENT đích trong lúc gửi cập nhật.');
+        }else{
+            $q=$db->prepare('SELECT * FROM documents WHERE project_id=? AND document_identity_key=? FOR UPDATE');
+            $q->execute([(int)$draft['project_id'],$identity]);$doc=$q->fetch();
+        }
         $isConstruction=(string)($draft['scope_type']??'design')==='construction';
         $baseParts=[uc_segment((string)$scope['project']['code']),uc_segment((string)($scope['area']['code']??'')),uc_segment((string)($scope['building']['code']??'')),uc_segment((string)$scope['discipline']['code']),uc_segment((string)($isConstruction?'SHOP':$scope['stage']['stage_code'])),uc_segment((string)$scope['consultant']['consultant_code']),uc_segment($title)];
         $baseParts=array_values(array_filter($baseParts,static function($v){return $v!=='';}));$baseName=implode('_',$baseParts);$docCode=substr($baseName,0,100);

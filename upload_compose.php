@@ -175,7 +175,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   $titleLength=function_exists('mb_strlen')?mb_strlen($title,'UTF-8'):strlen($title);
   if($titleLength>80)throw new RuntimeException('Tên bản vẽ nên ngắn gọn, tối đa 80 ký tự.');
   if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn đã chọn.');
-  $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)throw new RuntimeException('Project không tồn tại.');
+  $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=? AND archived_at IS NULL');$q->execute([$projectId]);$project=$q->fetch();if(!$project)throw new RuntimeException('Project không tồn tại.');
   $q=$db->prepare("SELECT ps.id,ps.stage_code,ps.stage_name FROM project_stages ps WHERE ps.id=? AND ps.project_id=? AND ps.active=1 AND EXISTS (SELECT 1 FROM project_wbs_mappings wm WHERE wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id)");$q->execute([$stageId,$projectId]);$stage=$q->fetch();if(!$stage)throw new RuntimeException('Giai đoạn chưa được ánh xạ WBS xác nhận hoặc đã ngừng sử dụng. Hãy kiểm tra Cấu trúc dự án.');
   $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();if(!$discipline)throw new RuntimeException('Bộ môn chưa được xác nhận trong cấu trúc Project.');
   $scopeQ=$db->prepare('SELECT COUNT(*) FROM project_stage_disciplines WHERE project_id=? AND stage_id=? AND active=1');$scopeQ->execute([$projectId,$stageId]);if((int)$scopeQ->fetchColumn()>0){$allowedQ=$db->prepare('SELECT COUNT(*) FROM project_stage_disciplines WHERE project_id=? AND stage_id=? AND discipline_id=? AND active=1');$allowedQ->execute([$projectId,$stageId,$disciplineId]);if(!(int)$allowedQ->fetchColumn())throw new RuntimeException('Bộ môn này chưa được xác nhận tham gia giai đoạn đã chọn trong cấu trúc WBS.');}
@@ -327,18 +327,23 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='with
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
 }
 if(isset($_GET['submission_withdrawn']))$notice='Đã thu hồi toàn bộ bản trình. Các tệp và lịch sử vẫn được giữ nguyên; bạn có thể tạo bản nháp mới để chỉnh sửa và trình lại.';
-if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
-else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
-$updateDocumentId=(int)($_GET['update_document_id']??0);$updateDocument=null;
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
+else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') AND p.archived_at IS NULL ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
+$updateDocumentId=(int)($_GET['update_document_id']??0);$updateDocument=null;$updateDocuments=[];
+$requestedUpdateIds=$_GET['update_document_ids']??[];if(!is_array($requestedUpdateIds))$requestedUpdateIds=preg_split('/[,;]+/',(string)$requestedUpdateIds);
+$requestedUpdateIds=array_values(array_unique(array_filter(array_map('intval',$requestedUpdateIds),static function($v){return $v>0;})));
+if($updateDocumentId>0&&!$requestedUpdateIds)$requestedUpdateIds=[$updateDocumentId];
 $projectId=(int)($_GET['project_id']??($projects[0]['id']??0));
-if($updateDocumentId>0){
- $uq=$db->prepare("SELECT d.*,f.revision current_file_revision FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE d.id=? LIMIT 1");
- $uq->execute([$updateDocumentId]);$updateDocument=$uq->fetch();
- if(!$updateDocument || (int)$updateDocument['project_id']!==$projectId || !uc_can_project($db,$userId,$isAdmin,(int)$updateDocument['project_id'],(int)$updateDocument['discipline_id'])){
-  $updateDocument=null;$updateDocumentId=0;$error='Bản vẽ không còn CURRENT hoặc tài khoản không được phân công bộ môn này.';
- }else{$projectId=(int)$updateDocument['project_id'];}
+if($requestedUpdateIds){
+ $marks=implode(',',array_fill(0,count($requestedUpdateIds),'?'));
+ $uq=$db->prepare("SELECT d.*,f.revision current_file_revision FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') WHERE d.id IN ($marks) AND d.project_id=? AND f.id=(SELECT MAX(f2.id) FROM document_files f2 WHERE f2.document_id=d.id AND f2.is_current=1 AND f2.review_status IN ('approved','legacy_approved')) ORDER BY FIELD(d.id,".implode(',',array_map('intval',$requestedUpdateIds)).")");
+ $uq->execute(array_merge($requestedUpdateIds,[$projectId]));$updateDocuments=$uq->fetchAll();
+ $valid=count($updateDocuments)===count($requestedUpdateIds);
+ if($valid){$first=$updateDocuments[0];foreach($updateDocuments as $ud){if(!uc_can_project($db,$userId,$isAdmin,(int)$ud['project_id'],(int)$ud['discipline_id'])){$valid=false;break;}foreach(['project_area_id','project_building_id','project_stage_id','discipline_id','project_consultant_id','project_contract_package_id','project_contractor_id'] as $k){if((int)($ud[$k]??0)!==(int)($first[$k]??0)){$valid=false;break 2;}}}}
+ if(!$valid){$updateDocuments=[];$updateDocumentId=0;$requestedUpdateIds=[];$error='Các bản vẽ phải còn CURRENT, thuộc cùng Project và cùng phạm vi khu vực/công trình/giai đoạn/bộ môn/TVTK (hoặc gói thầu/nhà thầu), đồng thời bạn phải được phân công bộ môn.';}
+ else{$updateDocument=$updateDocuments[0];$updateDocumentId=(int)$updateDocument['id'];$projectId=(int)$updateDocument['project_id'];}
 }
-if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocumentId=0;}
+if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocuments=[];$updateDocumentId=0;}
 $areas=$buildings=$stages=$disciplines=$consultants=$contractPackages=$contractors=[];
 if($projectId){
  $q=$db->prepare('SELECT id,code,name FROM project_areas WHERE project_id=? ORDER BY sort_order,name');$q->execute([$projectId]);$areas=$q->fetchAll();
@@ -364,7 +369,7 @@ if($canUpload){
 }
 ?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiếp nhận bản vẽ · QLTK</title>
 <style>
-:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.draft-panel{border:1px solid #cbd8e7;background:#f7f9fc;border-radius:10px;padding:12px;margin:14px 0}.draft-list{display:grid;gap:7px;margin-top:10px}.draft-item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px}.draft-item small{display:block;color:var(--muted);font-size:12px}.send-choice{font-size:12px;display:flex;align-items:center;gap:5px;margin-right:auto}.send-choice input{width:auto;margin:0}.draft-panel h3{margin:0 0 6px;font-size:16px}.draft-recovery{margin-top:10px;padding:10px;border:1px dashed var(--line);border-radius:8px}.draft-recovery:empty{display:none}.draft-recovery>b{display:block;margin-bottom:6px}.draft-recover-block{display:inline-block;vertical-align:top;max-width:360px;margin:6px 10px 6px 0;padding:8px;background:#f7f9fc;border-radius:7px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.page-row:nth-child(odd){background:#f1f3f6}.page-row:nth-child(even){background:#fff}.page-row .row-actions{display:flex;align-items:center;gap:8px;margin-top:8px}.page-row .retry-one{padding:7px 11px;font-size:12px;background:#8b3d25}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.thumb img{max-width:120px;max-height:155px;height:auto;object-fit:contain}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}.progress-wrap{margin:10px 0}.progress-track{height:9px;background:#e8eef6;border-radius:99px;overflow:hidden}.progress-fill{height:100%;width:0;background:#2474c8;transition:width .15s}.progress-meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-top:5px}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.thumb img{max-width:85px;max-height:120px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
+:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}[hidden]{display:none!important}main{max-width:1180px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;margin-bottom:14px}.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:block;font-size:13px;font-weight:700;margin:8px 0}input,select,textarea{width:100%;padding:10px;border:1px solid #cbd6e3;border-radius:8px;margin-top:5px;font:14px Arial;color:var(--ink);background:#fff}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:var(--blue)}.notice{padding:11px;background:#edf6ff;border-radius:8px;margin-bottom:12px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.draft-panel{border:1px solid #cbd8e7;background:#f7f9fc;border-radius:10px;padding:12px;margin:14px 0}.draft-list{display:grid;gap:7px;margin-top:10px}.draft-item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px}.draft-item small{display:block;color:var(--muted);font-size:12px}.send-choice{font-size:12px;display:flex;align-items:center;gap:5px;margin-right:auto}.send-choice input{width:auto;margin:0}.draft-panel h3{margin:0 0 6px;font-size:16px}.draft-recovery{margin-top:10px;padding:10px;border:1px dashed var(--line);border-radius:8px}.draft-recovery:empty{display:none}.draft-recovery>b{display:block;margin-bottom:6px}.draft-recover-block{display:inline-block;vertical-align:top;max-width:360px;margin:6px 10px 6px 0;padding:8px;background:#f7f9fc;border-radius:7px}.page-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}.page-row:nth-child(odd){background:#f1f3f6}.page-row:nth-child(even){background:#fff}.page-row .row-actions{display:flex;align-items:center;gap:8px;margin-top:8px}.page-row .retry-one{padding:7px 11px;font-size:12px;background:#8b3d25}.thumb{width:120px;min-height:155px;background:#f2f5f9;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}.thumb canvas{max-width:120px;height:auto}.thumb img{max-width:120px;max-height:155px;height:auto;object-fit:contain}.page-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}.page-fields .wide{grid-column:1/-1;position:relative}.page-fields textarea.pchange{display:block;position:relative;z-index:2;width:100%;min-height:88px;touch-action:manipulation;pointer-events:auto}.page-state{font-size:12px;color:var(--muted);margin-top:6px}.success{color:#187247;font-weight:700}.fail{color:#a12626;font-weight:700}.scrollnote{font-size:12px;color:var(--muted)}.progress-wrap{margin:10px 0}.progress-track{height:9px;background:#e8eef6;border-radius:99px;overflow:hidden}.progress-fill{height:100%;width:0;background:#2474c8;transition:width .15s}.progress-meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);margin-top:5px}@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.page-row{grid-template-columns:90px minmax(0,1fr);gap:9px;padding:8px}.thumb{width:85px;min-height:120px}.thumb canvas{max-width:85px}.thumb img{max-width:85px;max-height:120px}.page-fields{grid-template-columns:1fr}.page-fields .wide{grid-column:auto}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <?php qltk_render_app_nav($db,'upload',(string)($cfg['app_name']??'QLTK')); qltk_render_document_tabs('upload'); ?>
 <main>
@@ -399,7 +404,7 @@ if($canUpload){
 <section class="card">
 <h2>2. Chọn PDF nguồn từ TVTK / nhà thầu</h2>
 <p class="muted" id="uploadScopeHint">Có thể chọn nhiều PDF. Với hồ sơ thiết kế, có thể tách trang hoặc giữ nguyên PDF; với Shop Drawing, mỗi PDF được tiếp nhận nguyên bộ, không tách trang.</p>
-<label id="splitPdfLabel" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" checked style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
+<label id="splitPdfLabel" style="display:<?= $updateDocument ? 'none' : 'flex' ?>;align-items:center;gap:8px"><input type="checkbox" id="splitPdfPages" <?= $updateDocument ? '' : 'checked' ?> style="width:auto;margin:0"> Tách PDF thành từng trang riêng</label>
 <input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple style="display:none"><button type="button" id="addPdfButton" class="secondary">＋ Thêm PDF</button><p class="scrollnote" id="uploadFileHint">Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.</p>
 <p class="scrollnote" id="uploadProcessHint">Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.</p>
 <div class="draft-panel"><h3>Bản nháp đang soạn</h3><p class="scrollnote">Lưu thông tin, PDF từng trang và file editable lên OneDrive trong khu vực 0. BẢN NHÁP. Có thể đóng màn hình và mở lại để tiếp tục.</p><button type="button" id="saveDraft" class="secondary" disabled>Lưu bản nháp</button><span id="draftState" class="muted"></span><div id="draftList" class="draft-list"></div><div id="draftRecovery" class="draft-recovery"></div></div><div id="processing" class="muted" role="status" aria-live="polite"></div><div class="progress-wrap" id="progressWrap" hidden><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-meta"><span id="progressStep">Đang chuẩn bị…</span><span id="progressCount">0%</span></div></div><div id="pageRows"></div>
@@ -421,18 +426,25 @@ if($canUpload){
  const addButton=document.getElementById('addPdfButton');
  const splitPdfPages=document.getElementById('splitPdfPages');
  const rows=document.getElementById('pageRows'),processing=document.getElementById('processing'),send=document.getElementById('uploadAll'),overall=document.getElementById('overallState');
- const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,stageDisciplineOptions=<?=json_encode($stageDisciplineOptions??[],JSON_UNESCAPED_UNICODE)?>,consultantScopeOptions=<?=json_encode($consultantScopeOptions??[],JSON_UNESCAPED_UNICODE)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;
+ const csrf=<?=json_encode(uc_csrf())?>,projectId=<?=json_encode($projectId)?>,stageDisciplineOptions=<?=json_encode($stageDisciplineOptions??[],JSON_UNESCAPED_UNICODE)?>,consultantScopeOptions=<?=json_encode($consultantScopeOptions??[],JSON_UNESCAPED_UNICODE)?>;let updateDocumentId=<?=json_encode($updateDocumentId)?>,lockedTitle=<?=json_encode((string)($updateDocument['title']??''))?>;const updateDocuments=<?=json_encode(array_map(static function($d){return ['id'=>(int)$d['id'],'title'=>(string)$d['title'],'revision'=>(string)$d['current_file_revision']];},$updateDocuments),JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)?>;
  const pages=[];let activeDraftId=0,draftBusy=false;const draftClientKey=(window.crypto&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
  const saveDraftButton=document.getElementById('saveDraft'),draftState=document.getElementById('draftState'),draftList=document.getElementById('draftList'),draftRecovery=document.getElementById('draftRecovery');
  if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function pUpdateTarget(index,doc){const row=rows.querySelector('[data-index="'+index+'"]');if(!row||!doc)return;pages[index].updateDocumentId=Number(doc.id);const title=row.querySelector('.ptitle');title.value=String(doc.title||'');pages[index].title=title.value;pages[index].draftDirty=true;}
  function addRow(file,label,bundle){
+  
   const sourceMeta=bundle.sourceMeta||bundle;
-  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:Number(bundle.pageNo||0),pageCount:Number(bundle.pageCount||0),wholePdf:!!bundle.wholePdf,sourceIndex:bundle.sourceIndex,sourceMeta:sourceMeta})-1;
+  // In a multi-drawing update batch, assign each newly added PDF to the next
+  // unassigned CURRENT drawing by default. The specialist can still change it.
+  const assignedUpdateIds=new Set(pages.map(function(p){return Number(p.updateDocumentId||0);}).filter(function(id){return id>0;}));
+  const nextUpdateDocument=updateDocuments.find(function(d){return !assignedUpdateIds.has(Number(d.id));})||updateDocuments[0]||null;
+  const initialUpdateDocumentId=updateDocuments.length>1?Number(nextUpdateDocument&&nextUpdateDocument.id||0):(updateDocumentId||0);
+  const idx=pages.push({file:file,title:'',description:'',changeNote:'',status:'Chưa gửi',bundleKey:bundle.key,sourceName:bundle.name,pageNo:Number(bundle.pageNo||0),pageCount:Number(bundle.pageCount||0),wholePdf:!!bundle.wholePdf,sourceIndex:bundle.sourceIndex,sourceMeta:sourceMeta,updateDocumentId:initialUpdateDocumentId})-1;
   const row=document.createElement('div');row.className='page-row';row.dataset.index=idx;
   const constructionScope=document.getElementById('scope_type').value==='construction';
-  row.innerHTML='<div class="thumb"><span class="muted">'+(constructionScope?'Bộ hồ sơ':'Trang '+(idx+1))+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields"><label>'+(constructionScope?'Tên bộ hồ sơ *':'Tên bản vẽ ngắn gọn *')+'<input class="ptitle" maxlength="80" placeholder="'+(constructionScope?'VD: Shop Drawing hệ thống điều hòa':'VD: MB tầng 1')+'" required></label><label>'+(constructionScope?'Nội dung nhà thầu trình / comment':'Mô tả nội dung')+'<textarea class="pdesc" rows="2" placeholder="'+(constructionScope?'Tóm tắt nội dung trình, phạm vi và đề nghị KSTK xem xét':'Mô tả ngắn nội dung bản vẽ')+'"></textarea></label><label class="wide">'+(constructionScope?'Ghi chú / phản hồi cần lưu ý':'Thay đổi so với phiên bản trước')+'<textarea class="pchange" rows="2" placeholder="'+(constructionScope?'Ghi chú thêm (nếu có)':'VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước...')+'"></textarea></label><label class="wide">File nguồn / tài liệu kèm theo (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.psd,.ai,.indd,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể đính kèm nhiều file nguồn như DWG, PSD, RVT, IFC… Các file được lưu trên OneDrive và liên kết với phiên bản PDF này.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại hồ sơ này</button></div></div>';
-  if(updateDocumentId){const titleInput=row.querySelector('.ptitle');titleInput.value=lockedTitle;titleInput.readOnly=true;titleInput.title='Tên bản vẽ được khóa theo định danh bản CURRENT';}rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
+  row.innerHTML='<div class="thumb"><span class="muted">'+(constructionScope?'Bộ hồ sơ':'Trang '+(idx+1))+'</span></div><div><b>'+esc(label)+'</b><div class="page-fields">'+(updateDocuments.length>1?'<label class="wide">Bản vẽ CURRENT cần thay thế *<select class="ptarget" required>'+updateDocuments.map(d=>'<option value="'+d.id+'">'+esc(d.title)+' · '+esc(d.revision)+'</option>').join('')+'</select></label>':'')+'<label>'+(constructionScope?'Tên bộ hồ sơ *':'Tên bản vẽ ngắn gọn *')+'<input class="ptitle" maxlength="80" placeholder="'+(constructionScope?'VD: Shop Drawing hệ thống điều hòa':'VD: MB tầng 1')+'" required></label><label>'+(constructionScope?'Nội dung nhà thầu trình / comment':'Mô tả nội dung')+'<textarea class="pdesc" rows="2" placeholder="'+(constructionScope?'Tóm tắt nội dung trình, phạm vi và đề nghị KSTK xem xét':'Mô tả ngắn nội dung bản vẽ')+'"></textarea></label><label class="wide">'+(constructionScope?'Ghi chú / phản hồi cần lưu ý':'Thay đổi so với phiên bản trước')+'<textarea class="pchange" rows="2" placeholder="'+(constructionScope?'Ghi chú thêm (nếu có)':'VD: Điều chỉnh vị trí lõi thang, cập nhật kích thước...')+'"></textarea></label><label class="wide">File nguồn / tài liệu kèm theo (không bắt buộc)<input class="editable-input" type="file" multiple accept=".dwg,.dxf,.psd,.ai,.indd,.rvt,.rfa,.ifc,.pln,.pla,.skp,.3dm,.3ds,.step,.stp,.iges,.igs,.xlsx,.xls,.docx,.doc,.pptx,.ppt,.zip,.7z,.rar,.csv,.txt,.xml"><span class="scrollnote">Có thể đính kèm nhiều file nguồn như DWG, PSD, RVT, IFC… Các file được lưu trên OneDrive và liên kết với phiên bản PDF này.</span><span class="editable-saved"></span></label></div><div class="page-state">Sẵn sàng xử lý</div><div class="row-actions"><label class="send-choice"><input type="checkbox" class="send-select" checked> Chọn gửi</label><button type="button" class="retry-one" hidden>Thử lại hồ sơ này</button></div></div>';
+  if(updateDocumentId){const titleInput=row.querySelector('.ptitle');const targetSelect=row.querySelector('.ptarget');const selected=updateDocuments.find(d=>Number(d.id)===Number(pages[idx].updateDocumentId))||updateDocuments[0];if(targetSelect){targetSelect.value=String(selected.id);pages[idx].updateDocumentId=Number(selected.id);titleInput.value=String(selected.title||'');pages[idx].title=titleInput.value;targetSelect.addEventListener('change',function(){const chosen=updateDocuments.find(d=>Number(d.id)===Number(targetSelect.value));if(chosen)pUpdateTarget(idx,chosen);});}else{titleInput.value=lockedTitle;pages[idx].updateDocumentId=updateDocumentId;}titleInput.readOnly=true;titleInput.title='Tên bản vẽ được khóa theo hồ sơ CURRENT đã chọn';row.querySelector('.send-choice').hidden=true;row.querySelector('.retry-one').hidden=true;}rows.appendChild(row);if(saveDraftButton)saveDraftButton.disabled=false;return row;
  }
  async function uploadPdfInChunks(file,draftId,onProgress){
   // Smaller chunks are more reliable on mobile networks and shared hosting.
@@ -512,12 +524,13 @@ if($canUpload){
   document.getElementById('contract_package_id').required=construction;document.getElementById('contractor_id').required=construction;
   // Design submissions may be split; Shop Drawing is always one complete PDF per submission.
   const splitLabel=document.getElementById('splitPdfLabel'),splitHint=document.getElementById('uploadProcessHint'),scopeHint=document.getElementById('uploadScopeHint'),fileHint=document.getElementById('uploadFileHint');
-  splitPdfPages.disabled=construction;if(construction)splitPdfPages.checked=false;
-  splitLabel.style.display=construction?'none':'flex';
+  splitPdfPages.disabled=construction||!!updateDocumentId;if(construction||updateDocumentId)splitPdfPages.checked=false;
+  splitLabel.style.display=(construction||updateDocumentId)?'none':'flex';
+  if(updateDocumentId){input.multiple=updateDocuments.length>1;addButton.textContent=updateDocuments.length>1?'＋ Chọn nhiều PDF cập nhật':'＋ Chọn PDF cập nhật';}else{input.multiple=true;}
   splitHint.textContent=construction?'Shop Drawing được giữ nguyên PDF nhiều trang; không tách thành các bản vẽ con.':'Thư viện xử lý PDF chạy trên trình duyệt; file được tách thành từng trang trước khi gửi lên máy chủ. Mỗi trang sẽ được gửi riêng để tránh giới hạn tổng dung lượng của một lần upload.';
   scopeHint.textContent=construction?'Mỗi lần trình Shop Drawing là một bộ hồ sơ: một PDF nguyên bộ nhiều trang kèm các file nguồn/tài liệu như DWG, PSD…':'Có thể chọn nhiều PDF. Với hồ sơ thiết kế, có thể tách trang hoặc giữ nguyên PDF như một hồ sơ thống nhất.';
-  fileHint.textContent=construction?'Chọn PDF trình của nhà thầu; các file CAD/PSD và tài liệu liên quan sẽ đính kèm ở mục File nguồn / tài liệu kèm theo.':'Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.';
-  send.textContent=construction?'Gửi hồ sơ vào hàng chờ duyệt':'Gửi các trang vào hàng chờ duyệt';
+  fileHint.textContent=construction?'Chọn PDF trình của nhà thầu; các file CAD/PSD và tài liệu liên quan sẽ đính kèm ở mục File nguồn / tài liệu kèm theo.':(updateDocumentId&&updateDocuments.length>1?'Có thể chọn nhiều PDF cùng lúc. QLTK tự gán lần lượt mỗi PDF cho một bản vẽ CURRENT đã chọn; hãy kiểm tra tên bản vẽ đích ở từng dòng trước khi gửi.':'Có thể chọn nhiều PDF trong cùng một lần; các trang đã chọn và nội dung đã nhập sẽ được giữ nguyên.');
+  send.textContent=updateDocumentId?'Gửi bản cập nhật vào hàng chờ duyệt':(construction?'Gửi hồ sơ vào hàng chờ duyệt':'Gửi các trang vào hàng chờ duyệt');
  }
  document.getElementById('contract_package_id').addEventListener('change',function(){
   const opt=this.options[this.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),contractor=document.getElementById('contractor_id');
@@ -565,7 +578,7 @@ if($canUpload){
  }
  async function saveDraftAll(){
   if(draftBusy||!pages.length)return;
-  const scope=selectedScope();if(!scope.discipline_id||(scope.scope_type==='design'&&(!scope.stage_id||!scope.consultant_id))||(scope.scope_type==='construction'&&(!scope.contract_package_id||!scope.contractor_id))){draftState.textContent=scope.scope_type==='construction'?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  const scope=selectedScope();if(!updateDocumentId&&(!scope.discipline_id||(scope.scope_type==='design'&&(!scope.stage_id||!scope.consultant_id))||(scope.scope_type==='construction'&&(!scope.contract_package_id||!scope.contractor_id)))){draftState.textContent=scope.scope_type==='construction'?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   draftBusy=true;saveDraftButton.disabled=true;send.disabled=true;addButton.disabled=true;draftState.textContent='Đang lưu bản nháp lên OneDrive…';
   let saved=0,failed=0;const sourceGroupsEnsured=new Set(),saveErrors=[];
   try{
@@ -576,7 +589,7 @@ if($canUpload){
    for(let i=0;i<pages.length;i++){
     const p=pages[i],row=rows.querySelector('[data-index="'+i+'"]');draftState.textContent='Đang lưu bản vẽ '+(i+1)+'/'+pages.length+' · '+p.sourceName+'…';
     if(p.uploaded){saved++;continue;}
-    const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);
+    const fd=new FormData();fd.append('action','save_draft_page');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('source_group_key',p.bundleKey);fd.append('source_name',p.sourceName);fd.append('page_original_name',p.originalPageName||(p.file?p.file.name:p.sourceName));fd.append('page_no',p.pageNo);fd.append('page_count',p.pageCount);fd.append('is_whole_pdf',p.wholePdf?'1':'0');fd.append('short_title',row.querySelector('.ptitle').value.trim());fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);if(updateDocumentId)fd.append('update_document_id',String(p.updateDocumentId||updateDocumentId));
     try{
      let result=null;
      if(p.file&&!p.draftSaved){
@@ -625,7 +638,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    if(!failed)draftState.textContent='Đã lưu bản nháp #'+activeDraftId+' · '+saved+' trang. Bạn có thể đóng màn hình và tiếp tục sau.';
    await refreshDrafts();
   }catch(e){failed++;draftState.textContent='Không lưu được bản nháp: '+e.message;}
-  finally{draftBusy=false;saveDraftButton.disabled=pages.length===0;send.disabled=pages.length===0;addButton.disabled=false;lockDraftScope();}
+  finally{draftBusy=false;saveDraftButton.disabled=pages.length===0;addButton.disabled=false;lockDraftScope();refreshOverall();}
   return failed===0;
  }
  async function openDraft(draftId){
@@ -641,6 +654,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    const pkg=document.getElementById('contract_package_id');if(pkg){const opt=pkg.options[pkg.selectedIndex],assigned=Number(opt&&opt.dataset.contractor||0),ct=document.getElementById('contractor_id');if(assigned){ct.value=String(assigned);ct.disabled=true;}else{ct.disabled=false;}}
    rows.innerHTML='';pages.splice(0,pages.length);
    const groups={},existingByGroup={};
+   result.pages.forEach(function(page){const targetId=Number(page.update_document_id||0);if(targetId>0&&!updateDocuments.some(function(d){return Number(d.id)===targetId;}))updateDocuments.push({id:targetId,title:String(page.update_document_title||page.short_title||''),revision:String(page.update_document_revision||'CURRENT')});});
    result.pages.forEach((page,index)=>{
     let sourceMeta=groups[page.source_group_key];
     if(!sourceMeta){sourceMeta={key:page.source_group_key,name:page.source_pdf_name||page.source_name||page.original_page_name,pageNo:Number(page.source_page_no),pageCount:Number(page.source_page_count),sourceIndex:index,sourceFile:null,sourceUploaded:false,draftSourceSaved:!!page.source_item_id,sourceSha256:page.source_file_sha256||'',sourceItemId:page.source_item_id||'',splitPages:!Boolean(Number(page.is_whole_pdf||0)),pageNos:new Set()};groups[page.source_group_key]=sourceMeta;existingByGroup[page.source_group_key]=[];}
@@ -654,7 +668,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
      pageInput.addEventListener('change',function(){p.file=pageInput.files&&pageInput.files[0]?pageInput.files[0]:null;p.originalPageName=p.file?p.file.name:p.originalPageName;p.draftDirty=true;});
      recoverPage.appendChild(pageInput);row.querySelector('.page-fields').appendChild(recoverPage);
     }p.draftSaved=!!page.page_onedrive_item_id;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
-    row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;
+    row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;if(Number(page.update_document_id||0)){p.updateDocumentId=Number(page.update_document_id);if(row.querySelector('.ptarget'))row.querySelector('.ptarget').value=String(p.updateDocumentId);}
     row.querySelector('.page-state').textContent=p.uploaded?'Đã gửi vào hàng đợi duyệt':(!p.draftSaved?'Thiếu PDF trang · cần bổ sung file đã tách':(!sourceMeta.draftSourceSaved?'Thiếu PDF gốc · cần bổ sung trước khi gửi':'Đã lưu nháp trên OneDrive · PDF sẵn sàng'));if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
     if(page.editables&&page.editables.length){const saved=row.querySelector('.editable-saved');page.editables.forEach(x=>{const line=document.createElement('div');line.className='scrollnote';const a=document.createElement('a');a.href=x.onedrive_url||'#';a.target='_blank';a.rel='noopener';a.textContent=x.original_filename+' · '+Math.round(Number(x.file_size||0)/1024)+' KB';line.appendChild(a);saved.appendChild(line);});}
     existingByGroup[page.source_group_key].push({pageNo:Number(page.source_page_no),row:row});
@@ -810,10 +824,10 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  function refreshOverall(){
   const c=counts();
   if(uploadBusy||batchRunning){send.textContent='Đang tải lên…';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' bản vẽ · còn '+(c.pending+c.failed+c.uncertain)+' bản vẽ';return;}
-  if(c.total&&c.done===c.total){send.textContent='Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
+  if(c.total&&c.done===c.total){send.textContent=updateDocumentId?'Đã gửi bản cập nhật':'Đã gửi tất cả bản vẽ';send.disabled=true;overall.textContent='Hoàn tất '+c.done+'/'+c.total+' bản vẽ. Các PDF và file editable đã được tiếp nhận.';return;}
   if(c.uncertain){send.textContent='Cần kiểm tra trạng thái';send.disabled=true;overall.textContent='Đã gửi '+c.done+'/'+c.total+' · '+c.uncertain+' trang chưa rõ kết quả. Hãy kiểm tra trạng thái từng trang; QLTK đang khóa gửi lại để tránh trùng.';return;}
-  if(c.failed){send.textContent=c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi';overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
-  else{send.textContent='Gửi các trang đã chọn vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
+  if(c.failed){send.textContent=updateDocumentId?'Gửi lại bản cập nhật':(c.pending?'Gửi lại '+c.failed+' lỗi + gửi '+c.pending+' bản vẽ mới':'Gửi lại '+c.failed+' bản vẽ lỗi');overall.textContent='Đã gửi '+c.done+'/'+c.total+' · lỗi '+c.failed+' · chưa gửi '+c.pending;}
+  else{send.textContent=updateDocumentId?'Gửi bản cập nhật vào hàng chờ duyệt':'Gửi các trang đã chọn vào hàng đợi chờ duyệt';overall.textContent=c.done?'Đã gửi '+c.done+'/'+c.total+' · còn '+c.pending+' bản vẽ':'Sẵn sàng gửi '+c.total+' bản vẽ';}
   send.disabled=c.total===0||(c.pending===0&&c.failed===0);
  }
  async function reconcileLegacyPage(p){
@@ -851,7 +865,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    const prepared=await saveDraftAll();
    if(!prepared||!p.draftPageId||!p.draftSaved){
     state.textContent='Chưa đồng bộ đủ bản nháp lên OneDrive. Hãy kiểm tra PDF nguồn/file đính kèm rồi thử lại.';
-    state.className='page-state fail';p.failed=true;retry.hidden=false;return;
+    state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;
    }
   }
   if(p.uncertain){
@@ -862,13 +876,13 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   }
   // A fresh submission already holds the original PDF in memory and sends it once
   // with the first page. Require a persisted source only when working in Draft mode.
-  if(activeDraftId&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc trong bản nháp. Hãy bổ sung PDF nguồn và lưu nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
-  if(p.draftPageId&&!p.draftSaved){state.textContent='Thiếu PDF trang trên OneDrive. Hãy bổ sung PDF trang và lưu bản nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
+  if(activeDraftId&&p.sourceMeta&&!p.sourceMeta.draftSourceSaved){state.textContent='Thiếu PDF nguồn gốc trong bản nháp. Hãy bổ sung PDF nguồn và lưu nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;}
+  if(p.draftPageId&&!p.draftSaved){state.textContent='Thiếu PDF trang trên OneDrive. Hãy bổ sung PDF trang và lưu bản nháp trước khi gửi.';state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;}
   const title=row.querySelector('.ptitle').value.trim();
-  if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=false;return;}
+  if(!p.draftPageId&&!p.file){state.textContent='Thiếu PDF trang. Hãy chọn lại PDF hoặc mở bản nháp đã lưu.';state.className='page-state fail';p.failed=true;retry.hidden=!!updateDocumentId;return;}
   if(!title){row.querySelector('.ptitle').focus();overall.textContent='Hãy nhập tên cho bản vẽ này trước khi gửi.';return;}
   const area=document.getElementById('area_id').value,building=document.getElementById('building_id').value,discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value;
-  if(!discipline||(!constructionScope&&(!stage||!consultant))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  if(!updateDocumentId&&(!discipline||(!constructionScope&&(!stage||!consultant)))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   uploadBusy=true;input.disabled=true;addButton.disabled=true;send.disabled=true;retry.disabled=true;retry.hidden=true;
   state.textContent='Đang tải lên…';state.className='page-state';refreshOverall();
   const fd=new FormData();
@@ -879,8 +893,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
    fd.append('short_title',title);fd.append('description',row.querySelector('.pdesc').value);fd.append('change_note',row.querySelector('.pchange').value);fd.append('page_file',p.file,p.file.name);
    Array.from(row.querySelector('.editable-input').files||[]).forEach(file=>fd.append('editable_files[]',file,file.name));
   }
+  let result=null,lastError=null;
   try{
-   let result=null,lastError=null;
    for(let attempt=1;attempt<=2;attempt++){
     try{result=await postCompose(fd,840000);lastError=null;break;}
     catch(e){lastError=e;if(attempt>=2||!/HTTP 303\b/.test(String(e&&e.message||'')))break;state.textContent='Microsoft Graph chuyển hướng tạm thời · QLTK đang thử lại lần 2…';await new Promise(resolve=>setTimeout(resolve,1000));}
@@ -894,20 +908,20 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
      state.textContent='Mạng gián đoạn · QLTK đang kiểm tra máy chủ đã tiếp nhận trang này chưa…';
      const check=await waitForLegacyPage(p,6);
      if(check.state==='submitted'){markPageUploaded(p,row,check);recovered=true;}
-     else if(check.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Máy chủ vẫn đang xử lý. QLTK chưa gửi lại để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+     else if(check.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Máy chủ vẫn đang xử lý. QLTK chưa gửi lại để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=!!updateDocumentId;recovered=true;}
      else{
       state.textContent='Máy chủ xác nhận chưa ghi nhận · QLTK tự thử gửi lại một lần…';
       try{result=await postCompose(fd,840000);markPageUploaded(p,row,result);recovered=true;}
       catch(retryError){
        const finalCheck=await waitForLegacyPage(p,6);
        if(finalCheck.state==='submitted'){markPageUploaded(p,row,finalCheck);recovered=true;}
-       else if(finalCheck.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Lượt gửi lại vẫn đang được máy chủ xử lý. QLTK khóa gửi tiếp để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+       else if(finalCheck.state==='processing'){p.uncertain=true;p.failed=false;state.textContent='Lượt gửi lại vẫn đang được máy chủ xử lý. QLTK khóa gửi tiếp để tránh trùng.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=!!updateDocumentId;recovered=true;}
        else lastError=retryError;
       }
      }
-    }catch(reconcileError){p.uncertain=true;p.failed=false;state.textContent='Không xác định được kết quả lưu. QLTK khóa gửi lại để tránh tạo phiên bản trùng; hãy kiểm tra trạng thái sau.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=false;recovered=true;}
+    }catch(reconcileError){p.uncertain=true;p.failed=false;state.textContent='Không xác định được kết quả lưu. QLTK khóa gửi lại để tránh tạo phiên bản trùng; hãy kiểm tra trạng thái sau.';state.className='page-state fail';retry.textContent='Kiểm tra trạng thái';retry.hidden=!!updateDocumentId;recovered=true;}
    }
-   if(!recovered){state.textContent='Chưa gửi: '+(lastError?lastError.message:e.message);state.className='page-state fail';p.failed=true;retry.textContent='Thử lại bản vẽ này';retry.hidden=false;retry.disabled=false;}
+   if(!recovered){state.textContent='Chưa gửi: '+(lastError?lastError.message:e.message);state.className='page-state fail';p.failed=true;retry.textContent='Thử lại bản vẽ này';retry.hidden=!!updateDocumentId;retry.disabled=false;}
 
   }finally{
    uploadBusy=false;input.disabled=false;addButton.disabled=false;retry.disabled=false;refreshOverall();
@@ -915,17 +929,18 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
  }
  send.addEventListener('click',async function(){
   if(uploadBusy||batchRunning)return;
-  const selected=Array.from(rows.querySelectorAll('.page-row')).filter(row=>{const p=pages[Number(row.dataset.index)];return p&&!p.uploaded&&row.querySelector('.send-select')&&row.querySelector('.send-select').checked;});
+  const selected=Array.from(rows.querySelectorAll('.page-row')).filter(row=>{const p=pages[Number(row.dataset.index)];return p&&!p.uploaded&&(updateDocumentId||(row.querySelector('.send-select')&&row.querySelector('.send-select').checked));});
   if(!selected.length){overall.textContent='Bạn chưa chọn trang nào để gửi.';return;}
   const missing=selected.find(row=>!row.querySelector('.ptitle').value.trim());
   if(missing){missing.querySelector('.ptitle').focus();overall.textContent='Còn bản vẽ được chọn chưa nhập tên. Hãy bổ sung trước khi gửi.';return;}
   const discipline=document.getElementById('discipline_id').value,stage=document.getElementById('stage_id').value,consultant=document.getElementById('consultant_id').value,constructionScope=document.getElementById('scope_type').value==='construction';
-  if(!discipline||(!constructionScope&&(!stage||!consultant))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
+  if(!updateDocumentId&&(!discipline||(!constructionScope&&(!stage||!consultant)))){overall.textContent=constructionScope?'Hãy chọn bộ môn, gói thầu và nhà thầu thi công.':'Hãy chọn bộ môn, giai đoạn và TVTK.';return;}
   // Keep the duplicate guard, then submit each checked page through the exact
   // same sendOne() path used by its individual button (including HTTP 303 retry).
-  const seenDraftIds=new Set(),seenSourcePages=new Set();
+  const seenDraftIds=new Set(),seenSourcePages=new Set(),seenUpdateDocuments=new Set();
   for(const row of selected){
    const p=pages[Number(row.dataset.index)];
+   if(updateDocumentId){const targetId=Number(p&&p.updateDocumentId||0);if(!targetId){overall.textContent='Đã dừng: có PDF chưa được gán cho bản vẽ CURRENT đích.';return;}if(seenUpdateDocuments.has(targetId)){overall.textContent='Đã dừng: một bản vẽ CURRENT đang được gán cho nhiều PDF trong cùng đợt. Mỗi bản vẽ chỉ nhận một PDF mỗi đợt.';return;}seenUpdateDocuments.add(targetId);}
    if(p.draftPageId){if(seenDraftIds.has(Number(p.draftPageId))){overall.textContent='Đã dừng: nhiều dòng đang trỏ tới cùng một trang bản nháp. Hãy tải lại bản nháp sau khi cập nhật QLTK.';return;}seenDraftIds.add(Number(p.draftPageId));}
    const sourcePage=String(p.bundleKey)+'|'+String(p.pageNo);
    if(seenSourcePages.has(sourcePage)){overall.textContent='Đã dừng: PDF nguồn có số trang bị lặp trong danh sách. Chưa có hồ sơ nào được gửi.';return;}

@@ -38,6 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = (string)($_POST['action'] ?? '');
         $projectId = (int)($_POST['project_id'] ?? 0);
         try {
+            $activeProjectQ = $db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');
+            $activeProjectQ->execute([$projectId]);
+            if (!$activeProjectQ->fetchColumn()) throw new RuntimeException('Project không tồn tại hoặc đã được lưu trữ.');
             if ($action === 'add_link') {
                 $sourceId = (int)($_POST['source_document_id'] ?? 0);
                 $referenceIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['reference_document_ids'] ?? [])))));
@@ -84,11 +87,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+$projects = $db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();
 $projectId = (int)($_GET['project_id'] ?? ($projects ? $projects[0]['id'] : 0));
 $projectExists = false;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $projectExists = true;
-if (!$projectExists && $projects) $projectId = (int)$projects[0]['id'];
+if (!$projectExists) $projectId = $projects ? (int)$projects[0]['id'] : 0;
 $docs = [];
 $links = [];
 if ($projectId > 0) {

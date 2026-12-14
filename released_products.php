@@ -58,11 +58,11 @@ $projectId = (int)($_GET['project_id'] ?? 0);
 $packageId = (int)($_GET['package_id'] ?? 0);
 
 if ($isAdmin || $isDirector) {
-    $projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+    $projects = $db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();
 } else {
     $q = $db->prepare("SELECT DISTINCT p.id,p.code,p.name
         FROM projects p JOIN project_user_roles r ON r.project_id=p.id
-        WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('project_lead','specialist')
+        WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('project_lead','specialist') AND p.archived_at IS NULL
         ORDER BY p.name");
     $q->execute([$userId]);
     $projects = $q->fetchAll();

@@ -8,6 +8,7 @@ $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);ex
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
+require_once __DIR__.'/project_notifications_lib.php';
 function scd_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function scd_csrf():string{if(empty($_SESSION['current_drawings_csrf']))$_SESSION['current_drawings_csrf']=bin2hex(random_bytes(32));return $_SESSION['current_drawings_csrf'];}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice='';
@@ -32,29 +33,67 @@ $areaId=(int)($_GET['area_id']??0);$buildingId=(int)($_GET['building_id']??0);$d
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
   if(!hash_equals((string)($_SESSION['current_drawings_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên làm việc hết hạn. Hãy tải lại trang.');
+  if((string)($_POST['action']??'')==='review_update_proposal'){
+   $packageId=(int)($_POST['package_id']??0);$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
+   if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định phê duyệt đề xuất không hợp lệ.');
+   $pq=$db->prepare("SELECT id,project_id,purpose,status,update_proposal_status,update_proposal_requested_by,package_code FROM design_release_packages WHERE id=? LIMIT 1");$pq->execute([$packageId]);$proposal=$pq->fetch();
+   if(!$proposal||$proposal['status']!=='released')throw new RuntimeException('Không tìm thấy gói nguồn đã phát hành.');
+   $leadQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$leadQ->execute([$userId,(int)$proposal['project_id']]);$isProjectLead=(bool)$leadQ->fetchColumn();
+   $directorQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id IS NULL AND role_key='director' AND active=1 LIMIT 1");$directorQ->execute([$userId]);$isProjectDirector=(bool)$directorQ->fetchColumn();
+   $isExternal=$proposal['purpose']!=='coordination_internal';
+   if($proposal['update_proposal_status']==='pending_lead'&&$isProjectLead){
+    if($decision==='rejected'){$next='rejected';$db->prepare("UPDATE design_release_packages SET update_proposal_status='rejected',update_proposal_lead_by=?,update_proposal_lead_at=NOW() WHERE id=?")->execute([$userId,$packageId]);}
+    elseif($isExternal){$next='pending_director';$db->prepare("UPDATE design_release_packages SET update_proposal_status='pending_director',update_proposal_lead_by=?,update_proposal_lead_at=NOW() WHERE id=?")->execute([$userId,$packageId]);}
+    else{$next='approved';$db->prepare("UPDATE design_release_packages SET update_proposal_status='approved',update_proposal_lead_by=?,update_proposal_lead_at=NOW() WHERE id=?")->execute([$userId,$packageId]);}
+   }elseif($proposal['update_proposal_status']==='pending_director'&&$isExternal&&$isProjectDirector){
+    $next=$decision==='approved'?'approved':'rejected';
+    $db->prepare("UPDATE design_release_packages SET update_proposal_status=?,update_proposal_director_by=?,update_proposal_director_at=NOW() WHERE id=?")->execute([$next,$userId,$packageId]);
+   }else{throw new RuntimeException('Bạn không có thẩm quyền hoặc đề xuất không còn ở bước chờ duyệt của bạn.');}
+   $eventText='Đề xuất cập nhật gói '.$proposal['package_code'].' · '.($decision==='approved'?'Đồng ý':'Không đồng ý').($comments!==''?' · '.$comments:'').' · Trạng thái: '.$next;
+   $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'update_proposal_review',?,?,?,?)")->execute([$packageId,$proposal['update_proposal_status'],$next,$userId,$eventText]);
+   try{
+    if($next==='pending_director'){$targets=$db->query("SELECT user_id FROM project_user_roles WHERE role_key='director' AND project_id IS NULL AND active=1")->fetchAll(PDO::FETCH_COLUMN);qltk_create_project_notifications($db,(int)$proposal['project_id'],'action_required','Đề xuất cập nhật gói chờ GĐB duyệt','CNDA đã duyệt đề xuất cập nhật gói '.$proposal['package_code'].'. GĐB vui lòng xem xét tại mục Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$proposal['project_id'],array_map('intval',$targets),'release_update_proposal',$packageId);}
+    elseif($next==='rejected'&&!empty($proposal['update_proposal_requested_by'])){qltk_create_project_notifications($db,(int)$proposal['project_id'],'action_required','Đề xuất cập nhật gói đã bị từ chối','Đề xuất cập nhật gói '.$proposal['package_code'].' đã bị từ chối. Vui lòng xem ý kiến xử lý tại Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$proposal['project_id'],[(int)$proposal['update_proposal_requested_by']],'release_update_proposal',$packageId);}
+   }catch(Throwable $notifyError){error_log('[QLTK_UPDATE_PROPOSAL_REVIEW_NOTIFY] '.$notifyError->getMessage());}
+   $_SESSION['current_drawings_notice']=$next==='approved'?'Đề xuất đã được phê duyệt. QLTK đang khởi tạo gói cập nhật từ snapshot gói nguồn.':($next==='pending_director'?'CNDA đã duyệt đề xuất. Đề xuất đã chuyển GĐB phê duyệt.':'Đề xuất cập nhật đã bị từ chối.');
+   if($next==='approved'){header('Location: release_packages.php?project_id='.(int)$proposal['project_id'].'&package_id='.$packageId.'&auto_create_update=1');exit;}
+   header('Location: specialist_current_drawings.php?project_id='.(int)$proposal['project_id']);exit;
+  }
   if((string)($_POST['action']??'')==='assess_package'){
    if(!$canAssess)throw new RuntimeException('Bạn không có quyền đánh giá ảnh hưởng gói phát hành.');
    $assessmentId=(int)($_POST['assessment_id']??0);$decision=(string)($_POST['decision']??'');$notes=trim((string)($_POST['notes']??''));
    if(!in_array($decision,['not_needed','needs_update'],true))throw new RuntimeException('Lựa chọn đánh giá không hợp lệ.');
-   $aq=$db->prepare("SELECT a.id,a.project_id,a.discipline_id,a.status,f.is_current,f.review_status
+   $aq=$db->prepare("SELECT a.id,a.project_id,a.package_id,a.discipline_id,a.status,f.is_current,f.review_status
       FROM design_release_update_assessments a
       JOIN document_files f ON f.id=a.new_document_file_id WHERE a.id=? LIMIT 1");
    $aq->execute([$assessmentId]);$assessment=$aq->fetch();
    if(!$assessment||!$allowed((int)$assessment['project_id'],(int)$assessment['discipline_id']))throw new RuntimeException('Bạn không có quyền đánh giá gói này.');
    if($assessment['status']!=='pending')throw new RuntimeException('Đánh giá này đã được ghi nhận hoặc chỉ còn giá trị lưu vết.');
    if((int)$assessment['is_current']!==1||!in_array($assessment['review_status'],['approved','legacy_approved'],true))throw new RuntimeException('Phiên bản đề xuất không còn là CURRENT mới nhất. QLTK chỉ cho đánh giá phiên bản hiện hành đã duyệt.');
+   $db->beginTransaction();
    $db->prepare("UPDATE design_release_update_assessments SET status=?,decision_by=?,decision_at=NOW(),notes=? WHERE id=? AND status='pending'")
       ->execute([$decision,$userId,$notes,$assessmentId]);
-   $_SESSION['current_drawings_notice']=$decision==='needs_update'?'Đã ghi nhận gói cần cập nhật. Hãy lập gói phát hành mới, liên kết với gói cũ và bổ sung các bản vẽ phiên bản mới.':'Đã ghi nhận gói không cần cập nhật; snapshot phát hành cũ được giữ nguyên.';
+   if($decision==='needs_update'){
+    $stateQ=$db->prepare("SELECT rp.update_proposal_status,(SELECT COUNT(*) FROM design_release_package_references pr JOIN design_release_packages up ON up.id=pr.package_id WHERE pr.referenced_package_id=rp.id AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND up.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release')) active_update_count FROM design_release_packages rp WHERE rp.id=? AND rp.status='released' FOR UPDATE");
+    $stateQ->execute([(int)$assessment['package_id']]);$proposalState=$stateQ->fetch();
+    $resetProposal=$proposalState&&(int)$proposalState['active_update_count']===0&&in_array((string)$proposalState['update_proposal_status'],['none','rejected','approved'],true);
+    $db->prepare("UPDATE design_release_packages SET update_proposal_requested_by=IF(?=1,?,update_proposal_requested_by),update_proposal_requested_at=IF(?=1,NOW(),update_proposal_requested_at),update_proposal_lead_by=IF(?=1,NULL,update_proposal_lead_by),update_proposal_lead_at=IF(?=1,NULL,update_proposal_lead_at),update_proposal_director_by=IF(?=1,NULL,update_proposal_director_by),update_proposal_director_at=IF(?=1,NULL,update_proposal_director_at),update_proposal_status=IF(?=1,'pending_lead',update_proposal_status) WHERE id=? AND status='released'")
+      ->execute([(int)$resetProposal,$userId,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$resetProposal,(int)$assessment['package_id']]);
+   }
+   $db->commit();
+   if($decision==='needs_update'){
+    try{$notifyQ=$db->prepare("SELECT user_id FROM project_user_roles WHERE project_id=? AND role_key='project_lead' AND active=1");$notifyQ->execute([(int)$assessment['project_id']]);qltk_create_project_notifications($db,(int)$assessment['project_id'],'action_required','Đề xuất cập nhật gói phát hành cần CNDA duyệt','Một chuyên viên đã đề xuất cập nhật gói phát hành. Vui lòng xem xét tại mục Bản vẽ CURRENT.','specialist_current_drawings.php?project_id='.(int)$assessment['project_id'],array_map('intval',$notifyQ->fetchAll(PDO::FETCH_COLUMN)),'release_update_proposal',(int)$assessment['package_id']);}catch(Throwable $notifyError){error_log('[QLTK_UPDATE_PROPOSAL_NOTIFY] '.$notifyError->getMessage());}
+   }
+   $_SESSION['current_drawings_notice']=$decision==='needs_update'?'Đã gửi đề xuất cập nhật gói phát hành. Gói đang chờ cấp có thẩm quyền phê duyệt; sau khi duyệt, QLTK sẽ tự tạo gói cập nhật.':'Đã ghi nhận gói không cần cập nhật; snapshot phát hành cũ được giữ nguyên.';
    header('Location: specialist_current_drawings.php?project_id='.(int)($_POST['project_id']??0));exit;
   }
  }catch(Throwable $e){$error=$e->getMessage();}
 }
 if(isset($_SESSION['current_drawings_notice'])){$notice=(string)$_SESSION['current_drawings_notice'];unset($_SESSION['current_drawings_notice']);}
-if($canSeeAll){$projects=$db->query("SELECT id,code,name FROM projects ORDER BY name")->fetchAll();}
+if($canSeeAll){$projects=$db->query("SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name")->fetchAll();}
 else{
  $marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));
- $q=$db->prepare("SELECT id,code,name FROM projects WHERE id IN ($marks) ORDER BY name");
+ $q=$db->prepare("SELECT id,code,name FROM projects WHERE id IN ($marks) AND archived_at IS NULL ORDER BY name");
  $q->execute($visibleProjectIds);$projects=$q->fetchAll();
 }
 if($projectId>0&&!array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;}))$projectId=0;
@@ -65,7 +104,7 @@ $sql="SELECT d.id document_id,d.project_id,d.discipline_id,p.code project_code,p
  JOIN projects p ON p.id=d.project_id LEFT JOIN disciplines di ON di.id=d.discipline_id
  LEFT JOIN project_areas pa ON pa.id=d.project_area_id LEFT JOIN project_buildings pb ON pb.id=d.project_building_id
  LEFT JOIN project_stages ps ON ps.id=d.project_stage_id LEFT JOIN project_consultants pc ON pc.id=d.project_consultant_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id
- WHERE 1=1";
+ WHERE p.archived_at IS NULL";
 $args=[];
 if($projectId>0){$sql.=" AND d.project_id=?";$args[]=$projectId;}
 if(!$canSeeAll){
@@ -89,7 +128,7 @@ $filterSql="SELECT DISTINCT di.id,di.code,di.name FROM documents d JOIN document
 $filterArgs=[];if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}$filterSql.=' ORDER BY di.name';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$disciplineOptions=$fq->fetchAll();
 $filterSql="SELECT DISTINCT ps.id,ps.stage_code,ps.stage_name,ps.sort_order FROM documents d JOIN document_files f ON f.document_id=d.id AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved') JOIN project_stages ps ON ps.id=d.project_stage_id WHERE 1=1";
 $filterArgs=[];if($projectId>0){$filterSql.=' AND d.project_id=?';$filterArgs[]=$projectId;}if(!$canSeeAll){$marks=implode(',',array_fill(0,count($visibleProjectIds),'?'));$filterSql.=" AND d.project_id IN ($marks)";$filterArgs=array_merge($filterArgs,$visibleProjectIds);}$filterSql.=' ORDER BY ps.sort_order,ps.stage_name';$fq=$db->prepare($filterSql);$fq->execute($filterArgs);$stageOptions=$fq->fetchAll();
-$assessmentSql="SELECT a.*,rp.package_code,rp.title package_title,rp.purpose,rp.released_at,
+$assessmentSql="SELECT a.*,rp.package_code,rp.title package_title,rp.purpose,rp.released_at,rp.update_proposal_status,
  d.doc_code,d.title drawing_title,oldf.revision old_revision,newf.revision new_revision,
  newf.is_current,newf.review_status,di.name discipline_name,p.code project_code,p.name project_name
  FROM design_release_update_assessments a
@@ -144,10 +183,12 @@ if($canViewAssessments){
 <?php $isLatest=((int)$a['is_current']===1&&in_array($a['review_status'],['approved','legacy_approved'],true));$assessmentStatus=(string)$a['status'];$canDecide=($canAssess&&$allowed((int)$a['project_id'],(int)$a['discipline_id'])&&$assessmentStatus==='pending'&&$isLatest);?>
 <div class="assessment"><b><?=scd_h($a['project_code'].' · '.$a['package_code'].' · '.$a['package_title'])?></b><div><?=scd_h($a['drawing_title'].' · '.$a['old_revision'].' → '.$a['new_revision'])?> · <?=scd_h($a['discipline_name'])?></div><small>Phát hành gốc: <?=scd_h($a['released_at'])?></small><div style="margin-top:7px">
 <?php if($assessmentStatus==='superseded'||($assessmentStatus==='pending'&&!$isLatest)):?><span class="muted"><b>Phiên bản trung gian – CHỈ LƯU VẾT</b>. Không đưa vào gói phát hành cập nhật.</span>
-<?php elseif($assessmentStatus==='needs_update'):?><span class="muted"><b>Đã xác nhận cần cập nhật</b></span>
+<?php elseif($assessmentStatus==='needs_update'):?><span class="muted"><b>Đã xác nhận cần cập nhật</b></span><?php if(($a['update_proposal_status']??'')==='pending_lead'):?><small> · Chờ CNDA phê duyệt đề xuất</small><?php elseif(($a['update_proposal_status']??'')==='pending_director'):?><small> · CNDA đã duyệt, chờ GĐB phê duyệt</small><?php elseif(($a['update_proposal_status']??'')==='approved'):?><small> · Đã duyệt chủ trương, QLTK tạo gói cập nhật</small><?php elseif(($a['update_proposal_status']??'')==='rejected'):?><small> · Đề xuất cập nhật bị từ chối</small><?php endif?>
 <?php elseif($assessmentStatus==='not_needed'):?><span class="muted"><b>Đã xác nhận không cần cập nhật</b></span>
 <?php else:?><span class="muted"><b>Phiên bản CURRENT mới nhất – chờ đánh giá</b></span><?php endif?></div>
 <?php if($canDecide):?><form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="<?=scd_h(scd_csrf())?>"><input type="hidden" name="action" value="assess_package"><input type="hidden" name="assessment_id" value="<?=$a['id']?>"><input type="hidden" name="project_id" value="<?=$projectId?>"><select name="decision" required><option value="">-- Đánh giá --</option><option value="not_needed">Không cần cập nhật</option><option value="needs_update">Cần cập nhật</option></select><textarea name="notes" rows="2" maxlength="2000" placeholder="Lý do / phạm vi ảnh hưởng (không bắt buộc)"></textarea><button type="submit">Ghi nhận</button><a class="btn secondary" href="release_packages.php?project_id=<?=$a['project_id']?>&package_id=<?=$a['package_id']?>">Mở gói cũ</a></form>
-<?php else:?><div class="actions" style="margin-top:8px"><a class="btn secondary" href="release_packages.php?project_id=<?=$a['project_id']?>&package_id=<?=$a['package_id']?>">Mở gói cũ</a></div><?php endif?></div><?php endforeach?>
+<?php else:?><div class="actions" style="margin-top:8px"><a class="btn secondary" href="release_packages.php?project_id=<?=$a['project_id']?>&package_id=<?=$a['package_id']?>">Mở gói cũ</a></div><?php endif?>
+<?php if(($a['status']??'')==='needs_update'&&($a['update_proposal_status']??'')==='pending_lead'&&in_array((int)$a['project_id'],$leadProjectIds,true)):?><form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="<?=scd_h(scd_csrf())?>"><input type="hidden" name="action" value="review_update_proposal"><input type="hidden" name="package_id" value="<?=$a['package_id']?>"><textarea name="comments" rows="2" maxlength="2000" placeholder="Ý kiến CNDA (không bắt buộc)"></textarea><button name="decision" value="approved" type="submit">CNDA duyệt đề xuất</button><button name="decision" value="rejected" type="submit" class="secondary">Từ chối</button></form>
+<?php elseif(($a['status']??'')==='needs_update'&&($a['update_proposal_status']??'')==='pending_director'&&$roles['director']):?><form method="post" style="margin-top:8px"><input type="hidden" name="csrf" value="<?=scd_h(scd_csrf())?>"><input type="hidden" name="action" value="review_update_proposal"><input type="hidden" name="package_id" value="<?=$a['package_id']?>"><textarea name="comments" rows="2" maxlength="2000" placeholder="Ý kiến GĐB (không bắt buộc)"></textarea><button name="decision" value="approved" type="submit">GĐB duyệt đề xuất</button><button name="decision" value="rejected" type="submit" class="secondary">Từ chối</button></form><?php endif?></div><?php endforeach?>
 <?php if(!$assessments):?><p class="muted">Chưa có gói phát hành nào cần theo dõi thay đổi bản vẽ.</p><?php endif?></section><?php endif?>
 </main></body></html>

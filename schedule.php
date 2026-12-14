@@ -185,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'upload_size' => $_FILES['schedule_xml']['size'] ?? 0
                 ]);
                 $projectId = (int)($_POST['project_id'] ?? 0);
-                $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=?');
+                $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');
                 $projectCheck->execute([$projectId]);
                 if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
                 if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý tiến độ Project này.');
@@ -598,12 +598,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 if ($isSystemAdmin || $isDirector) {
     // GĐB có quyền xem MPP của mọi dự án; quyền ghi vẫn chỉ dành cho Admin/CN.
-    $projects = $db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();
+    $projects = $db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();
 } elseif ($viewProjectIds) {
     // CN xem các dự án được giao; CV xem các dự án có phân công chuyên viên.
     // Việc xem MPP không phụ thuộc ánh xạ WBS và không cấp quyền nhập/sửa.
     $marks = implode(',', array_fill(0, count($viewProjectIds), '?'));
-    $q = $db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') ORDER BY name');
+    $q = $db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') AND archived_at IS NULL ORDER BY name');
     $q->execute($viewProjectIds); $projects = $q->fetchAll();
 } else {
     $projects = [];
@@ -611,6 +611,7 @@ if ($isSystemAdmin || $isDirector) {
 $projectId = (int)($_GET['project_id'] ?? ($projects[0]['id'] ?? 0));
 $project = null;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $project = $p;
+if ($projectId > 0 && !$project) $projectId = 0;
 $canEditSchedule = $projectId > 0 && in_array($projectId, $leadProjectIds, true);
 $schedules = [];
 if ($project) {

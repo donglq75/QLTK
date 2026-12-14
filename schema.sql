@@ -16,10 +16,14 @@ CREATE TABLE IF NOT EXISTS projects (
   owner_company VARCHAR(190) NOT NULL DEFAULT '',
   description TEXT NULL,
   status VARCHAR(80) NOT NULL DEFAULT 'Đang thực hiện',
+  archived_at DATETIME NULL DEFAULT NULL,
+  archived_by INT UNSIGNED NULL DEFAULT NULL,
   created_by INT UNSIGNED NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_project_code (code),
-  CONSTRAINT fk_projects_user FOREIGN KEY (created_by) REFERENCES users(id)
+  KEY idx_projects_archived_at (archived_at),
+  CONSTRAINT fk_projects_user FOREIGN KEY (created_by) REFERENCES users(id),
+  CONSTRAINT fk_projects_archived_by FOREIGN KEY (archived_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS documents (
