@@ -20,7 +20,7 @@ try{
  if($action==='list'){
   $folderId=trim((string)($_POST['folder_id']??''));
   if($folderId===''){
-   $url='https://graph.microsoft.com/v1.0/me/drive/root:/'.rawurlencode(QLTK_ONEDRIVE_FOLDER).':/children?$select=id,name,size,folder,file,lastModifiedDateTime&$top=100';
+   $url='https://graph.microsoft.com/v1.0/me/drive/root/children?$select=id,name,size,folder,file,lastModifiedDateTime&$top=100';
   }else{
    if(!preg_match('/^[A-Za-z0-9!_.$-]{5,512}$/',$folderId))throw new RuntimeException('Mã thư mục không hợp lệ.');
    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).'/children?$select=id,name,size,folder,file,lastModifiedDateTime&$top=100';
