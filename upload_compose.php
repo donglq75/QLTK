@@ -441,7 +441,7 @@ if($canUpload){
  const input=document.getElementById('pdfInput');if(!input)return;
  const addButton=document.getElementById('addPdfButton');
  const cloudButton=document.getElementById('addOneDrivePdfButton'),cloudPanel=document.getElementById('oneDrivePicker'),cloudList=document.getElementById('oneDrivePickerList'),cloudStatus=document.getElementById('oneDrivePickerStatus'),cloudPath=document.getElementById('oneDrivePickerPath');
- const cloudStack=[];const cloudStorageKey='qltk_onedrive_folder_stack_'+String(projectId);
+ const cloudStack=[];const cloudStorageKey='qltk_onedrive_folder_stack_'+<?=json_encode($projectId)?>;
  function saveCloudStack(){try{localStorage.setItem(cloudStorageKey,JSON.stringify(cloudStack));}catch(e){}}
  function restoreCloudStack(){try{const saved=JSON.parse(localStorage.getItem(cloudStorageKey)||'[]');return Array.isArray(saved)?saved.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'):[];}catch(e){return [];}} 
  async function cloudPost(action,extra){const fd=new FormData();fd.append('action',action);fd.append('csrf',csrf);Object.keys(extra||{}).forEach(k=>fd.append(k,extra[k]));const res=await fetch('onedrive_cloud_picker.php',{method:'POST',body:fd,credentials:'same-origin'});if(action==='download'){if(!res.ok){let m='Không tải được tệp OneDrive.';try{const j=await res.json();m=j.message||m;}catch(e){}throw new Error(m);}return {blob:await res.blob(),selectionToken:res.headers.get('X-QLTK-Cloud-Selection')||''};}const j=await res.json();if(!res.ok||!j.ok)throw new Error(j.message||'Không đọc được OneDrive.');return j;}
