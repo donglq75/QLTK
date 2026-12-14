@@ -227,7 +227,17 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
         var tables=document.querySelectorAll("table");
         for(var ti=0;ti<tables.length;ti++){
           var table=tables[ti];if(table.hasAttribute("data-no-sort")||table.getAttribute("data-sort-ready")==="1")continue;
-          var head=table.tHead;if(!head||!head.rows.length)continue;
+          var head=table.tHead;
+          // Support legacy tables whose first row of <th> cells is placed directly in <tbody>.
+          if(!head||!head.rows.length){
+            var firstBody=table.tBodies&&table.tBodies.length?table.tBodies[0]:null;
+            var firstRow=firstBody&&firstBody.rows.length?firstBody.rows[0]:null;
+            if(firstRow&&firstRow.cells.length&&Array.prototype.every.call(firstRow.cells,function(cell){return cell.tagName==="TH";})){
+              head=table.createTHead();
+              head.appendChild(firstRow);
+            }
+          }
+          if(!head||!head.rows.length)continue;
           var headers=head.rows[head.rows.length-1].cells;if(!headers||!headers.length)continue;
           var bodies=table.tBodies;if(!bodies.length)continue;
           table.setAttribute("data-sort-ready","1");
