@@ -489,14 +489,15 @@ if($canUpload){
  if(cloudMode==='editable'){
   btn.disabled=true;cloudStatus.textContent='Đang chuẩn bị bản nháp và sao chép file nguồn trên OneDrive…';
   try{
-   const selected=await cloudPost('select_editable',{item_id:item.id});
    const targetIndex=cloudTargetPageIndex;
-   // A PDF autosave may already be running after page selection. Wait for it
-   // to finish instead of treating saveDraftAll()'s busy guard as a failure.
+   // Finish any PDF autosave before requesting the short-lived OneDrive selection token.
+   // The previous order requested the token first, then spent time uploading PDF pages;
+   // the token could expire before the editable file was attached.
    while(draftBusy){cloudStatus.textContent='Đang hoàn tất lượt tự lưu bản nháp…';await new Promise(resolve=>setTimeout(resolve,200));}
    const prepared=await saveDraftAll();
    if(!prepared)throw new Error('Chưa lưu được PDF trang/PDF nguồn vào bản nháp. Hãy kiểm tra trạng thái rồi thử lại.');
    const targetPage=pages[targetIndex];if(!targetPage||!targetPage.draftPageId)throw new Error('Không xác định được bản vẽ cần gắn file nguồn.');
+   const selected=await cloudPost('select_editable',{item_id:item.id});
    const fd=new FormData();fd.append('action','save_draft_editable_cloud');fd.append('csrf',csrf);fd.append('draft_id',activeDraftId);fd.append('draft_page_id',targetPage.draftPageId);fd.append('cloud_selection_token',selected.selection_token);
    const saved=await postCompose(fd,840000);
    const row=rows.querySelector('[data-index="'+targetIndex+'"]');const line=document.createElement('div');line.className='scrollnote';const link=document.createElement('a');link.href=saved.onedrive_url||'#';link.target='_blank';link.rel='noopener';link.textContent=saved.file_name+' · '+Math.round(Number(saved.file_size||item.size)/1024)+' KB';line.appendChild(link);row.querySelector('.editable-saved').appendChild(line);
