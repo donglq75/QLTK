@@ -177,12 +177,23 @@ if($_SERVER['REQUEST_METHOD']==='POST' && in_array((string)($_POST['action']??''
   }
   if($action==='save_draft_editable_cloud'){
    @set_time_limit(240);@ignore_user_abort(true);
-   $draftId=(int)($_POST['draft_id']??0);$pageId=(int)($_POST['draft_page_id']??0);$token=trim((string)($_POST['cloud_selection_token']??''));
-   if(!preg_match('/^[a-f0-9]{64}$/i',$token))throw new RuntimeException('Mã xác nhận file nguồn OneDrive không hợp lệ. Hãy chọn lại tệp.');
-   $selection=$_SESSION['qltk_cloud_selections'][$token]??null;
-   if(!is_array($selection)||(int)($selection['user_id']??0)!==$userId||(string)($selection['provider']??'')!=='onedrive'||(int)($selection['created_epoch']??0)<time()-3600)throw new RuntimeException('Phiên chọn file nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.');
+   $draftId=(int)($_POST['draft_id']??0);$pageId=(int)($_POST['draft_page_id']??0);
+   // Resolve the chosen OneDrive item in this same authenticated request.
+   // This removes the separate session-token handoff that can fail on mobile WebViews.
+   $itemId=trim((string)($_POST['item_id']??''));$token='';
+   if($itemId!==''){
+    if(!preg_match('/^[A-Za-z0-9!_.$-]{5,512}$/',$itemId))throw new RuntimeException('Mã tệp OneDrive không hợp lệ.');
+    $meta=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,file,parentReference,lastModifiedDateTime',['Authorization: Bearer '.$od['access_token']])['json'];
+    if(empty($meta['file']))throw new RuntimeException('Mục đã chọn không phải tệp OneDrive hợp lệ.');
+    $selection=['user_id'=>$userId,'provider'=>'onedrive','item_id'=>(string)($meta['id']??$itemId),'name'=>basename((string)($meta['name']??'')),'size'=>(int)($meta['size']??0),'modified'=>(string)($meta['lastModifiedDateTime']??''),'mime_type'=>(string)($meta['file']['mimeType']??'application/octet-stream')];
+   }else{
+    $token=trim((string)($_POST['cloud_selection_token']??''));
+    if(!preg_match('/^[a-f0-9]{64}$/i',$token))throw new RuntimeException('Thiếu mã xác nhận file nguồn OneDrive. Hãy chọn lại tệp.');
+    $selection=$_SESSION['qltk_cloud_selections'][$token]??null;
+    if(!is_array($selection)||(int)($selection['user_id']??0)!==$userId||(string)($selection['provider']??'')!=='onedrive'||(int)($selection['created_epoch']??0)<time()-3600)throw new RuntimeException('Phiên chọn file nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.');
+   }
    $result=ucd_save_cloud_editable($db,$userId,$isAdmin,$draftId,$pageId,$selection,$od);
-   unset($_SESSION['qltk_cloud_selections'][$token]);
+   if($token!=='')unset($_SESSION['qltk_cloud_selections'][$token]);
    uc_json(['ok'=>true]+$result);
   }
   if($action==='list_drafts'){
