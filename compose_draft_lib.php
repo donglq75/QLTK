@@ -396,8 +396,8 @@ function ucd_save_cloud_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,
     if($itemId===''||$original===''||!in_array($ext,$allowed,true))ucd_fail('Tệp OneDrive không thuộc định dạng nguồn được hỗ trợ.');
     if($size<1||$size>500*1024*1024)ucd_fail('File nguồn rỗng hoặc vượt giới hạn 500 MB.');
     $fingerprint=hash('sha256','onedrive|'.$itemId.'|'.$size.'|'.(string)($selection['modified']??''));
-    $check=$db->prepare('SELECT id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$fingerprint]);
-    if($check->fetchColumn())return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+    $check=$db->prepare('SELECT original_filename,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$fingerprint]);$known=$check->fetch();
+    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true,'file_name'=>(string)$known['original_filename'],'file_size'=>(int)$known['file_size'],'onedrive_url'=>(string)$known['onedrive_url']];
     $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);
     if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file nguồn.');
     $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
@@ -513,6 +513,7 @@ function ucd_delete_draft(PDO $db,int $userId,int $draftId,array $od): array {
     if(!empty($draft['onedrive_folder_id'])){
         qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode((string)$draft['onedrive_folder_id']),$headers,null,'DELETE',true);
     }
+    $db->prepare('DELETE FROM compose_cloud_source_records WHERE draft_id=?')->execute([$draftId]);
     $db->prepare('DELETE FROM compose_drafts WHERE id=? AND user_id=?')->execute([$draftId,$userId]);
     return ['deleted'=>true,'deleted_files'=>$deleted,'skipped_submitted_pages'=>$skipped];
 }
