@@ -383,6 +383,49 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     }
 }
 
+
+/** Copy a selected OneDrive source file into this draft and attach it to one PDF page. */
+function ucd_save_cloud_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $selection,array $od): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
+    if((string)$page['status']==='submitted')ucd_fail('Trang này đã gửi duyệt, không thể bổ sung file nguồn.');
+    $original=basename((string)($selection['name']??''));$itemId=(string)($selection['item_id']??'');$size=(int)($selection['size']??0);
+    $ext=strtolower(pathinfo($original,PATHINFO_EXTENSION));
+    $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
+    if($itemId===''||$original===''||!in_array($ext,$allowed,true))ucd_fail('Tệp OneDrive không thuộc định dạng nguồn được hỗ trợ.');
+    if($size<1||$size>500*1024*1024)ucd_fail('File nguồn rỗng hoặc vượt giới hạn 500 MB.');
+    $fingerprint=hash('sha256','onedrive|'.$itemId.'|'.$size.'|'.(string)($selection['modified']??''));
+    $check=$db->prepare('SELECT id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$fingerprint]);
+    if($check->fetchColumn())return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+    $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);
+    if((int)$countQ->fetchColumn()>=10)ucd_fail('Mỗi bản vẽ tối đa 10 file nguồn.');
+    $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
+    $stored='DRAFT_'.$draftId.'_PAGE_'.$pageId.'_SRC_'.substr($fingerprint,0,12).'_'.$safe;
+    $copied=ucd_od_copy_item($itemId,(string)$draft['onedrive_folder_id'],$stored,$od);
+    if((int)($copied['size']??0)!==$size)ucd_fail('Dung lượng file sao chép từ OneDrive không khớp tệp đã chọn.');
+    $mime=(string)($selection['mime_type']??'application/octet-stream');
+    $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
+    $ins->execute([$pageId,$original,$ext,$size,$mime,$fingerprint,(string)$copied['id'],(string)($copied['webUrl']??'')]);
+    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+    return ['saved'=>true,'duplicate'=>false,'file_name'=>$original,'file_size'=>$size,'onedrive_item_id'=>(string)$copied['id'],'onedrive_url'=>(string)($copied['webUrl']??'')];
+}
+
+/** Delete untouched drafts after three days. Partially submitted drafts are never eligible. */
+function ucd_cleanup_expired_drafts(PDO $db,array $od,int $limit=10): array {
+    $limit=max(1,min(50,$limit));
+    $q=$db->query("SELECT d.id,d.user_id FROM compose_drafts d
+        WHERE d.status='draft' AND d.updated_at < DATE_SUB(NOW(),INTERVAL 3 DAY)
+        AND NOT EXISTS (SELECT 1 FROM compose_draft_pages p WHERE p.draft_id=d.id AND p.status='submitted')
+        ORDER BY d.updated_at ASC LIMIT ".$limit);
+    $expired=$q->fetchAll();$deleted=0;$errors=[];
+    foreach($expired as $row){
+        try{ucd_delete_draft($db,(int)$row['user_id'],(int)$row['id'],$od);$deleted++;}
+        catch(Throwable $e){$errors[]='Nháp #'.(int)$row['id'].': '.$e->getMessage();error_log('QLTK expired compose draft cleanup: '.$e->getMessage());}
+    }
+    return ['checked'=>count($expired),'deleted'=>$deleted,'errors'=>$errors];
+}
+
 function ucd_get_owned_draft_page(PDO $db,int $draftId,int $pageId): array {
     $q=$db->prepare('SELECT p.* FROM compose_draft_pages p JOIN compose_drafts d ON d.id=p.draft_id WHERE p.id=? AND p.draft_id=?');
     $q->execute([$pageId,$draftId]);$page=$q->fetch();if(!$page)ucd_fail('Không tìm thấy trang trong bản nháp.');return $page;
