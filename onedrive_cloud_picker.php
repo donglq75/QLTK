@@ -40,7 +40,7 @@ try{
   @set_time_limit(300);@ignore_user_abort(true);
   $itemId=trim((string)($_POST['item_id']??''));
   if(!preg_match('/^[A-Za-z0-9!_.$-]{5,512}$/',$itemId))throw new RuntimeException('Mã tệp không hợp lệ.');
-  $meta=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,file,parentReference',['Authorization: Bearer '.$od['access_token']])['json'];
+  $meta=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,file,parentReference,lastModifiedDateTime',['Authorization: Bearer '.$od['access_token']])['json'];
   $name=basename((string)($meta['name']??''));
   $size=(int)($meta['size']??0);
   if(empty($meta['file'])||strtolower(pathinfo($name,PATHINFO_EXTENSION))!=='pdf')throw new RuntimeException('Chỉ hỗ trợ tiếp nhận PDF từ OneDrive ở phiên bản đầu.');
