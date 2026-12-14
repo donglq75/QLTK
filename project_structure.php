@@ -129,8 +129,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }else throw new RuntimeException('Thao tác không hợp lệ.');
  }catch(Throwable $e){$error=$e->getMessage();}
 }
-if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY code')->fetchAll();}
-else{$marks=implode(',',array_fill(0,count($leadIds),'?'));$q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') ORDER BY code');$q->execute($leadIds);$projects=$q->fetchAll();}
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY code')->fetchAll();}
+else{$marks=implode(',',array_fill(0,count($leadIds),'?'));$q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') AND archived_at IS NULL ORDER BY code');$q->execute($leadIds);$projects=$q->fetchAll();}
 $projectId=(int)($_GET['project_id']??($projects[0]['id']??0));if($projectId){ps_require_project($projectId,$isAdmin,$leadIds);}
 $q=$db->prepare('SELECT * FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC');$q->execute([$projectId]);$schedules=$q->fetchAll();$scheduleId=(int)($_GET['schedule_id']??($schedules[0]['id']??0));
 if($scheduleId){$q=$db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');$q->execute([$scheduleId,$projectId]);if(!$q->fetchColumn())$scheduleId=0;}
