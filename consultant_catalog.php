@@ -35,6 +35,7 @@ try{
   }elseif($action==='assign_project'){
    $companyId=(int)($_POST['company_id']??0);$projectId=(int)($_POST['project_id']??0);
    if($companyId<1||$projectId<1)throw new RuntimeException('Chọn TVTK và Project cần liên kết.');
+   $activeProjectQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeProjectQ->execute([$projectId]);if(!$activeProjectQ->fetchColumn())throw new RuntimeException('Project không tồn tại hoặc đã được lưu trữ.');
    if(!$isAdmin){$q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$q->execute([$userId,$projectId]);if(!$q->fetchColumn())throw new RuntimeException('Project không thuộc phạm vi Chủ nhiệm được phân công.');}
    $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException('Không tìm thấy TVTK đang hoạt động.');
    $q=$db->prepare('SELECT id FROM project_consultants WHERE project_id=? AND (company_id=? OR consultant_code=? OR consultant_name=?) ORDER BY (company_id IS NOT NULL) DESC,id ASC LIMIT 1');$q->execute([$projectId,$companyId,$company['company_code'],$company['company_name']]);$existingId=(int)$q->fetchColumn();
