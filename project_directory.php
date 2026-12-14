@@ -52,10 +52,10 @@ $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);
 $error='';$notice=(string)($_SESSION['project_directory_notice']??'');unset($_SESSION['project_directory_notice']);
 if(empty($_SESSION['project_directory_csrf']))$_SESSION['project_directory_csrf']=bin2hex(random_bytes(32));
 $csrf=$_SESSION['project_directory_csrf'];
-if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
 else{
  $marks=implode(',',array_fill(0,count($leadProjectIds),'?'));
- $q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') ORDER BY name');$q->execute($leadProjectIds);$projects=$q->fetchAll();
+ $q=$db->prepare('SELECT id,code,name FROM projects WHERE id IN ('.$marks.') AND archived_at IS NULL ORDER BY name');$q->execute($leadProjectIds);$projects=$q->fetchAll();
 }
 if(!$projectId&&$projects)$projectId=(int)$projects[0]['id'];
 $selectedProject=null;foreach($projects as $p)if((int)$p['id']===$projectId)$selectedProject=$p;
