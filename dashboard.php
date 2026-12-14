@@ -95,10 +95,10 @@ if($roles['project_lead']){
  $sections[]=['title'=>'Chủ nhiệm dự án','subtitle'=>'Các dự án bạn được phân công điều hành'];
  $sections[count($sections)-1]['cards']=[
   ['Gói chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_lead'",[$userId]),'Cần xem xét và quyết định','release_packages.php'],
-  ['Đề xuất cập nhật chờ CNDA',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_lead'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
-  ['Gói đã chuyển GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='pending_director'",[$userId]),'Đang chờ phê duyệt cuối','release_packages.php'],
+  ['Đề xuất cập nhật chờ CNDA',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_lead'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
+  ['Gói đã chuyển GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_director'",[$userId]),'Đang chờ phê duyệt cuối','release_packages.php'],
   ['Hồ sơ chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $leadDocScope AND f.review_status='pending_lead'",[$userId]),'Hồ sơ bản vẽ cần duyệt','document_review.php'],
-  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $leadPkgScope AND rp.status='released'",[$userId]),'Tra cứu sản phẩm đã phát hành','released_products.php']
+  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released'",[$userId]),'Tra cứu sản phẩm đã phát hành','released_products.php']
  ];
 }
 if($roles['director']){
@@ -106,8 +106,8 @@ if($roles['director']){
  $sections[count($sections)-1]['cards']=[
   ['Hồ sơ chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $directorDocScope AND f.review_status='pending_director'",[$userId]),'Bản vẽ đã qua Chủ nhiệm','document_review.php'],
   ['Gói chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='pending_director'",[$userId]),'Sản phẩm cần phê duyệt cuối','release_packages.php'],
-  ['Đề xuất cập nhật chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_director'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
-  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE $directorPkgScope AND rp.status='released'",[$userId]),'Các sản phẩm chính thức','released_products.php']
+  ['Đề xuất cập nhật chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_director'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
+  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='released'",[$userId]),'Các sản phẩm chính thức','released_products.php']
  ];
 }
 
