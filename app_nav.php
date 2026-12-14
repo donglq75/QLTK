@@ -193,12 +193,24 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     (function(){
       function textOf(el){return (el&&el.getAttribute("data-sort-value")!==null?el.getAttribute("data-sort-value"):(el?el.textContent:"")).replace(/\\s+/g," ").trim();}
       function stageRank(v){var s=String(v||"").toUpperCase();var m=s.match(/\\b(BVTC|TKKT|TKCS|CONCEPT)\\b/);if(!m)return 99;return {"CONCEPT":1,"TKCS":2,"TKKT":3,"BVTC":4}[m[1]]||99;}
+      function parseDate(v){
+        var s=String(v||"").trim(),m=s.match(/^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{2,4})/);
+        if(m){var y=Number(m[3]);if(y<100)y+=2000;return new Date(y,Number(m[2])-1,Number(m[1])).getTime();}
+        var t=Date.parse(s);return isNaN(t)?null:t;
+      }
+      function parseNumber(v){
+        var s=String(v||"").replace(/[^0-9,.-]/g,"");
+        if(s.indexOf(",")>=0&&s.indexOf(".")>=0)s=s.replace(/\\./g,"").replace(",",".");
+        else if((s.match(/\\./g)||[]).length>1)s=s.replace(/\\./g,"");
+        else s=s.replace(",",".");
+        var n=Number(s);return isNaN(n)?null:n;
+      }
       function compare(a,b,kind,dir){
         if(a===""&&b!=="")return 1;if(b===""&&a!=="")return -1;
         var c=0;
         if(kind==="stage"){var ar=stageRank(a),br=stageRank(b);c=ar-br;if(c===0)c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
-        else if(kind==="number"){var an=Number(String(a).replace(/[^0-9,.-]/g,"").replace(",", ".")),bn=Number(String(b).replace(/[^0-9,.-]/g,"").replace(",", "."));if(!isNaN(an)&&!isNaN(bn))c=an-bn;else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
-        else if(kind==="date"){var ad=Date.parse(a),bd=Date.parse(b);if(!isNaN(ad)&&!isNaN(bd))c=ad-bd;else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
+        else if(kind==="number"){var an=parseNumber(a),bn=parseNumber(b);if(an!==null&&bn!==null)c=an-bn;else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
+        else if(kind==="date"){var ad=parseDate(a),bd=parseDate(b);if(ad!==null&&bd!==null)c=ad-bd;else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});}
         else c=a.localeCompare(b,"vi",{numeric:true,sensitivity:"base"});
         return c*dir;
       }
@@ -206,7 +218,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
         var h=String(label||"").toLowerCase();
         if(/giai đoạn|giai doan/.test(h))return "stage";
         if(/ngày|thời điểm|thoi diem|thời gian|created|updated/.test(h))return "date";
-        if(/phiên bản|version|dung lượng|kích thước|phan tram|\%|khối lượng|so luong|số lượng|stt/.test(h))return "number";
+        if(/dung lượng|kích thước|phan tram|\%|khối lượng|so luong|số lượng|stt/.test(h))return "number";
         return "text";
       }
       function init(){
