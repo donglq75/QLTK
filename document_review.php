@@ -8,6 +8,10 @@ $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);ex
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function rh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rcsrf():string{if(empty($_SESSION['document_review_csrf']))$_SESSION['document_review_csrf']=bin2hex(random_bytes(32));return $_SESSION['document_review_csrf'];}
+function dr_released_package_lock(PDO $db,int $fileId,int $documentId,string $revision):?array{
+ $q=$db->prepare("SELECT rp.package_code,rp.title FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE rp.status='released' AND (i.document_file_id=? OR (i.document_id=? AND (i.document_file_id IS NULL OR i.snapshot_revision=?))) ORDER BY rp.released_at DESC,rp.id DESC LIMIT 1");
+ $q->execute([$fileId,$documentId,$revision]);$row=$q->fetch();return $row?:null;
+}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice=$_SESSION['document_review_notice']??'';unset($_SESSION['document_review_notice']);
 if($_SERVER['REQUEST_METHOD']==='POST'){
  $recallMoves=[];
@@ -33,9 +37,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $actorStage='project_lead';
    }else{
     if($file['review_status']!=='approved'||(int)$file['is_current']!==1)throw new RuntimeException('GĐB chỉ có thể thu hồi phiên bản đang là bản chính thức và đã được duyệt.');
-    // Freeze drawing approvals once the file is included in a GĐB-approved released package.
-    $releasedPackageCheck=$db->prepare("SELECT rp.package_code,rp.title FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=? AND rp.status='released' ORDER BY rp.released_at DESC,rp.id DESC LIMIT 1");
-    $releasedPackageCheck->execute([$fileId]);$lockedPackage=$releasedPackageCheck->fetch();
+    // Freeze both exact-version links and legacy package items that only retain document_id/revision.
+    $lockedPackage=dr_released_package_lock($db,$fileId,$documentId,(string)$file['revision']);
     if($lockedPackage)throw new RuntimeException('Không thể thu hồi phê duyệt bản vẽ này vì đã thuộc gói phát hành '.$lockedPackage['package_code'].' · '.$lockedPackage['title'].' được GĐB phê duyệt. Sản phẩm đã phát hành phải được giữ nguyên; nếu cần điều chỉnh, hãy lập gói phát hành mới.');
     $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$check->execute([$userId]);
     if(!$check->fetchColumn())throw new RuntimeException('Chỉ GĐB được thu hồi phê duyệt cuối.');
@@ -223,7 +226,7 @@ unset($item);
 <?php if($p['review_status']==='pending_director'&&!$isDirector):?><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Lý do thu hồi quyết định Chủ nhiệm<textarea name="comments" rows="2" required maxlength="1000"></textarea></label><div class="actions"><button class="reject" name="action" value="withdraw_lead_approval" onclick="return confirm('Thu hồi quyết định Chủ nhiệm và đưa hồ sơ về hàng chờ Chủ nhiệm?')">Thu hồi trình GĐB</button></div></form><?php else:?><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($p['id'])?>"><label>Ý kiến duyệt / lý do trả lại<textarea name="comments" rows="2"></textarea></label><div class="actions"><button name="decision" value="approved">Duyệt</button><button class="reject" name="decision" value="rejected">Trả lại</button></div></form><?php endif?></section><?php endforeach?>
 <?php if(!$visible):?><section class="card"><p class="muted">Hiện không có hồ sơ chờ duyệt trong phạm vi phân công của tài khoản này.</p></section><?php endif?>
 <?php if($isDirector):
-$approvedQ=$db->query("SELECT f.id,f.revision,f.file_name,f.onedrive_url,f.uploaded_at,d.doc_code,d.title,d.stage,d.discipline,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status='approved' AND f.is_current=1 AND NOT EXISTS(SELECT 1 FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE i.document_file_id=f.id AND rp.status='released') ORDER BY f.uploaded_at DESC LIMIT 100");
+$approvedQ=$db->query("SELECT f.id,f.revision,f.file_name,f.onedrive_url,f.uploaded_at,d.doc_code,d.title,d.stage,d.discipline,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name,p.code project_code,p.name project_name,u.name uploader FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id JOIN projects p ON p.id=d.project_id JOIN users u ON u.id=f.uploaded_by WHERE f.review_status='approved' AND f.is_current=1 AND NOT EXISTS(SELECT 1 FROM design_release_package_items i JOIN design_release_packages rp ON rp.id=i.package_id WHERE rp.status='released' AND (i.document_file_id=f.id OR (i.document_id=f.document_id AND (i.document_file_id IS NULL OR i.snapshot_revision=f.revision)))) ORDER BY f.uploaded_at DESC LIMIT 100");
 $approvedCurrent=$approvedQ->fetchAll();
 ?>
 <section class="card"><h2>Thu hồi phê duyệt cấp cuối</h2><p class="muted">Chỉ hiển thị các phiên bản đang là bản chính thức và chưa thuộc gói phát hành đã được GĐB phê duyệt. Hồ sơ đã nằm trong sản phẩm phát hành được giữ nguyên và không xuất hiện ở danh sách thao tác thu hồi.</p>
