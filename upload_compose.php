@@ -175,7 +175,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
   $titleLength=function_exists('mb_strlen')?mb_strlen($title,'UTF-8'):strlen($title);
   if($titleLength>80)throw new RuntimeException('Tên bản vẽ nên ngắn gọn, tối đa 80 ký tự.');
   if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))throw new RuntimeException('Bạn không được phân công vào Project/bộ môn đã chọn.');
-  $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)throw new RuntimeException('Project không tồn tại.');
+  $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=? AND archived_at IS NULL');$q->execute([$projectId]);$project=$q->fetch();if(!$project)throw new RuntimeException('Project không tồn tại.');
   $q=$db->prepare("SELECT ps.id,ps.stage_code,ps.stage_name FROM project_stages ps WHERE ps.id=? AND ps.project_id=? AND ps.active=1 AND EXISTS (SELECT 1 FROM project_wbs_mappings wm WHERE wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id)");$q->execute([$stageId,$projectId]);$stage=$q->fetch();if(!$stage)throw new RuntimeException('Giai đoạn chưa được ánh xạ WBS xác nhận hoặc đã ngừng sử dụng. Hãy kiểm tra Cấu trúc dự án.');
   $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();if(!$discipline)throw new RuntimeException('Bộ môn chưa được xác nhận trong cấu trúc Project.');
   $scopeQ=$db->prepare('SELECT COUNT(*) FROM project_stage_disciplines WHERE project_id=? AND stage_id=? AND active=1');$scopeQ->execute([$projectId,$stageId]);if((int)$scopeQ->fetchColumn()>0){$allowedQ=$db->prepare('SELECT COUNT(*) FROM project_stage_disciplines WHERE project_id=? AND stage_id=? AND discipline_id=? AND active=1');$allowedQ->execute([$projectId,$stageId,$disciplineId]);if(!(int)$allowedQ->fetchColumn())throw new RuntimeException('Bộ môn này chưa được xác nhận tham gia giai đoạn đã chọn trong cấu trúc WBS.');}
@@ -327,8 +327,8 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='with
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
 }
 if(isset($_GET['submission_withdrawn']))$notice='Đã thu hồi toàn bộ bản trình. Các tệp và lịch sử vẫn được giữ nguyên; bạn có thể tạo bản nháp mới để chỉnh sửa và trình lại.';
-if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
-else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
+if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
+else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('specialist','project_lead') AND p.archived_at IS NULL ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
 $updateDocumentId=(int)($_GET['update_document_id']??0);$updateDocument=null;$updateDocuments=[];
 $requestedUpdateIds=$_GET['update_document_ids']??[];if(!is_array($requestedUpdateIds))$requestedUpdateIds=preg_split('/[,;]+/',(string)$requestedUpdateIds);
 $requestedUpdateIds=array_values(array_unique(array_filter(array_map('intval',$requestedUpdateIds),static function($v){return $v>0;})));
