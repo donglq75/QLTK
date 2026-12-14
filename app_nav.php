@@ -229,15 +229,16 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
           var headers=head.rows[head.rows.length-1].cells;if(!headers||!headers.length)continue;
           var bodies=table.tBodies;if(!bodies.length)continue;
           table.setAttribute("data-sort-ready","1");
+          var activeHeader=null,activeDirection=0;
           for(let ci=0;ci<headers.length;ci++){
             (function(th,index){
               var label=textOf(th);
               if(!label||/^(thao tác|thao tac|hành động|hanh dong|tác vụ|tac vu|chọn|chon)$/i.test(label)||th.querySelector("a,button,input,select"))return;
               th.classList.add("qltk-sortable-th");th.setAttribute("role","button");th.setAttribute("tabindex","0");th.setAttribute("aria-label",label+"; bấm để sắp xếp");
               var arrow=document.createElement("span");arrow.className="qltk-sort-arrow";arrow.setAttribute("aria-hidden","true");th.appendChild(arrow);
-              var direction=0;
               function run(){
-                direction=direction===1?-1:1;
+                if(activeHeader===th)activeDirection=activeDirection===1?-1:1;else{activeHeader=th;activeDirection=1;}
+                var direction=activeDirection;
                 for(var hi=0;hi<headers.length;hi++){headers[hi].removeAttribute("aria-sort");var old=headers[hi].querySelector(".qltk-sort-arrow");if(old)old.textContent="";}
                 th.setAttribute("aria-sort",direction===1?"ascending":"descending");arrow.textContent=direction===1?"▲":"▼";
                 var kind=sortKind(label);
