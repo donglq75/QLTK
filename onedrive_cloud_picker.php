@@ -17,7 +17,7 @@ if(empty($_SESSION['upload_compose_csrf'])||!hash_equals((string)$_SESSION['uplo
 try{
  $od=qltk_od_token(qltk_od_read());
  $action=(string)($_POST['action']??'');
- if($action==='list'){
+ if($action==='list'||$action==='list_editable'){
   $folderId=trim((string)($_POST['folder_id']??''));
   if($folderId===''){
    $url='https://graph.microsoft.com/v1.0/me/drive/root/children?$select=id,name,size,folder,file,lastModifiedDateTime&$top=100';
@@ -29,12 +29,29 @@ try{
   $out=[];
   foreach(($items['value']??[]) as $item){
    $isFolder=!empty($item['folder']);$name=(string)($item['name']??'');
-   if($isFolder||strtolower(pathinfo($name,PATHINFO_EXTENSION))==='pdf'){
+   $ext=strtolower(pathinfo($name,PATHINFO_EXTENSION));
+   $editableExt=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
+   if($isFolder||($action==='list_editable'?in_array($ext,$editableExt,true):$ext==='pdf')){
     $out[]=['id'=>(string)($item['id']??''),'name'=>$name,'folder'=>$isFolder,'size'=>(int)($item['size']??0),'modified'=>(string)($item['lastModifiedDateTime']??'')];
    }
   }
   usort($out,static function($a,$b){return ($a['folder']!==$b['folder'])?($a['folder']?-1:1):strcasecmp($a['name'],$b['name']);});
   odcp_json(['ok'=>true,'items'=>$out,'folder_id'=>$folderId]);
+ }
+
+ if($action==='select_editable'){
+  $itemId=trim((string)($_POST['item_id']??''));
+  if(!preg_match('/^[A-Za-z0-9!_.$-]{5,512}$/',$itemId))throw new RuntimeException('Mã tệp không hợp lệ.');
+  $meta=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,file,parentReference,lastModifiedDateTime',['Authorization: Bearer '.$od['access_token']])['json'];
+  $name=basename((string)($meta['name']??''));$size=(int)($meta['size']??0);$ext=strtolower(pathinfo($name,PATHINFO_EXTENSION));
+  $allowed=['dwg','dxf','rvt','rfa','ifc','pln','pla','skp','3dm','3ds','step','stp','iges','igs','xlsx','xls','docx','doc','pptx','ppt','zip','7z','rar','csv','txt','xml'];
+  if(empty($meta['file'])||!in_array($ext,$allowed,true))throw new RuntimeException('Chỉ chọn được file nguồn thuộc định dạng QLTK hỗ trợ.');
+  if($size<1||$size>500*1024*1024)throw new RuntimeException('File nguồn phải có dung lượng từ 1 byte đến 500 MB.');
+  if(!isset($_SESSION['qltk_cloud_selections'])||!is_array($_SESSION['qltk_cloud_selections']))$_SESSION['qltk_cloud_selections']=[];
+  foreach($_SESSION['qltk_cloud_selections'] as $oldToken=>$oldSelection){if(!is_array($oldSelection)||((int)($oldSelection['created_epoch']??0)<time()-3600))unset($_SESSION['qltk_cloud_selections'][$oldToken]);}
+  $selectionToken=bin2hex(random_bytes(32));
+  $_SESSION['qltk_cloud_selections'][$selectionToken]=['user_id'=>$userId,'provider'=>'onedrive','item_id'=>(string)($meta['id']??$itemId),'name'=>$name,'size'=>$size,'modified'=>(string)($meta['lastModifiedDateTime']??''),'mime_type'=>(string)($meta['file']['mimeType']??'application/octet-stream'),'selected_at'=>date('Y-m-d H:i:s'),'created_epoch'=>time()];
+  odcp_json(['ok'=>true,'name'=>$name,'size'=>$size,'selection_token'=>$selectionToken]);
  }
  if($action==='download_url'){
   // Return only a short-lived Microsoft pre-authenticated URL. PDF bytes must
