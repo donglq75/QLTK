@@ -91,7 +91,7 @@ $projects = $db->query('SELECT id,code,name FROM projects WHERE archived_at IS N
 $projectId = (int)($_GET['project_id'] ?? ($projects ? $projects[0]['id'] : 0));
 $projectExists = false;
 foreach ($projects as $p) if ((int)$p['id'] === $projectId) $projectExists = true;
-if (!$projectExists && $projects) $projectId = (int)$projects[0]['id'];
+if (!$projectExists) $projectId = $projects ? (int)$projects[0]['id'] : 0;
 $docs = [];
 $links = [];
 if ($projectId > 0) {
