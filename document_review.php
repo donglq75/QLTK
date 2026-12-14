@@ -79,7 +79,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->beginTransaction();
   $lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
   $lockDoc->execute([$documentId]);
-  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.discipline_id,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? FOR UPDATE');
+  $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.discipline_id,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? AND p.archived_at IS NULL FOR UPDATE');
   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
   if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.');
   $roleStage='';
