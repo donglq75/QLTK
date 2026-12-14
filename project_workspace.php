@@ -16,7 +16,7 @@ if($roles['admin']){
   (SELECT COUNT(*) FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE s.project_id=p.id) task_count,
   (SELECT COUNT(*) FROM project_stages st WHERE st.project_id=p.id AND st.active=1) stage_count,
   (SELECT COUNT(*) FROM project_disciplines pd WHERE pd.project_id=p.id) discipline_count
-  FROM projects p ORDER BY p.created_at DESC");
+  FROM projects p WHERE p.archived_at IS NULL ORDER BY p.created_at DESC");
  $projects=$q->fetchAll();
 }else{
  $q=$db->prepare("SELECT p.id,p.code,p.name,p.project_type,p.status,
@@ -25,7 +25,7 @@ if($roles['admin']){
   (SELECT COUNT(*) FROM project_stages st WHERE st.project_id=p.id AND st.active=1) stage_count,
   (SELECT COUNT(*) FROM project_disciplines pd WHERE pd.project_id=p.id) discipline_count
   FROM projects p JOIN project_user_roles r ON r.project_id=p.id
-  WHERE r.user_id=? AND r.role_key='project_lead' AND r.active=1
+  WHERE r.user_id=? AND r.role_key='project_lead' AND r.active=1 AND p.archived_at IS NULL
   GROUP BY p.id ORDER BY p.name");
  $q->execute([(int)$_SESSION['uid']]);$projects=$q->fetchAll();
 }
