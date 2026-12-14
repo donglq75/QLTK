@@ -1078,6 +1078,8 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   sendOne(Number(row.dataset.index));
  });
  refreshDrafts();
+ const resumeDraftId=<?=max(0,(int)($_GET['resume_draft']??0))?>;
+ if(resumeDraftId>0){openDraft(resumeDraftId);}
  const area=document.getElementById('area_id'),building=document.getElementById('building_id');
  if(area&&building)area.addEventListener('change',function(){Array.from(building.options).forEach((o,i)=>{if(i===0)return;o.hidden=!!o.dataset.area&&o.dataset.area!==area.value;});if(building.selectedOptions[0]&&building.selectedOptions[0].hidden)building.value='0';});
  const stage=document.getElementById('stage_id'),discipline=document.getElementById('discipline_id'),consultant=document.getElementById('consultant_id');
