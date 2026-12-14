@@ -491,6 +491,9 @@ if($canUpload){
   try{
    const selected=await cloudPost('select_editable',{item_id:item.id});
    const targetIndex=cloudTargetPageIndex;
+   // A PDF autosave may already be running after page selection. Wait for it
+   // to finish instead of treating saveDraftAll()'s busy guard as a failure.
+   while(draftBusy){cloudStatus.textContent='Đang hoàn tất lượt tự lưu bản nháp…';await new Promise(resolve=>setTimeout(resolve,200));}
    const prepared=await saveDraftAll();
    if(!prepared)throw new Error('Chưa lưu được PDF trang/PDF nguồn vào bản nháp. Hãy kiểm tra trạng thái rồi thử lại.');
    const targetPage=pages[targetIndex];if(!targetPage||!targetPage.draftPageId)throw new Error('Không xác định được bản vẽ cần gắn file nguồn.');
