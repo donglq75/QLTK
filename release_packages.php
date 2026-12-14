@@ -153,6 +153,7 @@ $purposeLabels=['coordination_internal'=>'Phối hợp giữa các bộ môn tro
 $statusLabels=['draft'=>'Đang lập gói','returned_to_specialist'=>'Yêu cầu chỉnh sửa','pending_lead'=>'Chờ Chủ nhiệm duyệt','pending_director'=>'Chờ GĐB duyệt','approved_for_release'=>'Đã duyệt, chờ phát hành','released'=>'Đã phát hành','cancelled'=>'Đã hủy'];
 $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);$packageId=(int)($_GET['package_id']??$_POST['package_id']??0);
 function rp_can_project(PDO $db,int $uid,bool $admin,bool $director,int $projectId):bool{
+ $activeQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeQ->execute([$projectId]);if(!$activeQ->fetchColumn())return false;
  if($admin||$director)return true;
  $q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND active=1 AND role_key IN ('project_lead','specialist') LIMIT 1");$q->execute([$uid,$projectId]);return (bool)$q->fetchColumn();
 }
@@ -790,8 +791,8 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
   rp_fail('Thao tác không hợp lệ.');
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();if(($action??'')==='create_package'&&$e instanceof PDOException&&$rpCreateStep!=='')$error='Lỗi SQL tại bước '.$rpCreateStep.': '.$e->getMessage();}
 }
-if($isAdmin||$isDirector){$projects=$db->query('SELECT id,code,name FROM projects ORDER BY name')->fetchAll();}
-else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('project_lead','specialist') ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
+if($isAdmin||$isDirector){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
+else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('project_lead','specialist') AND p.archived_at IS NULL ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
 if(!$projectId&&$projects)$projectId=(int)$projects[0]['id'];
 if($projectId&&!rp_can_project($db,$userId,$isAdmin,$isDirector,$projectId)){http_response_code(403);exit('Project không thuộc phạm vi phân công của bạn.');}
 $selectedProject=null;foreach($projects as $p){if((int)$p['id']===$projectId)$selectedProject=$p;}
