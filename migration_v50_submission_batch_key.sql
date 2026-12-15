@@ -1,5 +1,5 @@
 -- QLTK migration v50: persist the compose-draft batch on every submitted drawing.
--- Run once after migration v48. Back up the database before running.
+-- Run once after migration v49. Back up the database before running.
 -- Existing submissions remain valid and are intentionally left ungrouped (NULL).
 
 ALTER TABLE document_files
