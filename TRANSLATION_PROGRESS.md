@@ -24,13 +24,13 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch khung trang và biểu mẫu tạo gói; bổ sung 28 thuật ngữ EN/ZH và nối bộ dịch vào 24 vị trí giao diện ở phần chi tiết gói, cập nhật bản vẽ, tiến độ bộ môn, duyệt và lịch sử. Link công khai, email, thông báo và nhiều nội dung động vẫn cần rà soát |
 
 | MPP/WBS, phân công, cấu hình và quản trị | Chưa rà soát đầy đủ | Bao gồm biểu mẫu, bảng, nhãn trạng thái và xác nhận |
-| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Đã bổ sung PHP lint workflow cho nhánh/PR này; lần chạy đầu đang chờ kết quả. Kiểm tra giao diện thực tế còn để sau |
+| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | PHP lint workflow đã chạy thành công trên commit mới nhất đã kiểm tra; kiểm tra giao diện thực tế còn để sau |
 
 ## Tiến độ
 Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ file PHP thay đổi (workflow đã được bật; chưa nhận được kết quả chạy gắn với commit mới nhất).
+- [x] PHP syntax check qua GitHub Actions trên commit `ad73b639a2b50dde0f78161a6e0f755c8aa3941a`.
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
