@@ -153,7 +153,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE document_files SET review_status=?,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=?')->execute([$next,$userId,$comments,$fileId]);
   }
   $db->commit();
-  $reviewSummary="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\n<?=rh(qltk_t('Phiên bản:'))?> ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments;
+  $reviewSummary="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments;
   // Email delivery is deliberately deferred; this phase only updates the in-app inbox.
   $notifyIds=[(int)$file['uploaded_by']];
   $directorIds=[];
