@@ -29,8 +29,8 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Tài khoản và phân quyền | Đang triển khai | Đã dịch biểu mẫu tạo tài khoản, gán vai trò, bảng phân công và xác nhận khóa/xóa tài khoản. Thông báo xử lý phía máy chủ còn cần rà soát |
 | Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
 | Link phát hành công khai | Đang triển khai | Đã bổ sung lựa chọn VI/EN/中文 trên trang public_release; lựa chọn ngôn ngữ được giữ trong session khi mở link. Cần kiểm tra thực tế với link đã phát hành và link bị thu hồi |
-| Cấu hình, quản trị còn lại | Chưa rà soát đầy đủ | Tiếp tục với SMTP, email workflow, yêu cầu OneDrive và các trang quản trị khác |
-| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | PHP lint workflow đã chạy thành công trên commit mới nhất đã kiểm tra; kiểm tra giao diện thực tế còn để sau |
+| Cấu hình SMTP và kiểm tra email | Đã dịch giao diện chính | Đã dịch trang cấu hình SMTP, thông tin tài khoản gửi/nhận, trạng thái cấu hình, hướng dẫn bảo mật App Password, lựa chọn CN thử nghiệm và thông báo lỗi. Email workflow gửi ra ngoài vẫn cần rà soát ngôn ngữ theo người nhận |
+| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Cần chạy lại PHP lint trên commit hiện tại và kiểm tra giao diện thực tế |
 
 ## Tiến độ
 Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
