@@ -20,16 +20,16 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Menu và bộ chọn ngôn ngữ | Đã triển khai | Người dùng đã xác nhận hiển thị và thao tác được |
 | Dashboard, hồ sơ tài khoản, workspace | Đã bắt đầu | Cần rà soát toàn bộ nội dung động, bảng và trạng thái |
 | Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đã bắt đầu | Cần kiểm tra thông báo lỗi, trạng thái rỗng và nội dung JS |
-| Trang duyệt hồ sơ và thao tác hàng loạt | Chưa hoàn tất | Cần dịch trực tiếp toàn bộ giao diện và kiểm tra ngữ cảnh |
+| Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch; đã dịch khung trang, tiêu đề, mô tả quy trình, một số nhãn và trạng thái. Còn nhiều nhãn, xác nhận JavaScript và nội dung động cần hoàn thiện |
 | Gói phát hành, link công khai, sản phẩm phát hành | Chưa rà soát đầy đủ | Ưu tiên thuật ngữ nhất quán với quy trình hiện tại |
 | MPP/WBS, phân công, cấu hình và quản trị | Chưa rà soát đầy đủ | Bao gồm biểu mẫu, bảng, nhãn trạng thái và xác nhận |
-| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Kiểm tra tràn chữ, bố cục, font và nội dung động |
+| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Đã bổ sung PHP lint workflow cho nhánh/PR này; lần chạy đầu đang chờ kết quả. Kiểm tra giao diện thực tế còn để sau |
 
 ## Tiến độ
 Đây là mốc khởi tạo bảng theo dõi, không phải tuyên bố đã hoàn tất bản dịch. Chỉ nâng trạng thái khi mã đã được cập nhật và kiểm tra.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ file PHP thay đổi.
+- [ ] PHP syntax check cho toàn bộ file PHP thay đổi (workflow đã được bật; chờ kết quả lần chạy đầu).
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
