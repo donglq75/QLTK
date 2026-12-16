@@ -26,7 +26,21 @@ function qltk_t(string $text): string {
         'thông báo chưa đọc'=>'unread notifications','Mở menu'=>'Open menu','Điều hướng QLTK'=>'QLTK navigation',
         'Ảnh đại diện'=>'Profile picture','Quản lý hồ sơ'=>'Document management',
         'QLTK · Quản lý hồ sơ thiết kế theo Project'=>'QLTK · Project-based design document management',
-        'Language'=>'Language'
+        'Language'=>'Language',
+        'Đăng nhập' => 'Sign in',
+        'Đăng nhập để quản lý hồ sơ dự án.' => 'Sign in to manage project documents.',
+        'Email' => 'Email',
+        'Mật khẩu' => 'Password',
+        'Quên mật khẩu?' => 'Forgot password?',
+        'Phiên biểu mẫu hết hạn; vui lòng thử lại.' => 'Your form session expired. Please try again.',
+        'Email hoặc mật khẩu không đúng.' => 'Incorrect email or password.',
+        'Quên mật khẩu' => 'Forgot password',
+        'Gửi liên kết đặt lại' => 'Send reset link',
+        'Quay lại đăng nhập' => 'Back to sign in',
+        'Email tài khoản' => 'Account email',
+        'Nhập email đã đăng ký. Liên kết đặt lại mật khẩu có hiệu lực 30 phút.' => 'Enter your registered email. The password reset link is valid for 30 minutes.',
+        'Nếu email thuộc một tài khoản đang hoạt động, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư đó.' => 'If the email belongs to an active account, password reset instructions will be sent to that inbox.',
+        'Phiên biểu mẫu hết hạn. Hãy tải lại trang.' => 'Your form session expired. Please reload the page.'
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -46,7 +60,21 @@ function qltk_t(string $text): string {
         'thông báo chưa đọc'=>'条未读通知','Mở menu'=>'打开菜单','Điều hướng QLTK'=>'QLTK导航',
         'Ảnh đại diện'=>'头像','Quản lý hồ sơ'=>'文件管理',
         'QLTK · Quản lý hồ sơ thiết kế theo Project'=>'QLTK · 项目设计文件管理',
-        'Language'=>'语言'
+        'Language'=>'语言',
+        'Đăng nhập' => '登录',
+        'Đăng nhập để quản lý hồ sơ dự án.' => '登录以管理项目文件。',
+        'Email' => '电子邮箱',
+        'Mật khẩu' => '密码',
+        'Quên mật khẩu?' => '忘记密码？',
+        'Phiên biểu mẫu hết hạn; vui lòng thử lại.' => '表单会话已过期，请重试。',
+        'Email hoặc mật khẩu không đúng.' => '电子邮箱或密码不正确。',
+        'Quên mật khẩu' => '忘记密码',
+        'Gửi liên kết đặt lại' => '发送重置链接',
+        'Quay lại đăng nhập' => '返回登录',
+        'Email tài khoản' => '账户邮箱',
+        'Nhập email đã đăng ký. Liên kết đặt lại mật khẩu có hiệu lực 30 phút.' => '请输入注册邮箱。密码重置链接有效期为30分钟。',
+        'Nếu email thuộc một tài khoản đang hoạt động, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư đó.' => '如果该邮箱属于有效账户，密码重置说明将发送至该邮箱。',
+        'Phiên biểu mẫu hết hạn. Hãy tải lại trang.' => '表单会话已过期，请重新加载页面。'
       ]
     ];
     $lang=qltk_language();
