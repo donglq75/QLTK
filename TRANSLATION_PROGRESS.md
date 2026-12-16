@@ -25,7 +25,10 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 
 | MPP/WBS và cấu trúc Project | Đang triển khai | Đã nối bộ dịch cho trang Tiến độ MPP và trang Ánh xạ WBS/cấu trúc Project; bổ sung 152 mục từ điển EN/ZH. Còn cảnh báo, lỗi xử lý, chuỗi JavaScript và dữ liệu trạng thái cần rà soát |
 | Danh bạ TVTK dùng chung | Đang triển khai | Đã dịch tiêu đề, mô tả, biểu mẫu tạo TVTK, Company Profile, liên kết Project và bảng phiên bản; dữ liệu tên/mã TVTK và Project được giữ nguyên |
-| Phân công, cấu hình và quản trị | Chưa rà soát đầy đủ | Bao gồm biểu mẫu, bảng, nhãn trạng thái và xác nhận |
+| Project Directory | Đang triển khai | Đã dịch phần đầu mối nội bộ/bên ngoài, bảng liên hệ, biểu mẫu cập nhật và cấu hình nhận thông báo. Một số nội dung động và lỗi máy chủ vẫn cần rà soát |
+| Tài khoản và phân quyền | Đang triển khai | Đã dịch biểu mẫu tạo tài khoản, gán vai trò, bảng phân công và xác nhận khóa/xóa tài khoản. Thông báo xử lý phía máy chủ còn cần rà soát |
+| Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
+| Cấu hình, quản trị còn lại | Chưa rà soát đầy đủ | Tiếp tục với thông báo, SMTP, yêu cầu OneDrive và các trang quản trị khác |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | PHP lint workflow đã chạy thành công trên commit mới nhất đã kiểm tra; kiểm tra giao diện thực tế còn để sau |
 
 ## Tiến độ
