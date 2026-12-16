@@ -112,7 +112,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     if ($roles['specialist']) $roleLabels[] = 'Chuyên viên';
     if ($roles['project_lead']) $roleLabels[] = 'Chủ nhiệm';
     if ($roles['director']) $roleLabels[] = 'GĐB';
-    $roleText = qltk_t($roleLabels ? implode(' · ', $roleLabels) : 'Thành viên');
+    $roleText = $roleLabels ? implode(' · ', array_map('qltk_t', $roleLabels)) : qltk_t('Thành viên');
     $userId = (int)($_SESSION['uid'] ?? 0);
     qltk_sync_pending_review_notifications($db, $userId);
     qltk_sync_package_update_assessment_notifications($db, $userId);
@@ -144,7 +144,9 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     .qltk-bell:hover,.qltk-account>summary:hover{background:#f3f7fc}
     .qltk-bell svg{width:20px;height:20px;display:block}
     .qltk-bell-count{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:10px;background:#d83b42;color:#fff;font-size:10px;font-weight:700;line-height:18px;text-align:center;border:2px solid #fff}
-    .qltk-language{display:flex;align-items:center}\n    .qltk-language select{height:36px;max-width:112px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#29445f;padding:0 7px;font-size:12px;font-weight:700;cursor:pointer}\n    .qltk-account{position:relative}
+    .qltk-language{display:flex;align-items:center}
+    .qltk-language select{height:36px;max-width:112px;border:1px solid #dce4ee;border-radius:9px;background:#fff;color:#29445f;padding:0 7px;font-size:12px;font-weight:700;cursor:pointer}
+    .qltk-account{position:relative}
     .qltk-account>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 7px 3px 3px;border:1px solid transparent;border-radius:24px}
     .qltk-account>summary::-webkit-details-marker{display:none}
     .qltk-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid #dce4ee;background:#eef3f8;display:inline-flex;align-items:center;justify-content:center}
