@@ -6,13 +6,14 @@ ini_set('session.cookie_httponly','1');
 ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);
 session_start();
+require_once __DIR__.'/qltk_i18n.php';
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('X-Content-Type-Options: nosniff');
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-if(($_SESSION['role']??'')!=='admin'){http_response_code(403);exit('Chỉ Admin hệ thống được cấu hình email.');}
+if(($_SESSION['role']??'')!=='admin'){http_response_code(403);exit(qltk_t('Chỉ Admin hệ thống được cấu hình email.'));}
 $cfgFile=__DIR__.'/config.php';
-if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $appCfg=require $cfgFile;
 $db=new PDO('mysql:host='.$appCfg['db_host'].';dbname='.$appCfg['db_name'].';charset=utf8mb4',$appCfg['db_user'],$appCfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 $leadQ=$db->query("SELECT DISTINCT u.id,u.name,u.email,GROUP_CONCAT(DISTINCT p.code ORDER BY p.code SEPARATOR ', ') projects
@@ -41,10 +42,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   qltk_smtp_send_test($existing,$recipient['email']);
   qltk_smtp_enable_email_pilot();
   $message='Google SMTP đã chấp nhận email kiểm tra gửi tới Chủ nhiệm '.$recipient['name'].' ('.$recipient['email'].'). Trong giai đoạn thử nghiệm, email tự động chỉ gửi tới tài khoản CN đã chọn.';
- }catch(Throwable $e){$error=$e->getMessage();}
+ }catch(Throwable $e){$error=qltk_t($e->getMessage());}
 }
 ?><!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiểm tra email QLTK</title>
+<html lang="<?=sth(qltk_language())?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiểm tra email QLTK</title>
 <style>
 body{font-family:Arial,sans-serif;background:#f4f6f8;color:#17212b;margin:0;padding:24px}.wrap{max-width:620px;margin:30px auto;background:#fff;border:1px solid #dfe5eb;border-radius:12px;padding:24px;box-shadow:0 4px 18px #14202b0c}h1{font-size:23px;margin:0 0 8px}.muted{color:#5d6873;line-height:1.55}.row{margin:18px 0}label{display:block;font-weight:600;margin-bottom:8px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd3dc;border-radius:8px;font-size:16px}button{background:#155eef;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-size:15px;font-weight:600;cursor:pointer}.notice,.error{padding:12px;border-radius:8px;margin:16px 0;line-height:1.5}.notice{background:#eaf7ef;color:#17663a}.error{background:#fff0ef;color:#a12c24}.meta{background:#f5f7fa;padding:12px;border-radius:8px;line-height:1.7}
 </style></head><body><main class="wrap">
