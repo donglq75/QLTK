@@ -26,6 +26,8 @@ jobs:
           php -l smtp_test.php
           php -l project_notifications_lib.php
           php -l app_nav.php
+          php -l qltk_i18n.php
+          php -l set_language.php
           php -l specialist_current_drawings.php
           php -l onedrive_lib.php
           php -l project_structure.php
