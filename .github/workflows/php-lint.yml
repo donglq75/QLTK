@@ -1,9 +1,9 @@
 name: PHP syntax check
 on:
   push:
-    branches: [feature/mpp-project-foundation, rebuild/project-centric-qltk, feat/bulk-review-and-recall-v1]
+    branches: [feature/mpp-project-foundation, rebuild/project-centric-qltk, feat/bulk-review-and-recall-v1, feat/qltk-multilingual-ui]
   pull_request:
-    branches: [main]
+    branches: [main, feat/bulk-review-and-recall-v1]
 jobs:
   php-lint:
     runs-on: ubuntu-latest
