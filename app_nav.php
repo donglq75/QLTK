@@ -109,14 +109,12 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     require_once __DIR__.'/qltk_i18n.php';
     $roles = qltk_nav_roles($db);
     $items = qltk_nav_items($roles, $active);
-    foreach ($items as &$navItem) { $navItem['label']=qltk_t($navItem['label']); $navItem['group']=qltk_t($navItem['group']); }
-    unset($navItem);
     $roleLabels = [];
     if ($roles['admin']) $roleLabels[] = 'System Admin';
     if ($roles['specialist']) $roleLabels[] = 'Chuyên viên';
     if ($roles['project_lead']) $roleLabels[] = 'Chủ nhiệm';
     if ($roles['director']) $roleLabels[] = 'GĐB';
-    $roleText = $roleLabels ? implode(' · ', array_map('qltk_t', $roleLabels)) : qltk_t('Thành viên');
+
     $userId = (int)($_SESSION['uid'] ?? 0);
     qltk_sync_pending_review_notifications($db, $userId);
     qltk_sync_pending_release_package_notifications($db, $userId);
@@ -134,6 +132,10 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
         $savedLanguage=(string)($avatarRow['ui_language'] ?? 'vi');
         $_SESSION['ui_language']=in_array($savedLanguage,['vi','en','zh'],true)?$savedLanguage:'vi';
     }
+    foreach ($items as &$navItem) { $navItem['label']=qltk_t($navItem['label']); $navItem['group']=qltk_t($navItem['group']); }
+    unset($navItem);
+    $roleLabels = array_map('qltk_t', $roleLabels);
+    $roleText = $roleLabels ? implode(' · ', $roleLabels) : qltk_t('Thành viên');
     $avatarHtml = (strpos($avatarPath, 'uploads/avatars/') === 0)
         ? '<img class="qltk-avatar" src="' . htmlspecialchars($avatarPath, ENT_QUOTES, 'UTF-8') . '" alt="Ảnh đại diện">'
         : '<span class="qltk-avatar qltk-avatar-fallback">'.$initial.'</span>';
