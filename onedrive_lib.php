@@ -53,6 +53,7 @@ function qltk_od_http(string $url, array $headers = [], ?string $body = null, st
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_POSTFIELDS => $body,
         CURLOPT_CONNECTTIMEOUT => 20,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
         CURLOPT_TIMEOUT => 90,
         CURLOPT_HEADERFUNCTION => static function($curl, string $line) use (&$responseHeaders): int {
             $length = strlen($line);
@@ -499,6 +500,7 @@ function qltk_od_upload_to_folder(string $localPath, string $originalName, strin
                         'Content-Range: bytes ' . $offset . '-' . $last . '/' . $size,
                     ],
                     CURLOPT_CONNECTTIMEOUT => 20,
+        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
                     CURLOPT_TIMEOUT => 180,
                 ]);
                 $response = curl_exec($ch);
