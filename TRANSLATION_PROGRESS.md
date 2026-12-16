@@ -19,7 +19,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Lưu lựa chọn ngôn ngữ theo tài khoản | Đã triển khai mã | Cần xác nhận migration v51 trên môi trường chạy |
 | Menu và bộ chọn ngôn ngữ | Đã triển khai | Người dùng đã xác nhận hiển thị và thao tác được |
 | Dashboard, hồ sơ tài khoản, workspace | Đã bắt đầu | Cần rà soát toàn bộ nội dung động, bảng và trạng thái |
-| Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đã bắt đầu | Cần kiểm tra thông báo lỗi, trạng thái rỗng và nội dung JS |
+| Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đang triển khai | Trung tâm thông báo đã dịch bộ lọc, nhãn sự kiện, nút thao tác và trạng thái rỗng; nội dung thông báo động vẫn giữ nguyên dữ liệu nghiệp vụ. Cần rà soát email và các chuỗi phát sinh từ workflow |
 | Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch cho tiêu đề, mô tả quy trình, nhãn, trạng thái và một số thao tác hàng loạt. Còn chuỗi JavaScript và nội dung động cần rà soát |
 | Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch thêm trang Sản phẩm phát hành và trang public_release; bổ sung bộ chọn VI/EN/ZH cho người mở link công khai. Các nội dung email, thông báo và một số chuỗi động phía máy chủ vẫn cần rà soát |
 
@@ -29,14 +29,14 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Tài khoản và phân quyền | Đang triển khai | Đã dịch biểu mẫu tạo tài khoản, gán vai trò, bảng phân công và xác nhận khóa/xóa tài khoản. Thông báo xử lý phía máy chủ còn cần rà soát |
 | Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
 | Link phát hành công khai | Đang triển khai | Đã bổ sung lựa chọn VI/EN/中文 trên trang public_release; lựa chọn ngôn ngữ được giữ trong session khi mở link. Cần kiểm tra thực tế với link đã phát hành và link bị thu hồi |
-| Cấu hình, quản trị còn lại | Chưa rà soát đầy đủ | Tiếp tục với thông báo, SMTP, yêu cầu OneDrive và các trang quản trị khác |
+| Cấu hình, quản trị còn lại | Chưa rà soát đầy đủ | Tiếp tục với SMTP, email workflow, yêu cầu OneDrive và các trang quản trị khác |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | PHP lint workflow đã chạy thành công trên commit mới nhất đã kiểm tra; kiểm tra giao diện thực tế còn để sau |
 
 ## Tiến độ
 Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; GitHub Actions đang chạy cho commit mới nhất.
+- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; chạy lại sau các cập nhật hiện tại.
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
