@@ -21,13 +21,14 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Dashboard, hồ sơ tài khoản, workspace | Đã bắt đầu | Cần rà soát toàn bộ nội dung động, bảng và trạng thái |
 | Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đã bắt đầu | Cần kiểm tra thông báo lỗi, trạng thái rỗng và nội dung JS |
 | Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch cho tiêu đề, mô tả quy trình, nhãn, trạng thái và một số thao tác hàng loạt. Còn chuỗi JavaScript và nội dung động cần rà soát |
-| Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch khung trang và biểu mẫu tạo gói; bổ sung 28 thuật ngữ EN/ZH và nối bộ dịch vào 24 vị trí giao diện ở phần chi tiết gói, cập nhật bản vẽ, tiến độ bộ môn, duyệt và lịch sử. Link công khai, email, thông báo và nhiều nội dung động vẫn cần rà soát |
+| Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch thêm trang Sản phẩm phát hành và trang public_release; bổ sung bộ chọn VI/EN/ZH cho người mở link công khai. Các nội dung email, thông báo và một số chuỗi động phía máy chủ vẫn cần rà soát |
 
 | MPP/WBS và cấu trúc Project | Đang triển khai | Đã nối bộ dịch cho trang Tiến độ MPP và trang Ánh xạ WBS/cấu trúc Project; bổ sung 152 mục từ điển EN/ZH. Còn cảnh báo, lỗi xử lý, chuỗi JavaScript và dữ liệu trạng thái cần rà soát |
 | Danh bạ TVTK dùng chung | Đang triển khai | Đã dịch tiêu đề, mô tả, biểu mẫu tạo TVTK, Company Profile, liên kết Project và bảng phiên bản; dữ liệu tên/mã TVTK và Project được giữ nguyên |
 | Project Directory | Đang triển khai | Đã dịch phần đầu mối nội bộ/bên ngoài, bảng liên hệ, biểu mẫu cập nhật và cấu hình nhận thông báo. Một số nội dung động và lỗi máy chủ vẫn cần rà soát |
 | Tài khoản và phân quyền | Đang triển khai | Đã dịch biểu mẫu tạo tài khoản, gán vai trò, bảng phân công và xác nhận khóa/xóa tài khoản. Thông báo xử lý phía máy chủ còn cần rà soát |
 | Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
+| Link phát hành công khai | Đang triển khai | Đã bổ sung lựa chọn VI/EN/中文 trên trang public_release; lựa chọn ngôn ngữ được giữ trong session khi mở link. Cần kiểm tra thực tế với link đã phát hành và link bị thu hồi |
 | Cấu hình, quản trị còn lại | Chưa rà soát đầy đủ | Tiếp tục với thông báo, SMTP, yêu cầu OneDrive và các trang quản trị khác |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | PHP lint workflow đã chạy thành công trên commit mới nhất đã kiểm tra; kiểm tra giao diện thực tế còn để sau |
 
@@ -35,7 +36,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; chờ GitHub Actions.
+- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; GitHub Actions đang chạy cho commit mới nhất.
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
