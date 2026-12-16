@@ -20,16 +20,17 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Menu và bộ chọn ngôn ngữ | Đã triển khai | Người dùng đã xác nhận hiển thị và thao tác được |
 | Dashboard, hồ sơ tài khoản, workspace | Đã bắt đầu | Cần rà soát toàn bộ nội dung động, bảng và trạng thái |
 | Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đã bắt đầu | Cần kiểm tra thông báo lỗi, trạng thái rỗng và nội dung JS |
-| Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch; đã dịch khung trang, tiêu đề, mô tả quy trình, một số nhãn và trạng thái. Còn nhiều nhãn, xác nhận JavaScript và nội dung động cần hoàn thiện |
-| Gói phát hành, link công khai, sản phẩm phát hành | Chưa rà soát đầy đủ | Ưu tiên thuật ngữ nhất quán với quy trình hiện tại |
+| Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch cho tiêu đề, mô tả quy trình, nhãn, trạng thái và một số thao tác hàng loạt. Còn chuỗi JavaScript và nội dung động cần rà soát |
+| Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch khung trang và biểu mẫu tạo gói; bổ sung 28 thuật ngữ EN/ZH và nối bộ dịch vào 24 vị trí giao diện ở phần chi tiết gói, cập nhật bản vẽ, tiến độ bộ môn, duyệt và lịch sử. Link công khai, email, thông báo và nhiều nội dung động vẫn cần rà soát |
+
 | MPP/WBS, phân công, cấu hình và quản trị | Chưa rà soát đầy đủ | Bao gồm biểu mẫu, bảng, nhãn trạng thái và xác nhận |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Đã bổ sung PHP lint workflow cho nhánh/PR này; lần chạy đầu đang chờ kết quả. Kiểm tra giao diện thực tế còn để sau |
 
 ## Tiến độ
-Đây là mốc khởi tạo bảng theo dõi, không phải tuyên bố đã hoàn tất bản dịch. Chỉ nâng trạng thái khi mã đã được cập nhật và kiểm tra.
+Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ file PHP thay đổi (workflow đã được bật; chờ kết quả lần chạy đầu).
+- [ ] PHP syntax check cho toàn bộ file PHP thay đổi (workflow đã được bật; chưa nhận được kết quả chạy gắn với commit mới nhất).
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
