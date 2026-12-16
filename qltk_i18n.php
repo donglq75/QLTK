@@ -170,7 +170,7 @@ function qltk_t(string $text): string {
         'Người tải' => 'Uploaded by',
         'Gói:' => 'Package:',
         'Thu hồi trình duyệt' => 'Withdraw submission',
-        'Chưa có phiên bản hồ sơ trong phạm vi được phép xem.' => 'There are no document versions available within your viewing permissions.'
+        'Chưa có phiên bản hồ sơ trong phạm vi được phép xem.' => 'There are no document versions available within your viewing permissions.',
         "Đặt lại mật khẩu" => "Reset password",
         "Nhập lại mật khẩu" => "Confirm password",
         "Liên kết đặt lại không hợp lệ hoặc đã hết hạn." => "This password reset link is invalid or has expired.",
@@ -359,7 +359,7 @@ function qltk_t(string $text): string {
         'Người tải' => '上传人',
         'Gói:' => '发布包：',
         'Thu hồi trình duyệt' => '撤回审批',
-        'Chưa có phiên bản hồ sơ trong phạm vi được phép xem.' => '您有权查看的范围内没有文件版本。'
+        'Chưa có phiên bản hồ sơ trong phạm vi được phép xem.' => '您有权查看的范围内没有文件版本。',
         "Đặt lại mật khẩu" => "重置密码",
         "Nhập lại mật khẩu" => "确认密码",
         "Liên kết đặt lại không hợp lệ hoặc đã hết hạn." => "密码重置链接无效或已过期。",
