@@ -24,6 +24,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch khung trang và biểu mẫu tạo gói; bổ sung 28 thuật ngữ EN/ZH và nối bộ dịch vào 24 vị trí giao diện ở phần chi tiết gói, cập nhật bản vẽ, tiến độ bộ môn, duyệt và lịch sử. Link công khai, email, thông báo và nhiều nội dung động vẫn cần rà soát |
 
 | MPP/WBS và cấu trúc Project | Đang triển khai | Đã nối bộ dịch cho trang Tiến độ MPP và trang Ánh xạ WBS/cấu trúc Project; bổ sung 152 mục từ điển EN/ZH. Còn cảnh báo, lỗi xử lý, chuỗi JavaScript và dữ liệu trạng thái cần rà soát |
+| Danh bạ TVTK dùng chung | Đang triển khai | Đã dịch tiêu đề, mô tả, biểu mẫu tạo TVTK, Company Profile, liên kết Project và bảng phiên bản; dữ liệu tên/mã TVTK và Project được giữ nguyên |
 | Phân công, cấu hình và quản trị | Chưa rà soát đầy đủ | Bao gồm biểu mẫu, bảng, nhãn trạng thái và xác nhận |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | PHP lint workflow đã chạy thành công trên commit mới nhất đã kiểm tra; kiểm tra giao diện thực tế còn để sau |
 
