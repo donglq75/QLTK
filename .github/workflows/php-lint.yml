@@ -1,7 +1,7 @@
 name: PHP syntax check
 on:
   push:
-    branches: [feature/mpp-project-foundation, rebuild/project-centric-qltk]
+    branches: [feature/mpp-project-foundation, rebuild/project-centric-qltk, feat/bulk-review-and-recall-v1]
   pull_request:
     branches: [main]
 jobs:
