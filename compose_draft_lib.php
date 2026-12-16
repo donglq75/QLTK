@@ -555,6 +555,7 @@ function ucd_od_copy_item(string $itemId,string $folderId,string $name,array $od
         CURLOPT_POSTFIELDS=>$payload,
         CURLOPT_HTTPHEADER=>[$auth,'Content-Type: application/json'],
         CURLOPT_CONNECTTIMEOUT=>20,
+        CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,
         CURLOPT_TIMEOUT=>90,
         CURLOPT_HEADERFUNCTION=>static function($curl,string $line)use(&$headers): int {
             $length=strlen($line);$parts=explode(':',$line,2);
