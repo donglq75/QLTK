@@ -99,7 +99,7 @@ function qltk_render_release_tabs(string $active): void {
     echo '<nav class="qltk-release-tabs" aria-label="Phát hành">';
     foreach ($tabs as $tab) {
         $class = $tab[0] === $active ? 'qltk-release-tab active' : 'qltk-release-tab';
-        echo '<a class="'.$class.'" href="'.$tab[2].'"'.($tab[0] === $active ? ' aria-current="page"' : '').'>'.htmlspecialchars($tab[1],ENT_QUOTES,'UTF-8').'</a>';
+        echo '<a class="'.$class.'" href="'.$tab[2].'"'.($tab[0] === $active ? ' aria-current="page"' : '').'>'.htmlspecialchars(qltk_t($tab[1]),ENT_QUOTES,'UTF-8').'</a>';
     }
     echo '</nav>';
 }
@@ -183,7 +183,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     $currentLanguage=qltk_language();
     $returnTo=(string)($_SERVER['REQUEST_URI']??'dashboard.php');
     if($returnTo===''||preg_match('~^(?:https?:)?//|^[a-z][a-z0-9+.-]*:|[\\r\\n]~i',$returnTo)||strpos($returnTo,'\\\\')!==false)$returnTo='dashboard.php';
-    echo '<form class="qltk-language" method="post" action="set_language.php" title="Language / 语言"><input type="hidden" name="csrf" value="'.$logoutToken.'"><input type="hidden" name="return_to" value="'.htmlspecialchars($returnTo,ENT_QUOTES,'UTF-8').'\"><select name="ui_language" aria-label="Language" onchange="this.form.submit()"><option value="vi"'.($currentLanguage==='vi'?' selected':'').'>🇻🇳 VI</option><option value="en"'.($currentLanguage==='en'?' selected':'').'>🇬🇧 EN</option><option value="zh"'.($currentLanguage==='zh'?' selected':'').'>🇨🇳 中文</option></select></form>';
+    echo '<form class="qltk-language" method="post" action="set_language.php" title="Language / 语言"><input type="hidden" name="csrf" value="'.$logoutToken.'"><input type="hidden" name="return_to" value="'.htmlspecialchars($returnTo,ENT_QUOTES,'UTF-8').'"><select name="ui_language" aria-label="Language" onchange="this.form.submit()"><option value="vi"'.($currentLanguage==='vi'?' selected':'').'>🇻🇳 VI</option><option value="en"'.($currentLanguage==='en'?' selected':'').'>🇬🇧 EN</option><option value="zh"'.($currentLanguage==='zh'?' selected':'').'>🇨🇳 中文</option></select></form>';
     echo '<details class="qltk-account"><summary aria-label="'.htmlspecialchars(qltk_t('Tài khoản'),ENT_QUOTES,'UTF-8').'">'.$avatarHtml.'<span class="qltk-account-chevron">⌄</span></summary><div class="qltk-account-menu"><div class="qltk-account-head"><div class="qltk-account-name">'.$userName.'</div><div class="qltk-account-role">'.htmlspecialchars($roleText,ENT_QUOTES,'UTF-8').'</div></div>';
     echo '<a class="qltk-account-link" href="profile.php">'.htmlspecialchars(qltk_t('Tài khoản của tôi'),ENT_QUOTES,'UTF-8').'</a>';
     echo '<form method="post" action="index.php" style="margin:0"><input type="hidden" name="csrf" value="'.$logoutToken.'"><button class="qltk-account-logout" type="submit" name="logout" value="1">'.htmlspecialchars(qltk_t('Đăng xuất'),ENT_QUOTES,'UTF-8').'</button></form></div></details>';
