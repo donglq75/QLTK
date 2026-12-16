@@ -431,6 +431,7 @@ function qltk_t(string $text): string {
         'Sự kiện' => 'Event',
         'Người thực hiện' => 'Performed by',
         'Chi tiết' => 'Details',
+        
         'Phiên bản:' => 'Version:',
         'Người tải:' => 'Uploaded by:',
         'Mở PDF đang chờ trên OneDrive:' => 'Open pending PDF on OneDrive:',
@@ -1213,6 +1214,7 @@ function qltk_t(string $text): string {
         'Sự kiện' => '事件',
         'Người thực hiện' => '执行人',
         'Chi tiết' => '详情',
+        
         'Phiên bản:' => '版本：',
         'Người tải:' => '上传人：',
         'Mở PDF đang chờ trên OneDrive:' => '在OneDrive中打开待审PDF：',
