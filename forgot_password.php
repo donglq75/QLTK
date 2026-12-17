@@ -12,7 +12,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  else{
   $email=strtolower(trim((string)($_POST['email']??'')));
   if(filter_var($email,FILTER_VALIDATE_EMAIL)){
-   $q=$db->prepare('SELECT id,email,name,COALESCE(ui_language,'vi') ui_language FROM users WHERE email=? AND active=1 LIMIT 1');$q->execute([$email]);$user=$q->fetch();
+   $q=$db->prepare('SELECT id,email,name,COALESCE(ui_language,\'vi\') ui_language FROM users WHERE email=? AND active=1 LIMIT 1');$q->execute([$email]);$user=$q->fetch();
    if($user){
     $recent=$db->prepare('SELECT created_at FROM password_reset_tokens WHERE user_id=? ORDER BY id DESC LIMIT 1');$recent->execute([(int)$user['id']]);$last=$recent->fetchColumn();
     if(!$last||strtotime((string)$last)<time()-120){
