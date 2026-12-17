@@ -21,7 +21,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(strlen($new)<12)throw new RuntimeException(qltk_t('Mật khẩu mới phải có ít nhất 12 ký tự.'));
    if($new!==$confirm)throw new RuntimeException(qltk_t('Mật khẩu xác nhận không khớp.'));
    $db->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),(int)$user['id']]);
-   session_regenerate_id(true);$notice='Đã đổi mật khẩu thành công.';
+   session_regenerate_id(true);$notice=qltk_t('Đã đổi mật khẩu thành công.');
   }elseif($action==='upload_avatar'){
    if(empty($_FILES['avatar'])||($_FILES['avatar']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('Bạn chưa chọn ảnh hoặc tải ảnh lên bị lỗi.'));
    $file=$_FILES['avatar'];if((int)$file['size']>2*1024*1024)throw new RuntimeException(qltk_t('Ảnh đại diện tối đa 2 MB.'));
@@ -35,14 +35,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $relative='uploads/avatars/'.$name;
    $db->prepare('UPDATE users SET avatar_path=? WHERE id=?')->execute([$relative,(int)$user['id']]);
    $old=(string)($user['avatar_path']??'');if(strpos($old,'uploads/avatars/')===0){$oldFile=__DIR__.'/'.$old;if(is_file($oldFile))@unlink($oldFile);}
-   $notice='Đã cập nhật ảnh đại diện.';
+   $notice=qltk_t('Đã cập nhật ảnh đại diện.');
   }elseif($action==='remove_avatar'){
    $old=(string)($user['avatar_path']??'');$db->prepare('UPDATE users SET avatar_path=NULL WHERE id=?')->execute([(int)$user['id']]);
    if(strpos($old,'uploads/avatars/')===0){$oldFile=__DIR__.'/'.$old;if(is_file($oldFile))@unlink($oldFile);}
-   $notice='Đã gỡ ảnh đại diện.';
+   $notice=qltk_t('Đã gỡ ảnh đại diện.');
   }
   $q=$db->prepare('SELECT id,name,email,avatar_path,password_hash FROM users WHERE id=?');$q->execute([(int)$_SESSION['uid']]);$user=$q->fetch();
- }catch(Throwable $e){$error=$e instanceof PDOException?'Không lưu được thay đổi. Hãy kiểm tra migration v17 đã chạy chưa.':$e->getMessage();}
+ }catch(Throwable $e){$error=$e instanceof PDOException?qltk_t('Không lưu được thay đổi. Hãy kiểm tra migration v17 đã chạy chưa.'):$e->getMessage();}
 }
 require_once __DIR__.'/app_nav.php';
 ?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=qltk_t('Tài khoản của tôi · QLTK')?></title>
