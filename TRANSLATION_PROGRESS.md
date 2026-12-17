@@ -18,7 +18,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Lưu ngôn ngữ theo tài khoản | Đã triển khai mã | Phụ thuộc migration v51; chưa xác nhận đã chạy trên hosting |
 | Dashboard, profile, workspace, quên/đặt lại mật khẩu | Đã dịch giao diện chính | Cần kiểm tra trực quan ở cả EN/ZH |
 | Thư viện hồ sơ | Đã dịch giao diện chính | Bảng, bộ lọc, trạng thái và các thao tác chính đã nối bộ dịch |
-| Duyệt hồ sơ và thao tác hàng loạt | Đã dịch giao diện chính | Đã dịch nhãn, trạng thái, xác nhận, prompt JavaScript và kết quả xử lý hàng loạt |
+| Duyệt hồ sơ và thao tác hàng loạt | Đã dịch giao diện chính; tiếp tục hoàn thiện thông báo | Đã bổ sung EN/ZH cho các lỗi duyệt, thu hồi, quyền hạn, OneDrive và trạng thái phiên bản; giữ nguyên nội dung hồ sơ |
 | Thông báo nội bộ | Đã dịch giao diện chính | Đã dịch bộ lọc, nhãn sự kiện, tiêu đề/nội dung động phổ biến; giữ nguyên tên dự án và hồ sơ |
 | Email workflow nội bộ | Đã dịch phần chuẩn | Ngôn ngữ lấy theo `users.ui_language`; đã bổ sung bản dịch EN/ZH cho tiêu đề email, nhãn dữ liệu, CTA và các thông báo thao tác thường gặp. Cần kiểm thử email thực tế theo tài khoản EN/ZH |
 | Bản vẽ CURRENT và đánh giá ảnh hưởng gói | Đã dịch giao diện chính | Bộ lọc, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng và bước CNDA/GĐB phê duyệt |
@@ -28,8 +28,8 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Sản phẩm phát hành và trang public | Đã dịch giao diện chính | Trang public có bộ chọn VI/EN/中文; dữ liệu hồ sơ và tên dự án được giữ nguyên |
 | MPP/WBS và cấu trúc Project | Đã dịch giao diện chính | Đã bổ sung EN/ZH cho cảnh báo xác thực, quyền truy cập, lỗi ánh xạ WBS, kết quả lưu và nhãn cấu trúc Project; tiếp tục rà soát các chuỗi động còn lại |
 | Danh bạ TVTK / Project Directory | Đã dịch giao diện chính | Biểu mẫu, bảng, liên hệ và cấu hình nhận thông báo; dữ liệu tên/mã TVTK và Project giữ nguyên |
-| Tài khoản và phân quyền | Đã dịch giao diện chính | Tạo tài khoản, vai trò, phân công, bảng và xác nhận khóa/xóa |
-| Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính | Quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận |
+| Tài khoản và phân quyền | Đã dịch giao diện chính; tiếp tục hoàn thiện thông báo | Tạo tài khoản, vai trò, phân công, bảng, xác nhận khóa/xóa và các lỗi phiên Admin, phân vai, tài khoản duy nhất |
+| Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính; tiếp tục hoàn thiện thông báo | Quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử, lỗi xác thực và kiểm tra snapshot trước đồng bộ |
 | API bộ chọn OneDrive | Đã dịch thông báo người dùng | Lỗi phiên, mã thư mục/tệp, định dạng và giới hạn dung lượng |
 | Cấu hình SMTP | Đã dịch giao diện chính | Hướng dẫn App Password, tài khoản gửi/nhận, lựa chọn CN thử nghiệm và thông báo |
 | Email public gửi Ban/đơn vị ngoài | Chưa có tùy chọn ngôn ngữ riêng | Nội dung email phát hành hiện vẫn theo mẫu tiếng Việt vì Project Directory chưa lưu ngôn ngữ của từng đầu mối; trang public có thể tự chọn VI/EN/中文 khi mở link |
@@ -38,13 +38,13 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
 
 ## Kiểm tra kỹ thuật
-- PHP lint và các workflow kiểm tra PR đã thành công trên commit đã kiểm tra gần nhất.
+- Các workflow PHP lint đã thành công ở commit trước; hai lượt kiểm tra mới nhất trên commit `e79428f` đang ở trạng thái queued, cần chờ kết quả trước khi xác nhận.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
 - Các chuỗi JavaScript hàng loạt trong `document_review.php` đã được nối bộ dịch và rà soát thủ công; chưa có test tự động riêng.
-- Audit từ điển cho các trang mới rà soát không còn khóa `qltk_t()` thiếu bản EN/ZH.
+- Audit từ điển cho các trang mới rà soát không còn khóa `qltk_t()` thiếu bản EN/ZH ở nhóm trang đã kiểm tra; vẫn cần rà các chuỗi xuất trực tiếp chưa đi qua `qltk_t()`.
 
 ## Việc còn lại
-1. Tiếp tục rà soát các trang/chuỗi động còn sót, nhất là thông báo nghiệp vụ mới và email; hoàn thiện đồng thời EN và ZH.
+1. Tiếp tục rà soát các chuỗi xuất trực tiếp chưa đi qua `qltk_t()`, nhất là thông báo nghiệp vụ, xác nhận JavaScript và email; hoàn thiện đồng thời EN và ZH.
 2. Kiểm tra chất lượng thuật ngữ EN/ZH trong ngữ cảnh thực tế; EN là ngôn ngữ kiểm thử chức năng chính, ZH được người dùng đối chiếu bằng Google Dịch và góp ý.
 3. Kiểm thử trực quan với các vai trò Chuyên viên, Chủ nhiệm dự án và Giám đốc Ban.
 4. Đóng gói PHP và SQL/migration thành một bộ cập nhật duy nhất có đủ cả EN và ZH.
