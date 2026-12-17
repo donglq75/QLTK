@@ -1332,6 +1332,13 @@ function qltk_t(string $text): string {
         'Tổng số gói/bản vẽ cần đánh giá: ' => 'Total packages/drawings requiring assessment: ',
         'Gói: ' => 'Package: ',
         'Phần bộ môn đang chờ bạn: ' => 'Disciplines awaiting your action: ',
+        'Có ' => 'There are',
+        'hồ sơ chờ' => 'documents awaiting',
+        'duyệt' => 'approval',
+        'nội dung cần đánh giá ảnh hưởng' => 'items requiring impact assessment',
+        'Gói cần hoàn thiện: ' => 'Package to complete: ',
+        'và' => 'and',
+        'hồ sơ khác' => 'other documents',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -2649,6 +2656,13 @@ function qltk_t(string $text): string {
                 'Tổng số gói/bản vẽ cần đánh giá: ' => '需要评估的文件包/图纸总数：',
                 'Gói: ' => '文件包：',
                 'Phần bộ môn đang chờ bạn: ' => '等待您处理的专业：',
+        'Có ' => '有',
+        'hồ sơ chờ' => '份文件等待',
+        'duyệt' => '审批',
+        'nội dung cần đánh giá ảnh hưởng' => '项内容需要评估影响',
+        'Gói cần hoàn thiện: ' => '待完善文件包：',
+        'và' => '和',
+        'hồ sơ khác' => '份其他文件',
       ]
     ];
     $lang=qltk_language();
