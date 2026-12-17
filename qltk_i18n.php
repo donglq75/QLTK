@@ -2037,6 +2037,9 @@ function qltk_t(string $text): string {
         'Chỉ CNDA được phân công mới được quản lý Project này.' => 'O',
         'PHP không nhận được file (mã lỗi ' => 'PHP did not receive the file (error code ',
         '). Kiểm tra giới hạn upload của hosting.' => '). Check the hosting upload limits.',
+        'Không nhận được file editable thứ ' => 'Could not receive editable file number ',
+        'Định dạng file editable không được hỗ trợ: ' => 'Unsupported editable file format: ',
+        'File editable rỗng hoặc vượt giới hạn 500 MB: ' => 'The editable file is empty or exceeds the 500 MB limit: ',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4013,6 +4016,9 @@ function qltk_t(string $text): string {
         'Bạn chưa được phân công Project để xem Project Directory.' => '您尚未分配到任何项目，因此无法查看项目目录。',
         'PHP không nhận được file (mã lỗi ' => 'PHP未能接收文件（错误代码',
         '). Kiểm tra giới hạn upload của hosting.' => ').请检查主机上传限制。',
+        'Không nhận được file editable thứ ' => '无法接收第',
+        'Định dạng file editable không được hỗ trợ: ' => '不支持的可编辑文件格式：',
+        'File editable rỗng hoặc vượt giới hạn 500 MB: ' => '可编辑文件为空或超过500 MB限制：',
       ]
     ];
     $lang=qltk_language();
