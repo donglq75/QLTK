@@ -2227,6 +2227,10 @@ function qltk_t(string $text): string {
         'Đang sử dụng' => 'In use',
         'Ngừng sử dụng' => 'Not in use',
         'Ví dụ: ABC' => 'e.g. ABC',
+        'Trước:' => 'Before:',
+        'Sau:' => 'After:',
+        'Hạn:' => 'Due:',
+        'Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.' => 'If you already have a Microsoft Project file, you can import it as XML to continue using your existing data. This conversion is optional, not mandatory. QLTK imports tasks, WBS, planned dates and predecessor relationships; completion percentages in the file are not automatically treated as actual progress.',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4393,6 +4397,10 @@ function qltk_t(string $text): string {
         'Đang sử dụng' => '使用中',
         'Ngừng sử dụng' => '已停用',
         'Ví dụ: ABC' => '例如：ABC',
+        'Trước:' => '之前：',
+        'Sau:' => '之后：',
+        'Hạn:' => '截止日期：',
+        'Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.' => '如果已有Microsoft Project文件，仍可将其导出为XML并导入，以继续使用现有数据。此转换方式为可选项，并非强制要求。QLTK会导入任务、WBS、计划日期和前置任务关系；不会自动将文件中的完成百分比视为实际进度。',
       ]
     ];
     $lang=qltk_language();
