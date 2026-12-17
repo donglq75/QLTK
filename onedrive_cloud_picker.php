@@ -14,7 +14,7 @@ $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
 $rolesQ=$db->prepare("SELECT COUNT(*) FROM project_user_roles WHERE user_id=? AND active=1 AND role_key='specialist'");$rolesQ->execute([$userId]);
 if(!$isAdmin&&!(int)$rolesQ->fetchColumn()){http_response_code(403);exit(qltk_t('Forbidden'));}
 if($_SERVER['REQUEST_METHOD']!=='POST')odcp_json(['ok'=>false,'message'=>'Method not allowed'],405);
-if(empty($_SESSION['upload_compose_csrf'])||!hash_equals((string)$_SESSION['upload_compose_csrf'],(string)($_POST['csrf']??'')))odcp_json(['ok'=>false,'message'=>'Phiên làm việc hết hạn. Hãy tải lại trang.'],403);
+if(empty($_SESSION['upload_compose_csrf'])||!hash_equals((string)$_SESSION['upload_compose_csrf'],(string)($_POST['csrf']??'')))odcp_json(['ok'=>false,'message'=>qltk_t('Phiên làm việc hết hạn. Hãy tải lại trang.')],403);
 try{
  $od=qltk_od_token(qltk_od_read());
  $action=(string)($_POST['action']??'');
