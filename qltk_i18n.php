@@ -55,7 +55,7 @@ function qltk_t(string $text): string {
         'Phiên làm việc hết hạn. Tải lại trang.' => 'Your session has expired. Reload the page.',
         'Chọn một tài khoản Chủ nhiệm có email hợp lệ.' => 'Select a Project Lead account with a valid email address.',
         'App Password phải gồm đúng 16 ký tự. Nhập lại, bỏ khoảng trắng nếu có.' => 'The App Password must contain exactly 16 characters. Re-enter it without spaces.',
-        'Bạn cần nhập App Password lần đầu.' => 'You must enter the App Password for the first setup.',,
+        'Bạn cần nhập App Password lần đầu.' => 'You must enter the App Password for the first setup.',
         'Đăng nhập' => 'Sign in',
         'Đăng nhập để quản lý hồ sơ dự án.' => 'Sign in to manage project documents.',
         'Email' => 'Email',
