@@ -71,7 +71,7 @@ function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
  }else{
   $emailQ=$db->prepare("SELECT DISTINCT snapshot_email FROM design_release_recipients WHERE package_id=? AND recipient_kind='organization' AND public_link_email_status IN ('not_sent','failed','awaiting_public_link','not_configured') AND email_status<>'inactive_at_release' AND snapshot_email<>'' ORDER BY snapshot_email");
   $emailQ->execute([$packageId]);$addresses=$emailQ->fetchAll(PDO::FETCH_COLUMN);
-  $purposeLabels=['coordination_external'=>'Phối hợp với Ban/đơn vị khác','tender'=>'Phục vụ đấu thầu','legal'=>'Phục vụ thủ tục pháp lý','quantity_survey'=>'Phục vụ QS / tính khối lượng','construction'=>'Phát hành thi công'];
+  $purposeLabels=['coordination_external'=>qltk_t('Phối hợp với Ban/đơn vị khác'),'tender'=>qltk_t('Phục vụ đấu thầu'),'legal'=>qltk_t('Phục vụ thủ tục pháp lý'),'quantity_survey'=>qltk_t('Phục vụ QS / tính khối lượng'),'construction'=>qltk_t('Phát hành thi công')];
   foreach($addresses as $address){
    $address=(string)$address;if(!filter_var($address,FILTER_VALIDATE_EMAIL))continue;
    $db->prepare("UPDATE design_release_recipients SET public_link_email_status='sending',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND snapshot_email=? AND public_link_email_status IN ('not_sent','failed','awaiting_public_link','not_configured')")->execute([$packageId,$address]);
@@ -151,7 +151,7 @@ if(!$isAdmin&&!$isLead&&!$isSpecialist&&!$isDirector){http_response_code(403);ex
 $error='';$notice=$_SESSION['release_package_notice']??'';unset($_SESSION['release_package_notice']);
 $formValues=$_SERVER['REQUEST_METHOD']==='POST'?$_POST:[];$rpCreateStep='';
 $purposeLabels=['coordination_internal'=>'Phối hợp giữa các bộ môn trong Ban','coordination_external'=>'Phối hợp với Ban/đơn vị khác','tender'=>'Phục vụ đấu thầu','legal'=>'Phục vụ thủ tục pháp lý','quantity_survey'=>'Phục vụ QS / tính khối lượng','construction'=>'Phát hành thi công'];
-$statusLabels=['draft'=>'Đang lập gói','returned_to_specialist'=>'Yêu cầu chỉnh sửa','pending_lead'=>'Chờ Chủ nhiệm duyệt','pending_director'=>'Chờ GĐB duyệt','approved_for_release'=>'Đã duyệt, chờ phát hành','released'=>'Đã phát hành','cancelled'=>'Đã hủy'];
+$statusLabels=['draft'=>qltk_t('Đang lập gói'),'returned_to_specialist'=>qltk_t('Yêu cầu chỉnh sửa'),'pending_lead'=>qltk_t('Chờ Chủ nhiệm duyệt'),'pending_director'=>qltk_t('Chờ GĐB duyệt'),'approved_for_release'=>qltk_t('Đã duyệt, chờ phát hành'),'released'=>qltk_t('Đã phát hành'),'cancelled'=>qltk_t('Đã hủy')];
 $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);$packageId=(int)($_GET['package_id']??$_POST['package_id']??0);
 function rp_can_project(PDO $db,int $uid,bool $admin,bool $director,int $projectId):bool{
  $activeQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeQ->execute([$projectId]);if(!$activeQ->fetchColumn())return false;
