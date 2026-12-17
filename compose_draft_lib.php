@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/qltk_i18n.php';
 declare(strict_types=1);
 
 /* Compose draft persistence. Draft files live in OneDrive and never enter review folders. */
@@ -73,9 +74,9 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
     $stageId=(int)($input['stage_id']??0);$consultantId=(int)($input['consultant_id']??0);
     $packageId=(int)($input['contract_package_id']??0);$contractorId=(int)($input['contractor_id']??0);
     if($projectId<1||$disciplineId<1)ucd_fail(qltk_t('Hãy chọn Project và bộ môn.'));
-    if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))ucd_fail('Bạn không được phân công vào Project/bộ môn đã chọn.');
-    $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)ucd_fail('Project không tồn tại.');
-    $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();if(!$discipline)ucd_fail('Bộ môn chưa được xác nhận trong cấu trúc Project.');
+    if(!uc_can_project($db,$userId,$isAdmin,$projectId,$disciplineId))ucd_fail(qltk_t('Bạn không được phân công vào Project/bộ môn đã chọn.'));
+    $q=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$q->execute([$projectId]);$project=$q->fetch();if(!$project)ucd_fail(qltk_t('Project không tồn tại.'));
+    $q=$db->prepare('SELECT d.id,d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');$q->execute([$disciplineId,$projectId]);$discipline=$q->fetch();if(!$discipline)ucd_fail(qltk_t('Bộ môn chưa được xác nhận trong cấu trúc Project.'));
     $area=[];$building=[];
     if($scopeType==='construction'){
         if($packageId<1||$contractorId<1)ucd_fail(qltk_t('Shop Drawing cần chọn gói thầu và nhà thầu thi công.'));
@@ -109,9 +110,9 @@ function ucd_validate_scope(PDO $db, int $userId, bool $isAdmin, array $input): 
     }
     if($stageId<1||$consultantId<1)ucd_fail(qltk_t('Hãy chọn giai đoạn thiết kế và đơn vị TVTK.'));
     $q=$db->prepare("SELECT ps.id,ps.stage_code,ps.stage_name FROM project_stages ps WHERE ps.id=? AND ps.project_id=? AND ps.active=1 AND EXISTS (SELECT 1 FROM project_wbs_mappings wm WHERE wm.project_id=ps.project_id AND wm.target_type='stage' AND wm.mapping_status='confirmed' AND wm.target_id=ps.id)");$q->execute([$stageId,$projectId]);$stage=$q->fetch();if(!$stage)ucd_fail(qltk_t('Giai đoạn chưa được xác nhận trong ánh xạ WBS.'));
-    $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE id=? AND project_id=? AND active=1');$q->execute([$consultantId,$projectId]);$consultant=$q->fetch();if(!$consultant)ucd_fail('Đơn vị TVTK không thuộc Project hoặc đã ngừng sử dụng.');
-    if($areaId){$q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];if(!$area)ucd_fail('Khu vực không thuộc Project đã chọn.');}
-    if($buildingId){$q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];if(!$building)ucd_fail('Công trình không thuộc Project đã chọn.');if($areaId&&(int)$building['area_id']!==$areaId)ucd_fail('Công trình không nằm trong khu vực đã chọn.');if(!$areaId&&!empty($building['area_id']))ucd_fail('Hãy chọn khu vực cha của công trình.');}
+    $q=$db->prepare('SELECT id,consultant_code,consultant_name FROM project_consultants WHERE id=? AND project_id=? AND active=1');$q->execute([$consultantId,$projectId]);$consultant=$q->fetch();if(!$consultant)ucd_fail(qltk_t('Đơn vị TVTK không thuộc Project hoặc đã ngừng sử dụng.'));
+    if($areaId){$q=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$projectId]);$area=$q->fetch()?:[];if(!$area)ucd_fail(qltk_t('Khu vực không thuộc Project đã chọn.'));}
+    if($buildingId){$q=$db->prepare('SELECT id,code,name,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$projectId]);$building=$q->fetch()?:[];if(!$building)ucd_fail(qltk_t('Công trình không thuộc Project đã chọn.'));if($areaId&&(int)$building['area_id']!==$areaId)ucd_fail(qltk_t('Công trình không nằm trong khu vực đã chọn.'));if(!$areaId&&!empty($building['area_id']))ucd_fail(qltk_t('Hãy chọn khu vực cha của công trình.'));}
     return ['scope_type'=>'design','project_id'=>$projectId,'area_id'=>$areaId?:null,'building_id'=>$buildingId?:null,'discipline_id'=>$disciplineId,'stage_id'=>$stageId,'consultant_id'=>$consultantId,'contract_package_id'=>null,'contractor_id'=>null,'project'=>$project,'stage'=>$stage,'discipline'=>$discipline,'consultant'=>$consultant,'area'=>$area,'building'=>$building];
 }
 
@@ -271,7 +272,7 @@ function ucd_save_page(PDO $db, int $userId, bool $isAdmin, int $draftId, array 
 /** Attach a verified direct-to-OneDrive upload to a whole-PDF draft page. */
 function ucd_finalize_direct_page(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $item): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
-    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    if((string)$draft['status']!=='draft')ucd_fail(qltk_t('Bản nháp không còn ở trạng thái chỉnh sửa.'));
     $q=$db->prepare('SELECT * FROM compose_draft_pages WHERE id=? AND draft_id=? LIMIT 1');$q->execute([$pageId,$draftId]);$page=$q->fetch();
     if(!$page)ucd_fail(qltk_t('Không tìm thấy trang PDF trong bản nháp.'));
     if(!empty($page['page_onedrive_item_id'])&&(string)$page['page_onedrive_item_id']!==(string)$item['id'])ucd_fail(qltk_t('Trang nháp đã liên kết với một tệp OneDrive khác.'));
@@ -295,9 +296,9 @@ function ucd_finalize_direct_page(PDO $db,int $userId,bool $isAdmin,int $draftId
 
 function ucd_verify_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $post,array $files): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
-    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    if((string)$draft['status']!=='draft')ucd_fail(qltk_t('Bản nháp không còn ở trạng thái chỉnh sửa.'));
     $group=trim((string)($post['source_group_key']??''));$pageCount=(int)($post['page_count']??0);
-    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail(qltk_t('Thông tin PDF nguồn không hợp lệ.'));
     if(empty($files['source_pdf'])||(int)($files['source_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail(qltk_t('Chưa nhận được PDF cần đối chiếu.'));
     $file=$files['source_pdf'];$tmp=(string)$file['tmp_name'];$fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);
     if($sig!=='%PDF-')ucd_fail(qltk_t('Tệp được chọn không phải PDF hợp lệ.'));
@@ -311,9 +312,9 @@ function ucd_verify_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array 
 
 function ucd_save_source(PDO $db,int $userId,bool $isAdmin,int $draftId,array $post,array $files,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
-    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    if((string)$draft['status']!=='draft')ucd_fail(qltk_t('Bản nháp không còn ở trạng thái chỉnh sửa.'));
     $group=trim((string)($post['source_group_key']??''));$sourceName=basename((string)($post['source_name']??''));$pageCount=(int)($post['page_count']??0);
-    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail('Thông tin PDF nguồn không hợp lệ.');
+    if(!preg_match('/^[a-f0-9-]{36}$/i',$group)||$pageCount<1||$pageCount>200)ucd_fail(qltk_t('Thông tin PDF nguồn không hợp lệ.'));
     $q=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_sources WHERE draft_id=? AND source_group_key=?');$q->execute([$draftId,$group]);$existing=$q->fetch();
     if($existing&&!empty($existing['onedrive_item_id']))return ['saved'=>true,'already_saved'=>true];
     $file=!empty($post['chunk_upload_id'])?ucd_chunked_file($userId,$draftId,$post):($files['source_pdf']??['error'=>UPLOAD_ERR_NO_FILE]);
@@ -349,7 +350,7 @@ function ucd_find_draft_editable_item(string $folderId,string $storedName,int $e
 
 function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $files,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
-    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    if((string)$draft['status']!=='draft')ucd_fail(qltk_t('Bản nháp không còn ở trạng thái chỉnh sửa.'));
     $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
     if((string)$page['status']==='submitted')ucd_fail(qltk_t('Trang này đã gửi duyệt, không thể bổ sung file nguồn.'));
     if(empty($files['editable_file'])||(int)($files['editable_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)ucd_fail(qltk_t('Không nhận được file nguồn editable.'));
@@ -387,7 +388,7 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
 /** Copy a selected OneDrive source file into this draft and attach it to one PDF page. */
 function ucd_save_cloud_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,array $selection,array $od): array {
     $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
-    if((string)$draft['status']!=='draft')ucd_fail('Bản nháp không còn ở trạng thái chỉnh sửa.');
+    if((string)$draft['status']!=='draft')ucd_fail(qltk_t('Bản nháp không còn ở trạng thái chỉnh sửa.'));
     $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
     if((string)$page['status']==='submitted')ucd_fail(qltk_t('Trang này đã gửi duyệt, không thể bổ sung file nguồn.'));
     $original=basename((string)($selection['name']??''));$itemId=(string)($selection['item_id']??'');$size=(int)($selection['size']??0);
