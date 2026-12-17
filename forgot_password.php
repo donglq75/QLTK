@@ -20,7 +20,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $db->prepare('DELETE FROM password_reset_tokens WHERE user_id=?')->execute([(int)$user['id']]);
      $db->prepare('INSERT INTO password_reset_tokens(user_id,token_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 30 MINUTE))')->execute([(int)$user['id'],$hash]);
      $base='https://pm.ezc.vn';$url=$base.'/reset_password.php?token='.rawurlencode($token);
-     $subject=qltk_t('Đặt lại mật khẩu QLTK');$body=qltk_t('Xin chào')." ".$user['name'].",\n\n".qltk_t('Bạn vừa yêu cầu đặt lại mật khẩu QLTK. Mở liên kết dưới đây trong vòng 30 phút:')."\n".$url."\n\n".qltk_t('Nếu không phải bạn yêu cầu, hãy bỏ qua email này.);
+     $subject=qltk_t('Đặt lại mật khẩu QLTK');$body=qltk_t('Xin chào')." ".$user['name'].",\n\n".qltk_t('Bạn vừa yêu cầu đặt lại mật khẩu QLTK. Mở liên kết dưới đây trong vòng 30 phút:')."\n".$url."\n\n".qltk_t('Nếu không phải bạn yêu cầu, hãy bỏ qua email này.')
      $headers="MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: QLTK <no-reply@pm.ezc.vn>\r\n";
      if(!function_exists('mail')||!@mail($user['email'],'=?UTF-8?B?'.base64_encode($subject).'?=',$body,$headers)){
       $db->prepare('DELETE FROM password_reset_tokens WHERE user_id=?')->execute([(int)$user['id']]);
