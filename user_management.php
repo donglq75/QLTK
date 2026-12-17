@@ -55,7 +55,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $userId=(int)$db->lastInsertId();
    $q=$db->prepare('INSERT INTO project_user_roles(user_id,project_id,role_key,discipline_id) VALUES(?,?,?,?)');
    foreach($assignments as $assignment)$q->execute([$userId,$assignment[0],$role,$assignment[1]]);
-   $notice='Đã tạo tài khoản và gán vai trò. Tài khoản Admin hiện hữu được giữ nguyên.';
+   $notice=qltk_t('Đã tạo tài khoản và gán vai trò. Tài khoản Admin hiện hữu được giữ nguyên.');
   } elseif($action==='assign_role'){
    $userId=(int)($_POST['user_id']??0); $role=(string)($_POST['role_key']??'');
    $projectIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['project_ids']??[])),static function($v){return $v>0;})));
@@ -80,7 +80,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $exists=$db->prepare('SELECT id FROM project_user_roles WHERE user_id=? AND role_key=? AND IFNULL(project_id,0)=? AND IFNULL(discipline_id,0)=? AND active=1 LIMIT 1');
    $insert=$db->prepare('INSERT INTO project_user_roles(user_id,project_id,role_key,discipline_id) VALUES(?,?,?,?)');
    foreach($assignments as $assignment){$exists->execute([$userId,$role,(int)($assignment[0]??0),(int)($assignment[1]??0)]);if(!$exists->fetchColumn())$insert->execute([$userId,$assignment[0],$role,$assignment[1]]);}
-   $notice='Đã cập nhật phân công vai trò.';
+   $notice=qltk_t('Đã cập nhật phân công vai trò.');
   } elseif($action==='delete_user'){
    if(!$isSystemAdmin) throw new RuntimeException(qltk_t('Chỉ Admin hệ thống được xóa tài khoản.'));
    $userId=(int)($_POST['user_id']??0);$typedEmail=strtolower(trim((string)($_POST['confirm_email']??'')));
@@ -104,18 +104,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if($references>0){
     $db->prepare('UPDATE users SET active=0 WHERE id=?')->execute([$userId]);
     $db->prepare('UPDATE project_user_roles SET active=0 WHERE user_id=?')->execute([$userId]);
-    $notice='Tài khoản '.$target['name'].' đã được vô hiệu hóa và gỡ toàn bộ phân công. Vì có '.$references.' bản ghi lịch sử liên quan, QLTK giữ danh tính để bảo toàn dấu vết hồ sơ/duyệt; không xóa cứng.';
+    $notice=qltk_t('Tài khoản').' '.$target['name'].' '.qltk_t('đã được vô hiệu hóa và gỡ toàn bộ phân công. Vì có').' '.$references.' '.qltk_t('bản ghi lịch sử liên quan, QLTK giữ danh tính để bảo toàn dấu vết hồ sơ/duyệt; không xóa cứng.');
    }else{
     $db->prepare('DELETE FROM users WHERE id=?')->execute([$userId]);
-    $notice='Đã xóa vĩnh viễn tài khoản '.$target['name'].' ('.$target['email'].').';
+    $notice=qltk_t('Đã xóa vĩnh viễn tài khoản').' '.$target['name'].' ('.$target['email'].').';
    }
   } elseif($action==='deactivate_role'){
    $id=(int)($_POST['assignment_id']??0);
    $db->prepare('UPDATE project_user_roles SET active=0 WHERE id=?')->execute([$id]);
-   $notice='Đã ngừng phân công vai trò; tài khoản không bị xóa.';
+   $notice=qltk_t('Đã ngừng phân công vai trò; tài khoản không bị xóa.');
   }
   if($db->inTransaction())$db->commit();
- }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e instanceof PDOException?'Không lưu được. Có thể email đã tồn tại hoặc migration v7 chưa được chạy.':$e->getMessage();}
+ }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e instanceof PDOException?qltk_t('Không lưu được. Có thể email đã tồn tại hoặc migration v7 chưa được chạy.'):$e->getMessage();}
 }
 $users=$db->query('SELECT id,name,email,role,active FROM users ORDER BY active DESC,name')->fetchAll();
 $projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();
@@ -125,7 +125,7 @@ $roles=$db->query("SELECT r.*,u.name user_name,u.email,p.code project_code,p.nam
 <style>:root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial;color:var(--ink)}header{background:#fff;border-bottom:1px solid var(--line);padding:15px 22px}main{max-width:1150px;margin:22px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:14px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}label{display:block;font-size:13px;font-weight:bold;margin:10px 0;color:#455971}input,select{width:100%;padding:10px;margin-top:5px;border:1px solid #cbd6e3;border-radius:7px;background:#fff;color:var(--ink)}button,.btn{background:var(--blue);color:white;border:0;border-radius:7px;padding:10px 14px;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-block}.secondary{background:#eef4fb;color:var(--blue)}.muted{color:var(--muted)}.notice{background:#eef6ff;border:1px solid #d2e4fa;padding:11px;border-radius:8px}.error{background:#fff0f0;color:#8e2525;padding:11px;border-radius:8px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:#52657c;background:#f7f9fc}td{font-size:13px}@media(max-width:750px){.cols{grid-template-columns:1fr}}</style>
 <?php require_once __DIR__.'/app_nav.php'; qltk_render_app_nav($db, 'users', (string)($cfg['app_name'] ?? 'QLTK')); ?><main><h1><?=qltk_t('Tài khoản và phân công')?></h1><p class="muted"><?=qltk_t('Admin hệ thống vẫn là vai trò riêng. Chuyên viên được gán theo dự án/bộ môn; Chủ nhiệm có thể phụ trách nhiều dự án; Chuyên viên có thể phụ trách nhiều bộ môn theo từng dự án. Giám đốc Ban là vai trò toàn cục.')?></p>
 <?php if(!$isSystemAdmin):?><p class="notice"><?=qltk_t('GĐB được phép tạo tài khoản thành viên, phân vai và ngừng phân công trong QLTK. Chỉ Admin hệ thống được xóa tài khoản hoặc quản trị tài khoản Admin hệ thống.')?></p><?php endif?>
-<?php if($notice):?><p class="notice"><?=uh($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=uh($error)?></p><?php endif?>
+<?php if($notice):?><p class="notice"><?=uh(qltk_t($notice))?></p><?php endif?><?php if($error):?><p class="error"><?=uh($error)?></p><?php endif?>
 <div class="cols"><section class="card"><h2><?=qltk_t('Tạo tài khoản và phân vai')?></h2><form method="post"><input type="hidden" name="csrf" value="<?=uh(ucsrf())?>"><input type="hidden" name="action" value="create_user">
 <label><?=qltk_t('Họ tên')?><input name="name" required></label><label>Email<input type="email" name="email" required></label><label><?=qltk_t('Mật khẩu tạm thời (tối thiểu 12 ký tự)')?><input type="password" name="password" minlength="12" required></label>
 <label><?=qltk_t('Vai trò')?><select name="role_key" id="newRole" onchange="toggleRoleFields()"><option value="specialist"><?=qltk_t('Chuyên viên')?></option><option value="project_lead"><?=qltk_t('Chủ nhiệm dự án')?></option><option value="director"><?=qltk_t('Giám đốc Ban (toàn bộ dự án)')?></option></select></label>
