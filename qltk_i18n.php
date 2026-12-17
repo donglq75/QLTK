@@ -1312,6 +1312,14 @@ function qltk_t(string $text): string {
         'Không tạo được dấu cài đặt.' => 'Could not create the installation lock file.',
         'Cài đặt hoàn tất. Xóa setup.php khỏi hosting, sau đó đăng nhập tại index.php.' => 'Installation complete. Remove setup.php from the hosting server, then sign in at index.php.',
         'Cài đặt chưa hoàn tất. Kiểm tra cấu hình database, quyền ghi thư mục và schema.sql; xem error log của hosting nếu cần.' => 'Installation was not completed. Check the database configuration, folder write permissions and schema.sql. Review the hosting error log if needed.',
+        'QLTK chưa cấu hình' => 'QLTK is not configured.',
+        'Mã thư mục không hợp lệ.' => 'Invalid folder ID.',
+        'Mã tệp không hợp lệ.' => 'Invalid file ID.',
+        'Chỉ chọn được file nguồn thuộc định dạng QLTK hỗ trợ.' => 'Only source files in formats supported by QLTK can be selected.',
+        'File nguồn phải có dung lượng từ 1 byte đến 500 MB.' => 'The source file must be between 1 byte and 500 MB.',
+        'Chỉ hỗ trợ PDF từ OneDrive.' => 'Only PDF files from OneDrive are supported.',
+        'PDF phải có dung lượng từ 1 byte đến 100 MB ở giai đoạn kiểm thử.' => 'During the pilot, PDFs must be between 1 byte and 100 MB.',
+        'Thao tác không được hỗ trợ.' => 'Unsupported operation.',
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
         'Tạo & quản lý dự án'=>'创建与管理项目','Project được giao'=>'已分配项目',
@@ -2609,6 +2617,14 @@ function qltk_t(string $text): string {
         'Không tạo được dấu cài đặt.' => '无法创建安装锁定文件。',
         'Cài đặt hoàn tất. Xóa setup.php khỏi hosting, sau đó đăng nhập tại index.php.' => '安装完成。请从主机中删除setup.php，然后在index.php登录。',
         'Cài đặt chưa hoàn tất. Kiểm tra cấu hình database, quyền ghi thư mục và schema.sql; xem error log của hosting nếu cần.' => '安装未完成。请检查数据库配置、目录写入权限和schema.sql；如有需要，请查看主机错误日志。',
+        'QLTK chưa cấu hình' => 'QLTK尚未配置。',
+        'Mã thư mục không hợp lệ.' => '文件夹ID无效。',
+        'Mã tệp không hợp lệ.' => '文件ID无效。',
+        'Chỉ chọn được file nguồn thuộc định dạng QLTK hỗ trợ.' => '仅可选择QLTK支持格式的源文件。',
+        'File nguồn phải có dung lượng từ 1 byte đến 500 MB.' => '源文件大小必须在1字节至500 MB之间。',
+        'Chỉ hỗ trợ PDF từ OneDrive.' => '仅支持来自OneDrive的PDF文件。',
+        'PDF phải có dung lượng từ 1 byte đến 100 MB ở giai đoạn kiểm thử.' => '试运行期间，PDF大小必须在1字节至100 MB之间。',
+        'Thao tác không được hỗ trợ.' => '不支持此操作。',
     ];
     $lang=qltk_language();
     return $lang==='vi'?$text:($d[$lang][$text]??$text);
