@@ -152,7 +152,7 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 </style>
 <?php qltk_render_app_nav($db,'dashboard',(string)($cfg['app_name']??'QLTK')); ?>
 <main>
-<h1><?= dash_h(qltk_t('Tổng quan công việc')) ?></h1><p class="muted intro">Xin chào <?=dash_h($_SESSION['name']??'')?>. <?=qltk_t('Đây là các đầu việc thuộc phạm vi phân công hiện tại của bạn.')?></p>
+<h1><?= dash_h(qltk_t('Tổng quan công việc')) ?></h1><p class="muted intro"><?=qltk_t('Xin chào')?> <?=dash_h($_SESSION['name']??'')?>. <?=qltk_t('Đây là các đầu việc thuộc phạm vi phân công hiện tại của bạn.')?></p>
 <div class="quick">
 <?php if($roles['specialist']):?><a href="upload_compose.php"><?= dash_h(qltk_t('+ Tiếp nhận bản vẽ')) ?></a><a class="alt" href="release_packages.php"><?= dash_h(qltk_t('Gói phát hành')) ?></a><a class="alt" href="resubmit_rejected.php"><?= dash_h(qltk_t('Bản vẽ cần nộp lại')) ?></a><?php endif?>
 <?php if($roles['project_lead']):?><a href="document_review.php"><?= dash_h(qltk_t('Duyệt hồ sơ')) ?></a><a class="alt" href="release_packages.php"><?= dash_h(qltk_t('Duyệt gói phát hành')) ?></a><a class="alt" href="project_workspace.php"><?= dash_h(qltk_t('Project được giao')) ?></a><?php endif?>
@@ -161,7 +161,7 @@ a{color:var(--blue)}.tag{display:inline-block;padding:4px 7px;border-radius:6px;
 <?php foreach($sections as $section):?><section class="role-section"><div class="role-head"><div><h2><?=dash_h($section['title'])?></h2><div class="muted"><?=dash_h($section['subtitle'])?></div></div></div><div class="cards">
 <?php foreach($section['cards'] as $card):?><a class="metric" href="<?=dash_h($card[3])?>"><span><?=dash_h($card[0])?></span><strong><?=number_format((int)$card[1])?></strong><span><?=dash_h($card[2])?></span></a><?php endforeach?>
 </div></section><?php endforeach?>
-<?php if($roles['specialist']):?><section class="panel" id="my-compose-drafts"><h2>Bản nháp đang soạn <span class="tag"><?=count($specialistDraftRows)?></span></h2>
+<?php if($roles['specialist']):?><section class="panel" id="my-compose-drafts"><h2><?=qltk_t('Bản nháp đang soạn')?> <span class="tag"><?=count($specialistDraftRows)?></span></h2>
 <p class="muted"><?= dash_h(qltk_t('Các bản nháp do bạn tạo, chưa trình duyệt. Chọn “Mở và tiếp tục” để quay lại đúng hồ sơ đang làm.')) ?></p>
 <?php if($specialistDraftRows):?><div class="table-wrap"><table><tr><th><?= dash_h(qltk_t('Dự án')) ?></th><th><?= dash_h(qltk_t('Bộ môn / giai đoạn')) ?></th><th><?= dash_h(qltk_t('TVTK / gói thầu')) ?></th><th><?= dash_h(qltk_t('Tiến độ')) ?></th><th><?= dash_h(qltk_t('Cập nhật gần nhất')) ?></th><th></th></tr>
 <?php foreach($specialistDraftRows as $dr):?><tr><td><b><?=dash_h($dr['project_code'])?></b><br><?=dash_h($dr['project_name'])?></td><td><?=dash_h($dr['discipline_code'])?><br><?=dash_h($dr['scope_type']==='construction'?'Shop Drawing':$dr['stage_code'].' · '.$dr['stage_name'])?></td><td><?=dash_h($dr['scope_type']==='construction'?'Gói '.($dr['package_code']??'').' · ':'')?><?=dash_h($dr['party_code']??'')?><?=!empty($dr['party_name'])?' · '.dash_h($dr['party_name']):''?></td><td><?=number_format((int)$dr['submitted_count'])?>/<?=number_format((int)$dr['page_count'])?> <?=qltk_t('trang đã trình')?></td><td><?=dash_h($dr['updated_at'])?></td><td><a href="upload_compose.php?project_id=<?=(int)$dr['project_id']?>&amp;resume_draft=<?=(int)$dr['id']?>"><?= dash_h(qltk_t('Mở và tiếp tục')) ?></a></td></tr><?php endforeach?></table></div>
