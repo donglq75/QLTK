@@ -4,13 +4,13 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
 $roles=qltk_nav_roles($db);
 if($roles['admin']){header('Location: index.php?page=home');exit;}
-if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');}
+if(!$roles['specialist']&&!$roles['project_lead']&&!$roles['director']){http_response_code(403);exit(qltk_t('Tài khoản chưa được phân công chức năng trong QLTK.'));}
 $userId=(int)$_SESSION['uid'];
 $specialistDraftRows=[];
 if($roles['specialist']){
@@ -86,7 +86,7 @@ $specialistUpdateTaskCount=count($specialistUpdateTaskIds);
 
 $sections=[];
 if($roles['specialist']){
- $sections[]=['title'=>'Chuyên viên','subtitle'=>'Công việc thuộc các dự án và bộ môn được phân công'];
+ $sections[]=['title'=>qltk_t('Chuyên viên'),'subtitle'=>qltk_t('Công việc thuộc các dự án và bộ môn được phân công')];
  $sections[count($sections)-1]['cards']=[
   ['Gói cần cập nhật', $specialistUpdateTaskCount,'Bản vẽ/bộ môn cần rà soát hoặc cập nhật theo gói đã phát hành','dashboard.php#release-update-tasks'],
   ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistPendingPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
@@ -97,7 +97,7 @@ if($roles['specialist']){
  ];
 }
 if($roles['project_lead']){
- $sections[]=['title'=>'Chủ nhiệm dự án','subtitle'=>'Các dự án bạn được phân công điều hành'];
+ $sections[]=['title'=>qltk_t('Chủ nhiệm dự án'),'subtitle'=>qltk_t('Các dự án bạn được phân công điều hành')];
  $sections[count($sections)-1]['cards']=[
   ['Gói chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_lead'",[$userId]),'Cần xem xét và quyết định','release_packages.php'],
   ['Đề xuất cập nhật chờ CNDA',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_lead'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
@@ -107,7 +107,7 @@ if($roles['project_lead']){
  ];
 }
 if($roles['director']){
- $sections[]=['title'=>'Giám đốc Ban','subtitle'=>'Các quyết định phê duyệt cấp cuối trên toàn Ban'];
+ $sections[]=['title'=>qltk_t('Giám đốc Ban'),'subtitle'=>qltk_t('Các quyết định phê duyệt cấp cuối trên toàn Ban')];
  $sections[count($sections)-1]['cards']=[
   ['Hồ sơ chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $directorDocScope AND f.review_status='pending_director'",[$userId]),'Bản vẽ đã qua Chủ nhiệm','document_review.php'],
   ['Gói chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='pending_director'",[$userId]),'Sản phẩm cần phê duyệt cuối','release_packages.php'],
