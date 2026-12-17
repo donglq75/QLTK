@@ -37,7 +37,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     // Freeze drawing approvals once the file is included in a GĐB-approved released package.
     $releasedPackageCheck=$db->prepare("SELECT rp.package_code,rp.title FROM design_release_packages rp WHERE rp.status='released' AND (EXISTS(SELECT 1 FROM design_release_package_items i WHERE i.package_id=rp.id AND i.document_file_id=?) OR EXISTS(SELECT 1 FROM design_release_item_references ir JOIN design_release_package_items i ON i.id=ir.package_item_id WHERE i.package_id=rp.id AND ir.referenced_document_file_id=?)) ORDER BY rp.released_at DESC,rp.id DESC LIMIT 1");
     $releasedPackageCheck->execute([$fileId,$fileId]);$lockedPackage=$releasedPackageCheck->fetch();
-    if($lockedPackage)throw new RuntimeException('Không thể thu hồi phê duyệt bản vẽ này vì đã thuộc gói phát hành '.$lockedPackage['package_code'].' · '.$lockedPackage['title'].' được GĐB phê duyệt. Sản phẩm đã phát hành phải được giữ nguyên; nếu cần điều chỉnh, hãy lập gói phát hành mới.');
+    if($lockedPackage)throw new RuntimeException(qltk_t('Không thể thu hồi phê duyệt bản vẽ này vì đã thuộc gói phát hành').' '.$lockedPackage['package_code'].' · '.$lockedPackage['title'].' '.qltk_t('được GĐB phê duyệt. Sản phẩm đã phát hành phải được giữ nguyên; nếu cần điều chỉnh, hãy lập gói phát hành mới.'));
     $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$check->execute([$userId]);
     if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Chỉ GĐB được thu hồi phê duyệt cuối.'));
     $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException(qltk_t('Cần kết nối OneDrive để thu hồi bản chính thức về PENDING_REVIEW.'));
@@ -69,7 +69,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    }
    $db->commit();
    // Email notifications are intentionally deferred to the later notification phase.
-   $_SESSION['document_review_notice']=$actorStage==='director'?'Đã thu hồi phê duyệt cuối. Phiên bản được đưa về PENDING_REVIEW, bản chính thức trước đó (nếu có) đã được khôi phục; hồ sơ đang chờ GĐB kiểm tra lại.':'Đã thu hồi quyết định của Chủ nhiệm. Hồ sơ quay lại hàng chờ Chủ nhiệm; GĐB chưa cần xử lý.';
+   $_SESSION['document_review_notice']=qltk_t($actorStage==='director'?'Đã thu hồi phê duyệt cuối. Phiên bản được đưa về PENDING_REVIEW, bản chính thức trước đó (nếu có) đã được khôi phục; hồ sơ đang chờ GĐB kiểm tra lại.':'Đã thu hồi quyết định của Chủ nhiệm. Hồ sơ quay lại hàng chờ Chủ nhiệm; GĐB chưa cần xử lý.');
    header('Location: document_review.php');exit;
   }
   if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException(qltk_t('Quyết định không hợp lệ.'));
@@ -153,7 +153,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE document_files SET review_status=?,reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=?')->execute([$next,$userId,$comments,$fileId]);
   }
   $db->commit();
-  $reviewSummary="Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nQuyết định: ".($decision==='approved'?'Đã duyệt':'Trả lại')."\nCấp duyệt: ".($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\nÝ kiến: ".$comments;
+  $reviewSummary=qltk_t('Dự án: ').$file['project_code']." · ".$file['project_name']."\n".qltk_t('Hồ sơ: ').$file['doc_code']." · ".$file['title']."\n".qltk_t('Phiên bản: ').$file['revision']."\n".qltk_t('Quyết định: ').qltk_t($decision==='approved'?'Đã duyệt':'Trả lại')."\n".qltk_t('Cấp duyệt: ').qltk_t($roleStage==='project_lead'?'Chủ nhiệm dự án':'Giám đốc Ban')."\n".qltk_t('Ý kiến: ').$comments;
   // Email delivery is deliberately deferred; this phase only updates the in-app inbox.
   $notifyIds=[(int)$file['uploaded_by']];
   $directorIds=[];
@@ -168,7 +168,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   try {
    // One unread digest per recipient/project/review stage, not one alert per drawing.
    qltk_upsert_review_result_notification($db,(int)$file['project_id'],$roleStage,
-    ($roleStage==='project_lead'?'Chủ nhiệm đã xử lý hồ sơ':'GĐB đã xử lý hồ sơ').' · '.$file['project_code'],
+    qltk_t($roleStage==='project_lead'?'Chủ nhiệm đã xử lý hồ sơ':'GĐB đã xử lý hồ sơ').' · '.$file['project_code'],
     $reviewSummary,
     'document_review.php?file_id='.(int)$fileId,
     $notifyIds,(int)$fileId);
@@ -178,7 +178,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($roleStage==='project_lead' && $decision==='approved'){
    foreach($directorIds as $directorId){ qltk_sync_pending_review_notifications($db,(int)$directorId); }
   }
-  $_SESSION['document_review_notice']=$decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.';
+  $_SESSION['document_review_notice']=qltk_t($decision==='approved'?($roleStage==='project_lead'?'Đã duyệt cấp chủ nhiệm; hồ sơ chuyển Giám đốc Ban.':'Đã duyệt cấp cuối; phiên bản mới trở thành bản chính thức và bản cũ được chuyển vào ARCHIVE.'):'Đã trả lại phiên bản hồ sơ; bản chính thức hiện tại không thay đổi.');
   if(!empty($_POST['bulk_ajax'])){header('Content-Type: application/json; charset=utf-8');echo json_encode(['ok'=>true,'file_id'=>$fileId,'message'=>$_SESSION['document_review_notice']],JSON_UNESCAPED_UNICODE);exit;}
   header('Location: document_review.php');exit;
  }catch(Throwable $e){
