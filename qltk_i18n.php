@@ -2502,6 +2502,7 @@ function qltk_t(string $text): string {
         'Tất cả bộ môn đã hoàn thành gói ' => 'All disciplines have completed package ',
         'GĐB đã trả lại gói ' => 'The Director returned package ',
         'Gói có đề xuất hủy. Lý do: ' => 'A cancellation proposal was submitted. Reason: ',
+
         'Website' => 'Website',
         'Project' => 'Project',
         'Đang hoạt động' => 'Active',
@@ -5014,6 +5015,7 @@ function qltk_t(string $text): string {
         'Tất cả bộ môn đã hoàn thành gói ' => '所有专业均已完成发布包 ',
         'GĐB đã trả lại gói ' => '总监已退回发布包 ',
         'Gói có đề xuất hủy. Lý do: ' => '已提交取消申请。原因：',
+
         'Website' => '网站',
         'Project' => '项目',
         'Đang hoạt động' => '启用中',
