@@ -1604,6 +1604,14 @@ function qltk_t(string $text): string {
         'Hồ sơ chờ duyệt' => 'Documents awaiting review',
         'Quy trình: Chuyên viên tải lên → Chủ nhiệm dự án → Giám đốc Ban. Chỉ khi Giám đốc duyệt, tệp mới thành bản chính thức; phiên bản chính thức trước đó được chuyển vào ARCHIVE.' => 'Workflow: Specialist upload → Project Lead → Director. A file becomes official only after Director approval; the previous official version is moved to ARCHIVE.',
         'Thao tác hàng loạt với các bản vẽ đã chọn' => 'Bulk actions for selected drawings',
+        'Cấp duyệt: ' => 'Review level: ',
+        'Ý kiến: ' => 'Comments: ',
+        'Lý do: ' => 'Reason: ',
+        'Người duyệt: ' => 'Reviewed by: ',
+        'Người gửi: ' => 'Submitted by: ',
+        'Trạng thái: ' => 'Status: ',
+        'Bộ môn: ' => 'Discipline: ',
+        'nội dung đánh giá khác' => 'other assessment items',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3196,6 +3204,14 @@ function qltk_t(string $text): string {
         ' trực tiếp từ OneDrive về trình duyệt. Khi lưu nháp, trình duyệt sẽ upload trực tiếp lên OneDrive QLTK.' => ' 已从OneDrive直接下载到浏览器。保存草稿时，浏览器将直接上传到QLTK OneDrive。',
         '. Chọn PDF nguồn tại khu vực Bản nháp đang soạn để khôi phục thumbnail hoặc bổ sung trang còn thiếu.' => '。请在“正在编辑的草稿”区域选择源PDF，以恢复缩略图或补充缺失页面。',
         '. Các trang đã gửi thành công vẫn được giữ nguyên; bạn có thể gửi lại các trang còn lỗi.' => '。已成功提交的页面将予以保留；您可以重新提交其余失败页面。',
+        'Cấp duyệt: ' => '审批级别：',
+        'Ý kiến: ' => '意见：',
+        'Lý do: ' => '原因：',
+        'Người duyệt: ' => '审批人：',
+        'Người gửi: ' => '提交人：',
+        'Trạng thái: ' => '状态：',
+        'Bộ môn: ' => '专业：',
+        'nội dung đánh giá khác' => '项其他评估内容',
       ]
     ];
     $lang=qltk_language();
