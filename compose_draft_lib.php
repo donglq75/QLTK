@@ -360,7 +360,7 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
     $sha=hash_file('sha256',$tmp)?:'';if($sha==='')ucd_fail(qltk_t('Không thể kiểm tra nội dung file editable.'));
     $check=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);$known=$check->fetch();
-    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true,'editable_id'=>(int)$known['id'],'file_name'=>(string)($known['original_filename']??$original),'file_size'=>(int)($known['file_size']??$size)];
     $lockName='qltk_edit_'.substr(hash('sha256',$draftId.'|'.$pageId.'|'.$sha),0,48);
     $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
     if((int)$lockQ->fetchColumn()!==1)ucd_fail(qltk_t('File nguồn này đang được đồng bộ. Hãy đợi một chút rồi kiểm tra lại bản nháp.'));
@@ -378,7 +378,7 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
         $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
         $ins->execute([$pageId,$original,$ext,$size,$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
         $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
-        return ['saved'=>true,'duplicate'=>false,'reused_existing'=>!empty($uploaded['reused_existing'])];
+        return ['saved'=>true,'duplicate'=>false,'reused_existing'=>!empty($uploaded['reused_existing']),'editable_id'=>(int)$db->lastInsertId(),'file_name'=>$original,'file_size'=>$size];
     }finally{
         $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
     }
@@ -397,8 +397,8 @@ function ucd_save_cloud_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,
     if($itemId===''||$original===''||!in_array($ext,$allowed,true))ucd_fail(qltk_t('Tệp OneDrive không thuộc định dạng nguồn được hỗ trợ.'));
     if($size<1||$size>500*1024*1024)ucd_fail(qltk_t('File nguồn rỗng hoặc vượt giới hạn 500 MB.'));
     $fingerprint=hash('sha256','onedrive|'.$itemId.'|'.$size.'|'.(string)($selection['modified']??''));
-    $check=$db->prepare('SELECT original_filename,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$fingerprint]);$known=$check->fetch();
-    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true,'file_name'=>(string)$known['original_filename'],'file_size'=>(int)$known['file_size'],'onedrive_url'=>(string)$known['onedrive_url']];
+    $check=$db->prepare('SELECT id,original_filename,file_size,onedrive_url FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$fingerprint]);$known=$check->fetch();
+    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true,'editable_id'=>(int)$known['id'],'file_name'=>(string)$known['original_filename'],'file_size'=>(int)$known['file_size'],'onedrive_url'=>(string)$known['onedrive_url']];
     $countQ=$db->prepare('SELECT COUNT(*) FROM compose_draft_editables WHERE draft_page_id=?');$countQ->execute([$pageId]);
     if((int)$countQ->fetchColumn()>=10)ucd_fail(qltk_t('Mỗi bản vẽ tối đa 10 file nguồn.'));
     $safe=preg_replace('/[^A-Za-z0-9._-]+/','_',$original);
@@ -409,7 +409,31 @@ function ucd_save_cloud_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,
     $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
     $ins->execute([$pageId,$original,$ext,$size,$mime,$fingerprint,(string)$copied['id'],(string)($copied['webUrl']??'')]);
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
-    return ['saved'=>true,'duplicate'=>false,'file_name'=>$original,'file_size'=>$size,'onedrive_item_id'=>(string)$copied['id'],'onedrive_url'=>(string)($copied['webUrl']??'')];
+    return ['saved'=>true,'duplicate'=>false,'editable_id'=>(int)$db->lastInsertId(),'file_name'=>$original,'file_size'=>$size,'onedrive_item_id'=>(string)$copied['id'],'onedrive_url'=>(string)($copied['webUrl']??'')];
+}
+
+/** Remove one editable attachment from an owned, still-editable draft. Only the draft's copied OneDrive item is deleted; the original source is untouched. */
+function ucd_remove_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $pageId,int $editableId,array $od): array {
+    $draft=ucd_get_owned_draft($db,$draftId,$userId);ucd_validate_scope($db,$userId,$isAdmin,$draft);
+    if((string)$draft['status']!=='draft')ucd_fail(qltk_t('Bản nháp không còn ở trạng thái chỉnh sửa.'));
+    $page=ucd_get_owned_draft_page($db,$draftId,$pageId);
+    if((string)$page['status']==='submitted')ucd_fail(qltk_t('Trang này đã gửi duyệt, không thể bỏ file nguồn.'));
+    $q=$db->prepare('SELECT id,original_filename,onedrive_item_id FROM compose_draft_editables WHERE id=? AND draft_page_id=? LIMIT 1');
+    $q->execute([$editableId,$pageId]);$editable=$q->fetch();
+    if(!$editable)ucd_fail(qltk_t('Không tìm thấy file nguồn trong bản nháp.'));
+    $itemId=(string)($editable['onedrive_item_id']??'');
+    if($itemId!==''){
+        $token=qltk_od_token($od);$auth='Authorization: Bearer '.$token['access_token'];
+        $metaResult=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId). '?$select=id,parentReference',[$auth],null,'GET',true);
+        if((int)$metaResult['status']!==404){
+            $meta=$metaResult['json'];
+            if((string)($meta['parentReference']['id']??'')!==(string)$draft['onedrive_folder_id'])ucd_fail(qltk_t('File không nằm trong thư mục bản nháp; QLTK không thực hiện xóa.'));
+            qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId),[$auth],null,'DELETE',true);
+        }
+    }
+    $db->prepare('DELETE FROM compose_draft_editables WHERE id=? AND draft_page_id=?')->execute([$editableId,$pageId]);
+    $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
+    return ['removed'=>true,'editable_id'=>$editableId,'file_name'=>(string)$editable['original_filename']];
 }
 
 /** Delete untouched drafts after three days. Partially submitted drafts are never eligible. */
