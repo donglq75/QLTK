@@ -12,7 +12,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  else{
   $email=strtolower(trim((string)($_POST['email']??'')));
   if(filter_var($email,FILTER_VALIDATE_EMAIL)){
-   $q=$db->prepare('SELECT id,email,name FROM users WHERE email=? AND active=1 LIMIT 1');$q->execute([$email]);$user=$q->fetch();
+   $q=$db->prepare('SELECT id,email,name,COALESCE(ui_language,'vi') ui_language FROM users WHERE email=? AND active=1 LIMIT 1');$q->execute([$email]);$user=$q->fetch();
    if($user){
     $recent=$db->prepare('SELECT created_at FROM password_reset_tokens WHERE user_id=? ORDER BY id DESC LIMIT 1');$recent->execute([(int)$user['id']]);$last=$recent->fetchColumn();
     if(!$last||strtotime((string)$last)<time()-120){
@@ -20,7 +20,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      $db->prepare('DELETE FROM password_reset_tokens WHERE user_id=?')->execute([(int)$user['id']]);
      $db->prepare('INSERT INTO password_reset_tokens(user_id,token_hash,expires_at) VALUES(?,?,DATE_ADD(NOW(),INTERVAL 30 MINUTE))')->execute([(int)$user['id'],$hash]);
      $base='https://pm.ezc.vn';$url=$base.'/reset_password.php?token='.rawurlencode($token);
+     $previousLanguage=$_SESSION['ui_language']??null;$_SESSION['ui_language']=in_array((string)$user['ui_language'],['vi','en','zh'],true)?(string)$user['ui_language']:'vi';
      $subject=qltk_t('Đặt lại mật khẩu QLTK');$body=qltk_t('Xin chào')." ".$user['name'].",\n\n".qltk_t('Bạn vừa yêu cầu đặt lại mật khẩu QLTK. Mở liên kết dưới đây trong vòng 30 phút:')."\n".$url."\n\n".qltk_t('Nếu không phải bạn yêu cầu, hãy bỏ qua email này.');
+     if($previousLanguage===null)unset($_SESSION['ui_language']);else $_SESSION['ui_language']=$previousLanguage;
      $headers="MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: QLTK <no-reply@pm.ezc.vn>\r\n";
      if(!function_exists('mail')||!@mail($user['email'],'=?UTF-8?B?'.base64_encode($subject).'?=',$body,$headers)){
       $db->prepare('DELETE FROM password_reset_tokens WHERE user_id=?')->execute([(int)$user['id']]);
