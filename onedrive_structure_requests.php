@@ -50,8 +50,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $ins=$db->prepare("INSERT INTO onedrive_structure_requests(project_id,requested_by,reason,structure_snapshot,snapshot_sha256,status) VALUES(?,?,?,?,?,'pending_director')");
    $ins->execute([$pid,$uid,$reason,$snapshot,hash('sha256',$snapshot)]);$newId=(int)$db->lastInsertId();
    $d=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND active=1 AND project_id IS NULL");$d->execute();$directorIds=array_map('intval',$d->fetchAll(PDO::FETCH_COLUMN));
-   os_notify($db,$pid,$directorIds,'Đề xuất cập nhật cấu trúc OneDrive','Có đề xuất mới cần GĐB xem xét. Lý do: '.$reason,$newId);
-   $db->commit();$notice='Đã gửi đề xuất đến GĐB. Cấu trúc OneDrive chưa thay đổi.';
+   os_notify($db,$pid,$directorIds,qltk_t('Đề xuất cập nhật cấu trúc OneDrive'),qltk_t('Có đề xuất mới cần GĐB xem xét. Lý do: ').$reason,$newId);
+   $db->commit();$notice=qltk_t('Đã gửi đề xuất đến GĐB. Cấu trúc OneDrive chưa thay đổi.');
   }elseif($action==='review'){
    if(!$director)throw new RuntimeException(qltk_t('Chỉ GĐB được phân công mới có quyền duyệt đề xuất.'));
    $decision=(string)($_POST['decision']??'');$comment=trim((string)($_POST['review_comment']??''));
@@ -63,8 +63,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE onedrive_structure_requests SET status=?,reviewed_by=?,reviewed_at=NOW(),review_comment=? WHERE id=?')->execute([$status,$uid,$comment,$rid]);
    $targets=[(int)$req['requested_by']];
    if($decision==='approve'){$a=$db->prepare("SELECT id FROM users WHERE active=1 AND role='admin'");$a->execute();$targets=array_merge($targets,array_map('intval',$a->fetchAll(PDO::FETCH_COLUMN)));}
-   os_notify($db,(int)$req['project_id'],$targets,$decision==='approve'?'Đề xuất OneDrive đã được GĐB duyệt':'Đề xuất OneDrive bị từ chối',$decision==='approve'?'Đề xuất đã được duyệt và đang chờ System Admin thực hiện.':'Lý do từ chối: '.$comment,$rid);
-   $db->commit();$notice=$decision==='approve'?'Đã duyệt. Đề xuất đang chờ System Admin thực hiện.':'Đã từ chối và lưu lý do.';
+   os_notify($db,(int)$req['project_id'],$targets,qltk_t($decision==='approve'?'Đề xuất OneDrive đã được GĐB duyệt':'Đề xuất OneDrive bị từ chối'),$decision==='approve'?qltk_t('Đề xuất đã được duyệt và đang chờ System Admin thực hiện.'):qltk_t('Lý do từ chối: ').$comment,$rid);
+   $db->commit();$notice=qltk_t($decision==='approve'?'Đã duyệt. Đề xuất đang chờ System Admin thực hiện.':'Đã từ chối và lưu lý do.');
   }elseif($action==='execute'){
    if(!$admin)throw new RuntimeException(qltk_t('Chỉ System Admin được thực hiện đồng bộ OneDrive.'));
    $db->beginTransaction();$q=$db->prepare("SELECT r.*,p.code,p.name FROM onedrive_structure_requests r JOIN projects p ON p.id=r.project_id WHERE r.id=? AND p.archived_at IS NULL FOR UPDATE");$q->execute([$rid]);$req=$q->fetch();
@@ -76,7 +76,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $tree=qltk_od_create_project_tree($snapshot['project'],$snapshot['disciplines'],$od,$snapshot['stages'],$snapshot['areas']??[],$snapshot['buildings']??[]);
    $db->prepare('UPDATE projects SET onedrive_folder_url=? WHERE id=?')->execute([(string)($tree['webUrl']??''),(int)$req['project_id']]);
    $db->prepare("UPDATE onedrive_structure_requests SET status='executed',executed_by=?,executed_at=NOW(),execution_note=? WHERE id=?")->execute([$uid,'OneDrive tree ensured; no existing folders/files were deleted or moved.',$rid]);
-   $db->commit();$notice='Đã tạo/cập nhật thư mục OneDrive cho '.$req['code'].' · '.$req['name'].'. Không xóa hoặc di chuyển dữ liệu cũ.';
+   $db->commit();$notice=qltk_t('Đã tạo/cập nhật thư mục OneDrive cho').' '.$req['code'].' · '.$req['name'].'. '.qltk_t('Không xóa hoặc di chuyển dữ liệu cũ.');
   }else throw new RuntimeException(qltk_t('Thao tác không hợp lệ.'));
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
 }
@@ -88,7 +88,7 @@ $projects=[];if(!$admin&&!$director&&$leadIds){$marks=implode(',',array_fill(0,c
 <style>body{margin:0;background:#f3f6fb;color:#18304e;font:14px Arial}.wrap{max-width:1100px;margin:20px auto;padding:0 14px}.card{background:#fff;border:1px solid #dce4ee;border-radius:12px;padding:16px;margin:12px 0}.muted{color:#64758b}.notice{background:#eef6ff;padding:10px;border-radius:8px}.error{background:#fff0f0;color:#8e2525;padding:10px;border-radius:8px}input,select,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid #cbd6e3;border-radius:7px;margin:5px 0 10px}textarea{min-height:90px}button{background:#1556a2;color:#fff;border:0;border-radius:7px;padding:9px 13px;font-weight:bold;cursor:pointer}.danger{background:#9b2525}.item{border-top:1px solid #e2e8f0;padding:14px 0}.meta{font-size:12px;color:#64758b;line-height:1.7}.pill{display:inline-block;padding:4px 8px;border-radius:20px;background:#eef2f7;font-size:12px}</style>
 <?php qltk_render_app_nav($db,'onedrive_requests',(string)($cfg['app_name']??'QLTK')); ?>
 <main class="wrap"><h1><?=qltk_t('Đề xuất cập nhật cấu trúc OneDrive')?></h1><p class="muted"><?=qltk_t('CN đề xuất → GĐB duyệt → System Admin thực hiện. Việc đồng bộ chỉ bổ sung/đảm bảo thư mục; không xóa hoặc di chuyển thư mục và tệp hiện có.')?></p>
-<?php if($notice):?><p class="notice"><?=os_h($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=os_h($error)?></p><?php endif?>
+<?php if($notice):?><p class="notice"><?=os_h(qltk_t($notice))?></p><?php endif?><?php if($error):?><p class="error"><?=os_h($error)?></p><?php endif?>
 <?php if($projects):?><section class="card"><h2><?=qltk_t('Tạo đề xuất mới')?></h2><form method="post"><input type="hidden" name="csrf" value="<?=os_h(os_csrf())?>"><input type="hidden" name="action" value="propose"><label><?=qltk_t('Dự án')?></label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=os_h($p['id'])?>"><?=os_h($p['code'].' · '.$p['name'])?></option><?php endforeach?></select><label><?=qltk_t('Lý do và nội dung thay đổi')?></label><textarea name="reason" required maxlength="10000" placeholder="<?=qltk_t('Nêu rõ cấu trúc cần cập nhật, ví dụ thêm giai đoạn Duyệt shop drawing...')?>"></textarea><button type="submit"><?=qltk_t('Gửi GĐB duyệt')?></button></form></section><?php endif?>
 <section class="card"><h2><?= $admin?qltk_t('Danh sách đề xuất chờ và lịch sử'):($director?qltk_t('Đề xuất chờ GĐB duyệt'):qltk_t('Đề xuất của các dự án được giao')) ?></h2>
 <?php if(!$requests):?><p class="muted"><?=qltk_t('Chưa có đề xuất nào.')?></p><?php endif?>
