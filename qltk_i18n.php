@@ -4967,5 +4967,14 @@ function qltk_t(string $text): string {
       ]
     ];
     $lang=qltk_language();
-    return $lang==='vi'?$text:($d[$lang][$text]??$text);
+    if($lang==='vi')return $text;
+    if(isset($d[$lang][$text]))return $d[$lang][$text];
+    // Translate known fixed prefixes while preserving dynamic project, package and document data.
+    foreach($d[$lang] as $source=>$translation){
+        $length=strlen($source);
+        if($length>0&&substr($source,-1)===' '&&strncmp($text,$source,$length)===0){
+            return $translation.substr($text,$length);
+        }
+    }
+    return $text;
 }
