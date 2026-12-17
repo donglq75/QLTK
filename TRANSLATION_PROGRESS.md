@@ -22,6 +22,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đang triển khai | Trung tâm thông báo đã dịch bộ lọc, nhãn sự kiện, nút thao tác và trạng thái rỗng; trang Chuyên viên nộp lại bản vẽ đã dịch nhãn trạng thái, biểu mẫu thay PDF và thông báo xử lý. Cần rà soát email workflow và nội dung động |
 | Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch cho tiêu đề, mô tả quy trình, nhãn, trạng thái và một số thao tác hàng loạt. Còn chuỗi JavaScript và nội dung động cần rà soát |
 | Bản vẽ CURRENT và theo dõi ảnh hưởng gói phát hành | Đã dịch giao diện chính | Đã dịch bộ lọc Project/khu vực/công trình/bộ môn/giai đoạn, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng, đề xuất cập nhật và bước CNDA/GĐB phê duyệt |
+| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính | Đã dịch phạm vi hồ sơ, loại thiết kế/Shop Drawing, bộ lọc, chọn PDF/OneDrive, lưu và khôi phục bản nháp, file nguồn editable, trạng thái xử lý/tải lên, xác nhận xóa và thu hồi bản trình. Dữ liệu Project, mã hồ sơ và tên file mẫu được giữ nguyên |
 | Phối hợp bản vẽ | Đã dịch giao diện chính | Đã dịch ma trận quan hệ, lựa chọn bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát, biểu mẫu và cảnh báo. Chức năng cũ vẫn giữ nguyên trạng thái hạn chế quyền hiện tại |
 | Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch thêm trang Sản phẩm phát hành và trang public_release; bổ sung bộ chọn VI/EN/ZH cho người mở link công khai. Các nội dung email, thông báo và một số chuỗi động phía máy chủ vẫn cần rà soát |
 
@@ -38,7 +39,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; đang chờ CI chạy trên commit mới nhất.
+- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; CI đang chạy trên commit mới nhất.
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
