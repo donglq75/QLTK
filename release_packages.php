@@ -5,7 +5,7 @@ ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');in
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
@@ -17,14 +17,14 @@ function rp_fail(string $message):void{throw new RuntimeException($message);}
 function rp_public_key():string{
  require_once __DIR__.'/onedrive_lib.php';
  $od=qltk_od_read();$secret=(string)($od['client_secret']??'');
- if($secret==='')throw new RuntimeException('Thiếu khóa bảo mật OneDrive để lưu link công khai. Hãy kiểm tra kết nối OneDrive.');
+ if($secret==='')throw new RuntimeException(qltk_t('Thiếu khóa bảo mật OneDrive để lưu link công khai. Hãy kiểm tra kết nối OneDrive.'));
  return hash('sha256',$secret.'|QLTK public release token encryption v1',true);
 }
 function rp_public_encrypt(string $token):string{
- if(!function_exists('openssl_encrypt'))throw new RuntimeException('Hosting chưa bật OpenSSL để bảo vệ link công khai.');
+ if(!function_exists('openssl_encrypt'))throw new RuntimeException(qltk_t('Hosting chưa bật OpenSSL để bảo vệ link công khai.'));
  $iv=random_bytes(12);$tag='';
  $cipher=openssl_encrypt($token,'aes-256-gcm',rp_public_key(),OPENSSL_RAW_DATA,$iv,$tag,'QLTK-public-link-v1',16);
- if($cipher===false)throw new RuntimeException('Không mã hóa được link công khai.');
+ if($cipher===false)throw new RuntimeException(qltk_t('Không mã hóa được link công khai.'));
  return base64_encode($iv.$tag.$cipher);
 }
 function rp_public_decrypt(?string $stored):string{
@@ -56,15 +56,15 @@ function rp_sync_external_recipients(PDO $db,int $projectId,int $packageId):void
  $inactiveQ->execute([$projectId,$projectId,$packageId]);
 }
 function rp_public_url(string $token):string{
- $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))throw new RuntimeException('Không xác định được tên miền để gửi link public.');
+ $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))throw new RuntimeException(qltk_t('Không xác định được tên miền để gửi link public.'));
  $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';
  $basePath=rtrim(str_replace('\\','/',dirname((string)($_SERVER['SCRIPT_NAME']??'/'))),'/');
  return $scheme.'://'.$host.$basePath.'/public_release.php?t='.$token;
 }
 function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
  $q=$db->prepare("SELECT rp.public_token_ciphertext,rp.package_code,rp.title,rp.purpose,rp.released_at,p.code project_code,p.name project_name,(SELECT oldp.package_code FROM design_release_update_assessments ua JOIN design_release_packages oldp ON oldp.id=ua.package_id WHERE ua.update_package_id=rp.id ORDER BY ua.id LIMIT 1) source_package_code,(SELECT GROUP_CONCAT(CONCAT(d.doc_code,' (',oldf.revision,' → ',nf.revision,')') ORDER BY d.doc_code SEPARATOR '; ') FROM design_release_update_assessments ua JOIN design_release_package_items i ON i.id=ua.package_item_id JOIN documents d ON d.id=i.document_id JOIN document_files oldf ON oldf.id=ua.old_document_file_id JOIN document_files nf ON nf.id=ua.new_document_file_id WHERE ua.update_package_id=rp.id AND ua.status='needs_update') update_drawings FROM design_release_packages rp JOIN projects p ON p.id=rp.project_id WHERE rp.id=? AND rp.status='released' LIMIT 1");
- $q->execute([$packageId]);$pkg=$q->fetch();if(!$pkg||empty($pkg['public_token_ciphertext']))throw new RuntimeException('Gói chưa có link public đang hoạt động.');
- $token=rp_public_decrypt((string)$pkg['public_token_ciphertext']);if($token==='')throw new RuntimeException('Không giải mã được link public. Hãy khôi phục mã link trước khi gửi email.');
+ $q->execute([$packageId]);$pkg=$q->fetch();if(!$pkg||empty($pkg['public_token_ciphertext']))throw new RuntimeException(qltk_t('Gói chưa có link public đang hoạt động.'));
+ $token=rp_public_decrypt((string)$pkg['public_token_ciphertext']);if($token==='')throw new RuntimeException(qltk_t('Không giải mã được link public. Hãy khôi phục mã link trước khi gửi email.'));
  $publicUrl=rp_public_url($token);$smtp=qltk_smtp_read_config();$sent=0;$failed=0;$addresses=[];
  if(empty($smtp['email_enabled'])){
   $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_configured',public_link_email_error='SMTP chưa được bật; chưa gửi email link.' WHERE package_id=? AND recipient_kind='organization' AND public_link_email_status IN ('not_sent','failed','awaiting_public_link','not_configured')")->execute([$packageId]);
@@ -86,32 +86,32 @@ function rp_send_public_link_emails(PDO $db,int $packageId,int $actorId):array{
   }
  }
  $eventDetails='Email link thành công: '.$sent.'; lỗi: '.$failed.'; tổng địa chỉ đủ điều kiện: '.count($addresses).(empty($smtp['email_enabled'])?'; SMTP chưa bật.':'');
- try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_email_dispatch','released','released',?,?)")->execute([$packageId,$actorId,$eventDetails]);}catch(Throwable $e){error_log('[QLTK_PUBLIC_LINK_EMAIL_EVENT] '.$e->getMessage());}
+ try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_email_dispatch','released','released',?,?)")->execute([$packageId,$actorId,$eventDetails]);}catch(Throwable $e){error_log('[QLTK_PUBLIC_LINK_EMAIL_EVENT] '.qltk_t($e->getMessage()));}
  return ['sent'=>$sent,'failed'=>$failed,'total'=>count($addresses),'configured'=>!empty($smtp['email_enabled'])];
 }
 function rp_create_public_link_for_package(PDO $db,int $packageId,int $actorId):array{
  $q=$db->prepare("SELECT id,status,public_token_hash,package_code FROM design_release_packages WHERE id=? LIMIT 1");$q->execute([$packageId]);$pkg=$q->fetch();
- if(!$pkg||$pkg['status']!=='released')throw new RuntimeException('Chỉ gói đã phát hành mới được tạo link công khai.');
+ if(!$pkg||$pkg['status']!=='released')throw new RuntimeException(qltk_t('Chỉ gói đã phát hành mới được tạo link công khai.'));
  if(!empty($pkg['public_token_hash']))return ['created'=>false,'delivery'=>rp_send_public_link_emails($db,$packageId,$actorId)];
  $pendingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
- $pendingQ->execute([$packageId]);if((int)$pendingQ->fetchColumn()>0)throw new RuntimeException('Gói còn quyền chia sẻ OneDrive chưa hoàn tất; cần kiểm tra trước khi tạo link.');
+ $pendingQ->execute([$packageId]);if((int)$pendingQ->fetchColumn()>0)throw new RuntimeException(qltk_t('Gói còn quyền chia sẻ OneDrive chưa hoàn tất; cần kiểm tra trước khi tạo link.'));
  require_once __DIR__.'/onedrive_lib.php';
  $od=qltk_od_token(qltk_od_read());
  $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
- $filesQ->execute([$packageId]);$files=$filesQ->fetchAll();if(!$files)throw new RuntimeException('Gói chưa có tệp snapshot để chia sẻ.');
+ $filesQ->execute([$packageId]);$files=$filesQ->fetchAll();if(!$files)throw new RuntimeException(qltk_t('Gói chưa có tệp snapshot để chia sẻ.'));
  $created=[];$createdTokenHash='';$linkActivated=false;
  try{
   foreach($files as $file){
-   $driveId=trim((string)$file['onedrive_item_id']);if($driveId==='')throw new RuntimeException('Có tệp snapshot thiếu mã OneDrive.');
+   $driveId=trim((string)$file['onedrive_item_id']);if($driveId==='')throw new RuntimeException(qltk_t('Có tệp snapshot thiếu mã OneDrive.'));
    $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($driveId).'/createLink';
    $result=qltk_od_http($url,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],json_encode(['type'=>'view','scope'=>'anonymous'],JSON_UNESCAPED_SLASHES),'POST');
    $shareUrl=(string)($result['json']['link']['webUrl']??'');$permissionId=(string)($result['json']['id']??'');
-   if($shareUrl===''||strpos($shareUrl,'https://')!==0||$permissionId==='')throw new RuntimeException('Microsoft không trả về quyền chia sẻ ẩn danh hợp lệ.');
+   if($shareUrl===''||strpos($shareUrl,'https://')!==0||$permissionId==='')throw new RuntimeException(qltk_t('Microsoft không trả về quyền chia sẻ ẩn danh hợp lệ.'));
    $db->prepare('UPDATE design_release_package_item_files SET public_share_url=?,onedrive_permission_id=? WHERE id=?')->execute([$shareUrl,$permissionId,(int)$file['id']]);
    $created[]=['id'=>(int)$file['id'],'drive_id'=>$driveId,'permission_id'=>$permissionId];
   }
   $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$cipher=rp_public_encrypt($token);
-  $tokenUpdate=$db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL");$tokenUpdate->execute([$hash,$cipher,$packageId]);if($tokenUpdate->rowCount()!==1)throw new RuntimeException('Gói vừa được cấp link bởi thao tác khác; hãy tải lại trang.');$createdTokenHash=$hash;$linkActivated=true;
+  $tokenUpdate=$db->prepare("UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=?,public_link_created_at=NOW(),public_link_revoked_at=NULL WHERE id=? AND status='released' AND public_token_hash IS NULL");$tokenUpdate->execute([$hash,$cipher,$packageId]);if($tokenUpdate->rowCount()!==1)throw new RuntimeException(qltk_t('Gói vừa được cấp link bởi thao tác khác; hãy tải lại trang.'));$createdTokenHash=$hash;$linkActivated=true;
   $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$packageId]);
   $delivery=rp_send_public_link_emails($db,$packageId,$actorId);
   try{$db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'public_link_created','released','released',?,'Tự động tạo link public cho gói phát hành sau khi GĐB duyệt.')")->execute([$packageId,$actorId]);}catch(Throwable $eventError){error_log('[QLTK_UPDATE_LINK_EVENT] '.$eventError->getMessage());}
@@ -176,25 +176,25 @@ function rp_update_source_package_id(PDO $db,int $packageId):int{
 }
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals((string)($_SESSION['release_package_csrf']??''),(string)($_POST['csrf']??'')))rp_fail('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!hash_equals((string)($_SESSION['release_package_csrf']??''),(string)($_POST['csrf']??'')))rp_fail(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
   $action=(string)($_POST['action']??'');
   if($action==='create_package'){
-   if(!$isAdmin&&!$isLead)rp_fail('Chỉ Chủ nhiệm dự án hoặc Admin được tạo gói phát hành.');
-   $pid=(int)($_POST['project_id']??0);if($pid<1||!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bạn không được phân công Chủ nhiệm dự án này.');
+   if(!$isAdmin&&!$isLead)rp_fail(qltk_t('Chỉ Chủ nhiệm dự án hoặc Admin được tạo gói phát hành.'));
+   $pid=(int)($_POST['project_id']??0);if($pid<1||!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Bạn không được phân công Chủ nhiệm dự án này.'));
    $title=trim((string)($_POST['title']??''));$purposeGroup=(string)($_POST['purpose_group']??'internal');$purpose=$purposeGroup==='internal'?'coordination_internal':(string)($_POST['external_purpose']??'');
    $disciplineIds=$_POST['package_discipline_ids']??[];if(!is_array($disciplineIds))$disciplineIds=[];
    $disciplineIds=array_values(array_unique(array_filter(array_map('intval',$disciplineIds),static function($v){return $v>0;})));
-   if($title===''||!isset($purposeLabels[$purpose])||!$disciplineIds)rp_fail('Hãy nhập tên gói, mục đích và thêm ít nhất một bộ môn tham gia.');
+   if($title===''||!isset($purposeLabels[$purpose])||!$disciplineIds)rp_fail(qltk_t('Hãy nhập tên gói, mục đích và thêm ít nhất một bộ môn tham gia.'));
    $rpCreateStep='kiểm tra các bộ môn tham gia';$validDisciplines=[];$dq=$db->prepare('SELECT d.id,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');
-   foreach($disciplineIds as $did){$dq->execute([$did,$pid]);$drow=$dq->fetch();if(!$drow)rp_fail('Có bộ môn chưa được xác nhận trong cấu trúc Project/WBS.');$validDisciplines[]=$drow;}
+   foreach($disciplineIds as $did){$dq->execute([$did,$pid]);$drow=$dq->fetch();if(!$drow)rp_fail(qltk_t('Có bộ môn chưa được xác nhận trong cấu trúc Project/WBS.'));$validDisciplines[]=$drow;}
    $disciplineIds=array_map(static function($d){return (int)$d['id'];},$validDisciplines);$disciplineId=$disciplineIds[0];$discipline=$validDisciplines[0];
    $areaId=(int)($_POST['project_area_id']??0);$buildingId=(int)($_POST['project_building_id']??0);$stageId=(int)($_POST['project_stage_id']??0);
-   if($areaId){$rpCreateStep='kiểm tra khu vực WBS';$q=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$pid]);if(!$q->fetchColumn())rp_fail('Khu vực không thuộc Project.');}
-   if($buildingId){$rpCreateStep='kiểm tra công trình WBS';$q=$db->prepare('SELECT id,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$pid]);$b=$q->fetch();if(!$b)rp_fail('Công trình không thuộc Project.');if($areaId&&(int)$b['area_id']!==$areaId)rp_fail('Công trình không thuộc khu vực đã chọn.');}
-   if($stageId){$rpCreateStep='kiểm tra giai đoạn WBS';$q=$db->prepare("SELECT id FROM project_stages WHERE id=? AND project_id=? AND active=1");$q->execute([$stageId,$pid]);if(!$q->fetchColumn())rp_fail('Giai đoạn không thuộc Project hoặc đã ngừng sử dụng.');}
+   if($areaId){$rpCreateStep='kiểm tra khu vực WBS';$q=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$q->execute([$areaId,$pid]);if(!$q->fetchColumn())rp_fail(qltk_t('Khu vực không thuộc Project.'));}
+   if($buildingId){$rpCreateStep='kiểm tra công trình WBS';$q=$db->prepare('SELECT id,area_id FROM project_buildings WHERE id=? AND project_id=?');$q->execute([$buildingId,$pid]);$b=$q->fetch();if(!$b)rp_fail(qltk_t('Công trình không thuộc Project.'));if($areaId&&(int)$b['area_id']!==$areaId)rp_fail(qltk_t('Công trình không thuộc khu vực đã chọn.'));}
+   if($stageId){$rpCreateStep='kiểm tra giai đoạn WBS';$q=$db->prepare("SELECT id FROM project_stages WHERE id=? AND project_id=? AND active=1");$q->execute([$stageId,$pid]);if(!$q->fetchColumn())rp_fail(qltk_t('Giai đoạn không thuộc Project hoặc đã ngừng sử dụng.'));}
    $designStage='';if($stageId){$stageQ=$db->prepare('SELECT stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$stageQ->execute([$stageId,$pid]);$designStage=(string)$stageQ->fetchColumn();}else{$designStage='Toàn bộ giai đoạn';}
-   $scope=trim((string)($_POST['scope_description']??''));$basis='';$consultantId=null;$packageVersion=trim((string)($_POST['package_version']??'v1'));if($packageVersion==='')$packageVersion='v1';if(strlen($packageVersion)>40)rp_fail('Phiên bản gói tối đa 40 ký tự.');
-   $implementation=(string)($_POST['implementation_status']??'not_issued');$allowedImplementation=['not_issued','tendering','tendered','contracted','under_construction','completed'];if(!in_array($implementation,$allowedImplementation,true))rp_fail('Trạng thái triển khai không hợp lệ.');
+   $scope=trim((string)($_POST['scope_description']??''));$basis='';$consultantId=null;$packageVersion=trim((string)($_POST['package_version']??'v1'));if($packageVersion==='')$packageVersion='v1';if(strlen($packageVersion)>40)rp_fail(qltk_t('Phiên bản gói tối đa 40 ký tự.'));
+   $implementation=(string)($_POST['implementation_status']??'not_issued');$allowedImplementation=['not_issued','tendering','tendered','contracted','under_construction','completed'];if(!in_array($implementation,$allowedImplementation,true))rp_fail(qltk_t('Trạng thái triển khai không hợp lệ.'));
    $recipientName='';
    $recipientDisciplines=$_POST['recipient_discipline_ids']??[];
    if(!is_array($recipientDisciplines))$recipientDisciplines=[];
@@ -204,23 +204,23 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $recipientUnitIds=array_values(array_unique(array_filter(array_map('intval',$recipientUnitIds),static function($v){return $v>0;})));
    $externalRecipients=[];
    if($purpose==='coordination_internal'){
-    if(!$recipientDisciplines)rp_fail('Hãy chọn ít nhất một bộ môn nhận phối hợp.');
+    if(!$recipientDisciplines)rp_fail(qltk_t('Hãy chọn ít nhất một bộ môn nhận phối hợp.'));
     $validRecipientIds=[];
     $rpCreateStep='kiểm tra bộ môn nhận';$rq=$db->prepare('SELECT d.id FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE d.id=? AND pd.project_id=? AND d.active=1');
     foreach($recipientDisciplines as $recipientDiscipline){
-     if(in_array($recipientDiscipline,$disciplineIds,true))rp_fail('Bộ môn đã tham gia tạo gói không thể đồng thời là bộ môn nhận phối hợp.');
-     $rq->execute([$recipientDiscipline,$pid]);if(!$rq->fetchColumn())rp_fail('Có bộ môn nhận chưa được xác nhận trong cấu trúc Project.');
+     if(in_array($recipientDiscipline,$disciplineIds,true))rp_fail(qltk_t('Bộ môn đã tham gia tạo gói không thể đồng thời là bộ môn nhận phối hợp.'));
+     $rq->execute([$recipientDiscipline,$pid]);if(!$rq->fetchColumn())rp_fail(qltk_t('Có bộ môn nhận chưa được xác nhận trong cấu trúc Project.'));
      $validRecipientIds[]=$recipientDiscipline;
     }
     $recipientDisciplines=$validRecipientIds;
    }else{
-    if(!$recipientUnitIds)rp_fail('Hãy chọn ít nhất một Ban/đơn vị nhận từ Project Directory.');
+    if(!$recipientUnitIds)rp_fail(qltk_t('Hãy chọn ít nhất một Ban/đơn vị nhận từ Project Directory.'));
     $unitQ=$db->prepare("SELECT id,unit_name FROM project_directory_units WHERE id=? AND project_id=? AND unit_kind='external' AND active=1");
     $memberQ=$db->prepare("SELECT id,display_name,email,phone,role_title FROM project_directory_members WHERE project_id=? AND unit_id=? AND user_id IS NULL AND active=1 AND TRIM(email)<>'' ORDER BY display_name,id");
     $unitNames=[];
     foreach($recipientUnitIds as $unitId){
      $unitQ->execute([$unitId,$pid]);$unit=$unitQ->fetch();
-     if(!$unit)rp_fail('Có Ban/đơn vị nhận không hợp lệ, không thuộc Project hoặc đã ngừng hoạt động.');
+     if(!$unit)rp_fail(qltk_t('Có Ban/đơn vị nhận không hợp lệ, không thuộc Project hoặc đã ngừng hoạt động.'));
      $memberQ->execute([$pid,$unitId]);$members=$memberQ->fetchAll();$validMembers=[];
      foreach($members as $member){if(filter_var((string)$member['email'],FILTER_VALIDATE_EMAIL))$validMembers[]=$member;}
      if(!$validMembers)rp_fail('Ban/đơn vị '.(string)$unit['unit_name'].' chưa có đầu mối đang hoạt động với email hợp lệ trong Project Directory.');
@@ -252,18 +252,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->commit();$_SESSION['release_package_notice']='Đã tạo gói '.$code.'. Chuyên viên bộ môn '.$discipline['name'].' có thể bổ sung hồ sơ.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$newId);exit;
   }
   $pid=(int)($_POST['project_id']??0);$id=(int)($_POST['package_id']??0);
-  $q=$db->prepare('SELECT * FROM design_release_packages WHERE id=? AND project_id=?');$q->execute([$id,$pid]);$pkg=$q->fetch();if(!$pkg)rp_fail('Không tìm thấy gói phát hành.');
-  if(!rp_can_project($db,$userId,$isAdmin,$isDirector,$pid))rp_fail('Bạn không được truy cập Project này.');
+  $q=$db->prepare('SELECT * FROM design_release_packages WHERE id=? AND project_id=?');$q->execute([$id,$pid]);$pkg=$q->fetch();if(!$pkg)rp_fail(qltk_t('Không tìm thấy gói phát hành.'));
+  if(!rp_can_project($db,$userId,$isAdmin,$isDirector,$pid))rp_fail(qltk_t('Bạn không được truy cập Project này.'));
   if($action==='create_update_draft'){
-   if($pkg['status']!=='released')rp_fail('Chỉ tạo gói cập nhật từ gói đã phát hành.');
+   if($pkg['status']!=='released')rp_fail(qltk_t('Chỉ tạo gói cập nhật từ gói đã phát hành.'));
    $proposalApproved=($pkg['update_proposal_status']??'')==='approved';
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!($isDirector&&$proposalApproved))rp_fail('Chỉ CNDA/QLTK được khởi tạo gói cập nhật sau khi đề xuất đã được phê duyệt; chuyên viên mở gói cập nhật đã tạo để xử lý bộ môn.');
-   $sourceMetaQ=$db->prepare("SELECT rp.*,d.name issuing_discipline,COALESCE(pc.consultant_name,'') consultant_name FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id LEFT JOIN project_consultants pc ON pc.id=rp.project_consultant_id WHERE rp.id=? AND rp.project_id=?");$sourceMetaQ->execute([$id,$pid]);$pkg=$sourceMetaQ->fetch();if(!$pkg)rp_fail('Không đọc được thông tin gói nguồn.');
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!($isDirector&&$proposalApproved))rp_fail(qltk_t('Chỉ CNDA/QLTK được khởi tạo gói cập nhật sau khi đề xuất đã được phê duyệt; chuyên viên mở gói cập nhật đã tạo để xử lý bộ môn.'));
+   $sourceMetaQ=$db->prepare("SELECT rp.*,d.name issuing_discipline,COALESCE(pc.consultant_name,'') consultant_name FROM design_release_packages rp JOIN disciplines d ON d.id=rp.issuing_discipline_id LEFT JOIN project_consultants pc ON pc.id=rp.project_consultant_id WHERE rp.id=? AND rp.project_id=?");$sourceMetaQ->execute([$id,$pid]);$pkg=$sourceMetaQ->fetch();if(!$pkg)rp_fail(qltk_t('Không đọc được thông tin gói nguồn.'));
    $db->beginTransaction();
    $lock=$db->prepare('SELECT id,status,update_proposal_status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
    $lock->execute([$id,$pid]);$locked=$lock->fetch();
-   if(!$locked||$locked['status']!=='released')rp_fail('Gói nguồn không còn ở trạng thái đã phát hành.');
-   if($isDirector&&($locked['update_proposal_status']??'')!=='approved')rp_fail('GĐB chỉ được khởi tạo gói cập nhật sau khi đề xuất cập nhật đã được phê duyệt đầy đủ.');
+   if(!$locked||$locked['status']!=='released')rp_fail(qltk_t('Gói nguồn không còn ở trạng thái đã phát hành.'));
+   if($isDirector&&($locked['update_proposal_status']??'')!=='approved')rp_fail(qltk_t('GĐB chỉ được khởi tạo gói cập nhật sau khi đề xuất cập nhật đã được phê duyệt đầy đủ.'));
    $existingQ=$db->prepare("SELECT rp.id update_package_id,rp.status FROM design_release_package_references pr JOIN design_release_packages rp ON rp.id=pr.package_id WHERE pr.referenced_package_id=? AND pr.relationship_note LIKE 'Gói nguồn được cập nhật%' AND rp.status IN ('draft','returned_to_specialist','pending_lead','pending_director','approved_for_release') ORDER BY rp.id DESC LIMIT 1");
    $existingQ->execute([$id]);$existing=$existingQ->fetch();
    if($existing&&$existing['update_package_id']){
@@ -282,8 +282,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
       ORDER BY a.id");
    $assessQ->execute([$id]);$updates=$assessQ->fetchAll();$isUpdateLead=rp_can_lead($db,$userId,$isAdmin,$pid)||($isDirector&&$proposalApproved);
    if(!$isAdmin&&!$isUpdateLead){$assignedQ=$db->prepare("SELECT discipline_id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND active=1");$assignedQ->execute([$userId,$pid]);$assignedIds=array_map('intval',$assignedQ->fetchAll(PDO::FETCH_COLUMN));$updates=array_values(array_filter($updates,static function($u)use($assignedIds){return in_array((int)$u['discipline_id'],$assignedIds,true);}));}
-   if(!$updates)rp_fail('Bộ môn bạn được phân công chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT. Nếu bộ môn khác đã tạo gói cập nhật, hãy mở gói cập nhật hiện có để xác nhận phần của mình.');
-   foreach($updates as $u){if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$u['discipline_id'])&&!$isUpdateLead)rp_fail('Bạn không có quyền xử lý bản vẽ thuộc bộ môn '.$u['snapshot_discipline'].'.');$validQ=$db->prepare("SELECT id FROM document_files WHERE id=? AND document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved')");$validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.');}
+   if(!$updates)rp_fail(qltk_t('Bộ môn bạn được phân công chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT. Nếu bộ môn khác đã tạo gói cập nhật, hãy mở gói cập nhật hiện có để xác nhận phần của mình.'));
+   foreach($updates as $u){if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$u['discipline_id'])&&!$isUpdateLead)rp_fail('Bạn không có quyền xử lý bản vẽ thuộc bộ môn '.$u['snapshot_discipline'].'.');$validQ=$db->prepare("SELECT id FROM document_files WHERE id=? AND document_id=? AND is_current=1 AND review_status IN ('approved','legacy_approved')");$validQ->execute([(int)$u['current_file_id'],(int)$u['document_id']]);if(!$validQ->fetchColumn())rp_fail(qltk_t('Có bản vẽ không còn là CURRENT mới nhất. Hãy tải lại danh sách đánh giá.'));}
    $sourceVersion=trim((string)($pkg['package_version']??'v1'));if($sourceVersion==='')$sourceVersion='v1';
    $newVersion=preg_match('/^v([0-9]+)$/i',$sourceVersion,$versionMatch)?'v'.((int)$versionMatch[1]+1):substr($sourceVersion.'-C1',0,40);
    $newTitle=trim((string)$pkg['title']).' – Cập nhật';
@@ -344,19 +344,19 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   if($action==='request_cancel'){
    $reason=trim((string)($_POST['cancel_reason']??''));
-   if($reason==='')rp_fail('Bắt buộc ghi lý do đề xuất hủy gói.');
-   if(strlen($reason)>5000)rp_fail('Lý do đề xuất hủy tối đa 5.000 ký tự.');
+   if($reason==='')rp_fail(qltk_t('Bắt buộc ghi lý do đề xuất hủy gói.'));
+   if(strlen($reason)>5000)rp_fail(qltk_t('Lý do đề xuất hủy tối đa 5.000 ký tự.'));
    $isAssignedSpecialist=rp_can_package_specialist($db,$userId,false,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']));
    $isAssignedLead=rp_can_lead($db,$userId,false,$pid);
-   if(!$isAssignedSpecialist&&!$isAssignedLead)rp_fail('Chỉ Chuyên viên được phân công hoặc Chủ nhiệm dự án mới được đề xuất hủy gói.');
+   if(!$isAssignedSpecialist&&!$isAssignedLead)rp_fail(qltk_t('Chỉ Chuyên viên được phân công hoặc Chủ nhiệm dự án mới được đề xuất hủy gói.'));
    $db->beginTransaction();
    $lockQ=$db->prepare('SELECT status,package_code,title FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE');
    $lockQ->execute([$id,$pid]);$lockedPackage=$lockQ->fetch();
-   if(!$lockedPackage)rp_fail('Không tìm thấy gói phát hành.');
+   if(!$lockedPackage)rp_fail(qltk_t('Không tìm thấy gói phát hành.'));
    $cancellableStatuses=['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'];
-   if(!in_array($lockedPackage['status'],$cancellableStatuses,true))rp_fail('Gói đã phát hành, đã hủy hoặc đã khóa nên không thể đề xuất hủy.');
+   if(!in_array($lockedPackage['status'],$cancellableStatuses,true))rp_fail(qltk_t('Gói đã phát hành, đã hủy hoặc đã khóa nên không thể đề xuất hủy.'));
    $pendingQ=$db->prepare("SELECT id FROM design_release_package_cancellations WHERE package_id=? AND status='pending' LIMIT 1");
-   $pendingQ->execute([$id]);if($pendingQ->fetchColumn())rp_fail('Gói đã có đề xuất hủy đang chờ duyệt.');
+   $pendingQ->execute([$id]);if($pendingQ->fetchColumn())rp_fail(qltk_t('Gói đã có đề xuất hủy đang chờ duyệt.'));
    $insert=$db->prepare("INSERT INTO design_release_package_cancellations(package_id,requested_by,reason,status) VALUES(?,?,?,'pending')");
    $insert->execute([$id,$userId,$reason]);$cancelId=(int)$db->lastInsertId();
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'cancellation_requested',?,?,?,?)")
@@ -380,27 +380,27 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='decide_cancel'){
    $cancelId=(int)($_POST['cancellation_id']??0);$decision=(string)($_POST['decision']??'');
    $reviewComment=trim((string)($_POST['cancel_review_comment']??''));
-   if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định hủy gói không hợp lệ.');
-   if($decision==='rejected'&&$reviewComment==='')rp_fail('Khi từ chối đề xuất hủy, bắt buộc ghi lý do.');
+   if(!in_array($decision,['approved','rejected'],true))rp_fail(qltk_t('Quyết định hủy gói không hợp lệ.'));
+   if($decision==='rejected'&&$reviewComment==='')rp_fail(qltk_t('Khi từ chối đề xuất hủy, bắt buộc ghi lý do.'));
    $db->beginTransaction();
    $cancelQ=$db->prepare("SELECT c.*,rp.status package_status,rp.package_code,rp.title,rp.created_by FROM design_release_package_cancellations c JOIN design_release_packages rp ON rp.id=c.package_id WHERE c.id=? AND c.package_id=? FOR UPDATE");
    $cancelQ->execute([$cancelId,$id]);$cancel=$cancelQ->fetch();
-   if(!$cancel||$cancel['status']!=='pending')rp_fail('Đề xuất hủy không còn ở trạng thái chờ duyệt.');
+   if(!$cancel||$cancel['status']!=='pending')rp_fail(qltk_t('Đề xuất hủy không còn ở trạng thái chờ duyệt.'));
    if(in_array($cancel['package_status'],['pending_director','approved_for_release'],true)){
-    if(!$isDirector)rp_fail('Gói đã chuyển tới cấp GĐB; chỉ GĐB được quyết định đề xuất hủy.');
+    if(!$isDirector)rp_fail(qltk_t('Gói đã chuyển tới cấp GĐB; chỉ GĐB được quyết định đề xuất hủy.'));
     $reviewLevel='director';
    }else{
-    if(!rp_can_lead($db,$userId,false,$pid))rp_fail('Gói chưa chuyển tới GĐB; chỉ Chủ nhiệm dự án được quyết định đề xuất hủy.');
+    if(!rp_can_lead($db,$userId,false,$pid))rp_fail(qltk_t('Gói chưa chuyển tới GĐB; chỉ Chủ nhiệm dự án được quyết định đề xuất hủy.'));
     $reviewLevel='lead';
    }
-   if(!in_array($cancel['package_status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'],true))rp_fail('Gói đã phát hành/khóa nên không thể hủy.');
+   if(!in_array($cancel['package_status'],['draft','returned_to_specialist','pending_lead','pending_director','approved_for_release'],true))rp_fail(qltk_t('Gói đã phát hành/khóa nên không thể hủy.'));
    $nextStatus=$decision==='approved'?'cancelled':$cancel['package_status'];
    $db->prepare("UPDATE design_release_package_cancellations SET status=?,reviewed_by=?,reviewed_at=NOW(),review_comment=? WHERE id=? AND status='pending'")
       ->execute([$decision,$userId,$reviewComment,$cancelId]);
    if($decision==='approved'){
     $update=$db->prepare("UPDATE design_release_packages SET status='cancelled' WHERE id=? AND status=?");
     $update->execute([$id,$cancel['package_status']]);
-    if($update->rowCount()!==1)rp_fail('Trạng thái gói đã thay đổi. Hãy tải lại và kiểm tra trước khi quyết định.');
+    if($update->rowCount()!==1)rp_fail(qltk_t('Trạng thái gói đã thay đổi. Hãy tải lại và kiểm tra trước khi quyết định.'));
    }
    $eventDetails=($decision==='approved'?'Đã duyệt hủy. ':'Từ chối đề xuất hủy. ').'Lý do đề xuất: '.$cancel['reason'].($reviewComment!==''?' · Ý kiến duyệt: '.$reviewComment:'');
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,?,?,?,?,?)")
@@ -416,14 +416,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   $pendingCancelCheck=$db->prepare("SELECT id FROM design_release_package_cancellations WHERE package_id=? AND status='pending' LIMIT 1");
-  $pendingCancelCheck->execute([$id]);if($pendingCancelCheck->fetchColumn())rp_fail('Gói đang chờ duyệt đề xuất hủy; tạm thời không thể thực hiện thao tác khác.');
+  $pendingCancelCheck->execute([$id]);if($pendingCancelCheck->fetchColumn())rp_fail(qltk_t('Gói đang chờ duyệt đề xuất hủy; tạm thời không thể thực hiện thao tác khác.'));
   $editable=in_array($pkg['status'],['draft','returned_to_specialist'],true);
   if($action==='update_implementation'){
-   if($pkg['purpose']!=='coordination_internal')rp_fail('Trạng thái triển khai theo dõi tại gói phối hợp nội bộ.');
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Chỉ Chủ nhiệm dự án hoặc Admin được cập nhật trạng thái triển khai.');
-   if($pkg['status']!=='released')rp_fail('Chỉ cập nhật trạng thái triển khai sau khi gói đã phát hành.');
+   if($pkg['purpose']!=='coordination_internal')rp_fail(qltk_t('Trạng thái triển khai theo dõi tại gói phối hợp nội bộ.'));
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Chỉ Chủ nhiệm dự án hoặc Admin được cập nhật trạng thái triển khai.'));
+   if($pkg['status']!=='released')rp_fail(qltk_t('Chỉ cập nhật trạng thái triển khai sau khi gói đã phát hành.'));
    $implementation=(string)($_POST['implementation_status']??'');$allowed=['not_issued','tendering','tendered','contracted','under_construction','completed'];
-   if(!in_array($implementation,$allowed,true))rp_fail('Trạng thái triển khai không hợp lệ.');
+   if(!in_array($implementation,$allowed,true))rp_fail(qltk_t('Trạng thái triển khai không hợp lệ.'));
    $implementationNote=trim((string)($_POST['implementation_notes']??''));
    $db->prepare('UPDATE design_release_packages SET implementation_status=?,implementation_notes=? WHERE id=?')->execute([$implementation,$implementationNote,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'implementation_updated',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,$implementation.' · '.$implementationNote]);
@@ -431,9 +431,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='add_package_references'){
-   if(!$editable)rp_fail('Gói đã trình duyệt hoặc phát hành, không thể thay đổi tham chiếu.');
-   if(!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id'])))rp_fail('Chỉ Chuyên viên thuộc bộ môn tham gia gói mới được bổ sung gói tham chiếu.');
-   $selected=$_POST['reference_package_ids']??[];if(!is_array($selected)||!$selected)rp_fail('Hãy chọn ít nhất một gói phát hành đã phát hành.');
+   if(!$editable)rp_fail(qltk_t('Gói đã trình duyệt hoặc phát hành, không thể thay đổi tham chiếu.'));
+   if(!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id'])))rp_fail(qltk_t('Chỉ Chuyên viên thuộc bộ môn tham gia gói mới được bổ sung gói tham chiếu.'));
+   $selected=$_POST['reference_package_ids']??[];if(!is_array($selected)||!$selected)rp_fail(qltk_t('Hãy chọn ít nhất một gói phát hành đã phát hành.'));
    $added=0;
    foreach(array_unique(array_map('intval',$selected)) as $refPackageId){
     if($refPackageId<1||$refPackageId===$id)continue;
@@ -448,14 +448,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $ins->execute([$id,$refPackageId,$refPackage['package_code'],$refPackage['title'],$refPackage['package_version']??'v1',$refPackage['snapshot_consultant'],$refPackage['purpose'],$refPackage['issuing_discipline'],$refPackage['design_stage'],$refPackage['scope_description'],$refPackage['basis_notes'],$refPackage['released_at'],$snapshotJson,trim((string)($_POST['package_reference_note_'.$refPackageId]??$_POST['package_reference_note']??''))]);
     if($ins->rowCount()>0)$added++;
    }
-   if($added<1)rp_fail('Không có gói tham chiếu hợp lệ mới được thêm. Chỉ chọn gói đã phát hành trong cùng Project và phạm vi WBS phù hợp.');
+   if($added<1)rp_fail(qltk_t('Không có gói tham chiếu hợp lệ mới được thêm. Chỉ chọn gói đã phát hành trong cùng Project và phạm vi WBS phù hợp.'));
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'package_reference_added',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Bổ sung '.$added.' gói phát hành tham chiếu']);
    $_SESSION['release_package_notice']='Đã lưu '.$added.' gói phát hành tham chiếu cùng snapshot danh mục hồ sơ.';
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='remove_package_reference'){
-   if(!$editable)rp_fail('Gói đã trình duyệt hoặc phát hành, không thể thay đổi tham chiếu.');
-   if(!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']))&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bạn không có quyền bỏ gói tham chiếu.');
+   if(!$editable)rp_fail(qltk_t('Gói đã trình duyệt hoặc phát hành, không thể thay đổi tham chiếu.'));
+   if(!rp_can_package_specialist($db,$userId,$isAdmin,$pid,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']))&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Bạn không có quyền bỏ gói tham chiếu.'));
    $referenceId=(int)($_POST['reference_id']??0);
    $db->prepare('DELETE FROM design_release_package_references WHERE id=? AND package_id=?')->execute([$referenceId,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'package_reference_removed',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Loại bỏ gói tham chiếu #'.$referenceId]);
@@ -464,14 +464,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   if($action==='decide_update_discipline'){
    $sourcePackageId=rp_update_source_package_id($db,$id);
-   if(!$editable||!$sourcePackageId)rp_fail('Chỉ gói nháp cập nhật mới có bước xác nhận này.');
+   if(!$editable||!$sourcePackageId)rp_fail(qltk_t('Chỉ gói nháp cập nhật mới có bước xác nhận này.'));
    $did=(int)($_POST['discipline_id']??0);$decision=(string)($_POST['update_decision']??'');$expectedDays=(int)($_POST['expected_days']??0);$decisionNotes=trim((string)($_POST['decision_notes']??''));
-   if(!in_array($decision,['needs_update','not_needed'],true))rp_fail('Lựa chọn cập nhật bộ môn không hợp lệ.');
-   if($decision==='needs_update'&&($expectedDays<1||$expectedDays>365))rp_fail('Khi chọn CẦN CẬP NHẬT, hãy nhập thời gian dự kiến từ 1 đến 365 ngày.');
-   if(strlen($decisionNotes)>2000)rp_fail('Ghi chú phạm vi cập nhật tối đa 2.000 ký tự.');
-   if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail('Bạn chỉ được xác nhận bộ môn được phân công.');
-   $db->beginTransaction();$packageLock=$db->prepare("SELECT status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE");$packageLock->execute([$id,$pid]);$lockedPackageStatus=$packageLock->fetchColumn();if(!in_array($lockedPackageStatus,['draft','returned_to_specialist'],true))rp_fail('Gói vừa chuyển bước duyệt; hãy tải lại trang.');$lock=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE");$lock->execute([$id,$did]);$progressStatus=$lock->fetchColumn();
-   if($progressStatus===false||$progressStatus==='completed')rp_fail('Phần bộ môn đã hoàn thành hoặc không còn chờ xác nhận.');
+   if(!in_array($decision,['needs_update','not_needed'],true))rp_fail(qltk_t('Lựa chọn cập nhật bộ môn không hợp lệ.'));
+   if($decision==='needs_update'&&($expectedDays<1||$expectedDays>365))rp_fail(qltk_t('Khi chọn CẦN CẬP NHẬT, hãy nhập thời gian dự kiến từ 1 đến 365 ngày.'));
+   if(strlen($decisionNotes)>2000)rp_fail(qltk_t('Ghi chú phạm vi cập nhật tối đa 2.000 ký tự.'));
+   if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail(qltk_t('Bạn chỉ được xác nhận bộ môn được phân công.'));
+   $db->beginTransaction();$packageLock=$db->prepare("SELECT status FROM design_release_packages WHERE id=? AND project_id=? FOR UPDATE");$packageLock->execute([$id,$pid]);$lockedPackageStatus=$packageLock->fetchColumn();if(!in_array($lockedPackageStatus,['draft','returned_to_specialist'],true))rp_fail(qltk_t('Gói vừa chuyển bước duyệt; hãy tải lại trang.'));$lock=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE");$lock->execute([$id,$did]);$progressStatus=$lock->fetchColumn();
+   if($progressStatus===false||$progressStatus==='completed')rp_fail(qltk_t('Phần bộ môn đã hoàn thành hoặc không còn chờ xác nhận.'));
    $done=$decision==='not_needed';
    $db->prepare("UPDATE design_release_package_discipline_progress SET update_decision=?,status=?,completed_by=?,completed_at=?,decision_by=?,decision_at=NOW(),expected_days=?,decision_notes=? WHERE package_id=? AND discipline_id=?")->execute([$decision,$done?'completed':'pending',$done?$userId:null,$done?date('Y-m-d H:i:s'):null,$userId,$done?null:$expectedDays,$decisionNotes,$id,$did]);
    if($done)$db->prepare("UPDATE design_release_update_assessments SET status='not_needed',decision_at=NOW() WHERE package_id=? AND discipline_id=? AND status='needs_update' AND (update_package_id IS NULL OR update_package_id=?)")->execute([$sourcePackageId,$did,$id]);
@@ -487,19 +487,19 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='complete_discipline'){
-   if(!$editable)rp_fail('Gói đã chuyển sang bước duyệt; không thể xác nhận bộ môn.');
+   if(!$editable)rp_fail(qltk_t('Gói đã chuyển sang bước duyệt; không thể xác nhận bộ môn.'));
    $did=(int)($_POST['discipline_id']??0);$packageDisciplineIds=rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']);
-   if(!in_array($did,$packageDisciplineIds,true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail('Bạn chỉ được hoàn thành phần bộ môn được phân công trong gói.');
+   if(!in_array($did,$packageDisciplineIds,true)||!rp_can_specialist($db,$userId,$isAdmin,$pid,$did))rp_fail(qltk_t('Bạn chỉ được hoàn thành phần bộ môn được phân công trong gói.'));
    $updateSourceId=rp_update_source_package_id($db,$id);
    if($updateSourceId){
     $decisionQ=$db->prepare("SELECT update_decision FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$decisionQ->execute([$id,$did]);
-    if($decisionQ->fetchColumn()!=='needs_update')rp_fail('Bộ môn cần xác nhận CẦN CẬP NHẬT trước khi hoàn thành phần hồ sơ.');
+    if($decisionQ->fetchColumn()!=='needs_update')rp_fail(qltk_t('Bộ môn cần xác nhận CẦN CẬP NHẬT trước khi hoàn thành phần hồ sơ.'));
     $pendingAssessQ=$db->prepare("SELECT COUNT(*) FROM design_release_update_assessments a JOIN design_release_package_items oi ON oi.id=a.package_item_id AND oi.package_id=a.package_id JOIN document_files nf ON nf.id=a.new_document_file_id LEFT JOIN design_release_package_items ni ON ni.package_id=? AND ni.document_id=oi.document_id WHERE a.package_id=? AND a.discipline_id=? AND a.status='needs_update' AND (ni.id IS NULL OR ni.document_file_id<>a.new_document_file_id OR nf.is_current<>1 OR nf.review_status NOT IN ('approved','legacy_approved'))");
-    $pendingAssessQ->execute([$id,$updateSourceId,$did]);if((int)$pendingAssessQ->fetchColumn()>0)rp_fail('Bộ môn còn bản vẽ đã đánh giá CẦN CẬP NHẬT nhưng chưa thay bằng đúng phiên bản CURRENT mới nhất.');
+    $pendingAssessQ->execute([$id,$updateSourceId,$did]);if((int)$pendingAssessQ->fetchColumn()>0)rp_fail(qltk_t('Bộ môn còn bản vẽ đã đánh giá CẦN CẬP NHẬT nhưng chưa thay bằng đúng phiên bản CURRENT mới nhất.'));
     $changedQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_items ni JOIN documents nd ON nd.id=ni.document_id WHERE ni.package_id=? AND nd.discipline_id=? AND (NOT EXISTS(SELECT 1 FROM design_release_package_items oi WHERE oi.package_id=? AND oi.document_id=ni.document_id) OR ni.document_file_id<>(SELECT oi.document_file_id FROM design_release_package_items oi WHERE oi.package_id=? AND oi.document_id=ni.document_id LIMIT 1))");
-    $changedQ->execute([$id,$did,$updateSourceId,$updateSourceId]);if((int)$changedQ->fetchColumn()<1)rp_fail('Bạn đã chọn CẦN CẬP NHẬT nhưng chưa thay thế/bổ sung bản vẽ CURRENT nào.');
+    $changedQ->execute([$id,$did,$updateSourceId,$updateSourceId]);if((int)$changedQ->fetchColumn()<1)rp_fail(qltk_t('Bạn đã chọn CẦN CẬP NHẬT nhưng chưa thay thế/bổ sung bản vẽ CURRENT nào.'));
    }
-   $db->beginTransaction();$lockPackage=$db->prepare("SELECT id FROM design_release_packages WHERE id=? AND project_id=? AND status IN ('draft','returned_to_specialist') FOR UPDATE");$lockPackage->execute([$id,$pid]);if(!$lockPackage->fetchColumn())rp_fail('Gói vừa thay đổi trạng thái; hãy tải lại trang.');$progressLock=$db->prepare('SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE');$progressLock->execute([$id,$did]);$currentProgress=$progressLock->fetchColumn();if($currentProgress===false)rp_fail('Không tìm thấy trạng thái bộ môn trong gói.');if($currentProgress==='completed')rp_fail('Bộ môn này đã được xác nhận hoàn thành.');$db->prepare("UPDATE design_release_package_discipline_progress SET status='completed',completed_by=?,completed_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$userId,$id,$did]);
+   $db->beginTransaction();$lockPackage=$db->prepare("SELECT id FROM design_release_packages WHERE id=? AND project_id=? AND status IN ('draft','returned_to_specialist') FOR UPDATE");$lockPackage->execute([$id,$pid]);if(!$lockPackage->fetchColumn())rp_fail(qltk_t('Gói vừa thay đổi trạng thái; hãy tải lại trang.'));$progressLock=$db->prepare('SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=? FOR UPDATE');$progressLock->execute([$id,$did]);$currentProgress=$progressLock->fetchColumn();if($currentProgress===false)rp_fail(qltk_t('Không tìm thấy trạng thái bộ môn trong gói.'));if($currentProgress==='completed')rp_fail(qltk_t('Bộ môn này đã được xác nhận hoàn thành.'));$db->prepare("UPDATE design_release_package_discipline_progress SET status='completed',completed_by=?,completed_at=NOW() WHERE package_id=? AND discipline_id=?")->execute([$userId,$id,$did]);
    $nameQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$nameQ->execute([$did]);$disciplineName=(string)$nameQ->fetchColumn();
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'discipline_completed',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Đã hoàn thành phần bộ môn '.$disciplineName]);
    $remainingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_discipline_progress WHERE package_id=? AND status<>'completed'");$remainingQ->execute([$id]);$remaining=(int)$remainingQ->fetchColumn();
@@ -510,28 +510,28 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='reopen_discipline'){
-   if(!$editable||!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Chỉ CNDA được mở lại phần bộ môn khi gói còn ở trạng thái lập.');
-   $did=(int)($_POST['discipline_id']??0);if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true))rp_fail('Bộ môn không thuộc phạm vi gói.');
+   if(!$editable||!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Chỉ CNDA được mở lại phần bộ môn khi gói còn ở trạng thái lập.'));
+   $did=(int)($_POST['discipline_id']??0);if(!in_array($did,rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']),true))rp_fail(qltk_t('Bộ môn không thuộc phạm vi gói.'));
    $db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL,update_decision=NULL,decision_by=NULL,decision_at=NULL WHERE package_id=? AND discipline_id=?")->execute([$id,$did]);
    $nameQ=$db->prepare('SELECT name FROM disciplines WHERE id=?');$nameQ->execute([$did]);$dn=(string)$nameQ->fetchColumn();
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'discipline_reopened',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'CNDA mở lại phần bộ môn '.$dn]);
    $_SESSION['release_package_notice']='Đã mở lại phần bộ môn '.$dn.'.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='add_item'){
-   if(!$editable)rp_fail('Gói đã trình duyệt hoặc phát hành, không thể thay đổi thành phần.');
-   $packageDisciplineIds=rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']);if(!rp_can_package_specialist($db,$userId,$isAdmin,$pid,$packageDisciplineIds))rp_fail('Bạn chưa được phân công vào bộ môn nào thuộc phạm vi gói phát hành.');$updateSourceForAdd=rp_update_source_package_id($db,$id);
+   if(!$editable)rp_fail(qltk_t('Gói đã trình duyệt hoặc phát hành, không thể thay đổi thành phần.'));
+   $packageDisciplineIds=rp_package_discipline_ids($db,$id,(int)$pkg['issuing_discipline_id']);if(!rp_can_package_specialist($db,$userId,$isAdmin,$pid,$packageDisciplineIds))rp_fail(qltk_t('Bạn chưa được phân công vào bộ môn nào thuộc phạm vi gói phát hành.'));$updateSourceForAdd=rp_update_source_package_id($db,$id);
    $selectedFiles=$_POST['document_file_ids']??[];
    if(!is_array($selectedFiles)||!$selectedFiles){$legacyFileId=(int)($_POST['document_file_id']??0);$selectedFiles=$legacyFileId>0?[$legacyFileId]:[];}
    $selectedFiles=array_values(array_unique(array_filter(array_map('intval',$selectedFiles),static function($v){return $v>0;})));
-   if(!$selectedFiles)rp_fail('Hãy chọn ít nhất một hồ sơ CURRENT để bổ sung.');
-   if(count($selectedFiles)>200)rp_fail('Mỗi lần bổ sung tối đa 200 hồ sơ.');
+   if(!$selectedFiles)rp_fail(qltk_t('Hãy chọn ít nhất một hồ sơ CURRENT để bổ sung.'));
+   if(count($selectedFiles)>200)rp_fail(qltk_t('Mỗi lần bổ sung tối đa 200 hồ sơ.'));
 $packageStageId=(int)($pkg['project_stage_id']??0);
     $fileQuery=$db->prepare("SELECT f.id,f.document_id,f.revision,f.file_name,f.onedrive_url,f.onedrive_item_id,d.doc_code,d.title,d.stage,d.discipline,d.project_id,d.discipline_id,d.project_consultant_id FROM document_files f JOIN documents d ON d.id=f.document_id LEFT JOIN project_stages ps ON ps.id=? AND ps.project_id=d.project_id WHERE f.id=? AND d.project_id=? AND (?=0 OR LOWER(TRIM(d.stage)) IN (LOWER(TRIM(ps.stage_code)),LOWER(TRIM(ps.stage_name)))) AND f.is_current=1 AND f.review_status IN ('approved','legacy_approved')");
    $selectedDocs=[];
    foreach($selectedFiles as $selectedFileId){
     $fileQuery->execute([$packageStageId,$selectedFileId,$pid,$packageStageId]);$selectedDoc=$fileQuery->fetch();
-    if(!$selectedDoc)rp_fail('Có hồ sơ không còn CURRENT/đã duyệt hoặc không thuộc Project này. Hãy tải lại danh sách rồi chọn lại.');
-    if(!in_array((int)$selectedDoc['discipline_id'],$packageDisciplineIds,true))rp_fail('Hồ sơ thuộc bộ môn chưa được khai báo trong phạm vi gói phát hành.');if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$selectedDoc['discipline_id']))rp_fail('Bạn chỉ được bổ sung hồ sơ thuộc bộ môn mình được phân công.');$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,(int)$selectedDoc['discipline_id']]);if($doneQ->fetchColumn()==='completed')rp_fail('Bộ môn này đã xác nhận hoàn thành. Hãy nhờ CNDA mở lại phần bộ môn trước khi bổ sung thêm hồ sơ.');if($updateSourceForAdd){$decisionQ=$db->prepare("SELECT update_decision FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$decisionQ->execute([$id,(int)$selectedDoc['discipline_id']]);if($decisionQ->fetchColumn()!=='needs_update')rp_fail('Bộ môn cần xác nhận CẦN CẬP NHẬT trước khi bổ sung hoặc thay thế hồ sơ.');}
+    if(!$selectedDoc)rp_fail(qltk_t('Có hồ sơ không còn CURRENT/đã duyệt hoặc không thuộc Project này. Hãy tải lại danh sách rồi chọn lại.'));
+    if(!in_array((int)$selectedDoc['discipline_id'],$packageDisciplineIds,true))rp_fail(qltk_t('Hồ sơ thuộc bộ môn chưa được khai báo trong phạm vi gói phát hành.'));if(!rp_can_specialist($db,$userId,$isAdmin,$pid,(int)$selectedDoc['discipline_id']))rp_fail(qltk_t('Bạn chỉ được bổ sung hồ sơ thuộc bộ môn mình được phân công.'));$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,(int)$selectedDoc['discipline_id']]);if($doneQ->fetchColumn()==='completed')rp_fail(qltk_t('Bộ môn này đã xác nhận hoàn thành. Hãy nhờ CNDA mở lại phần bộ môn trước khi bổ sung thêm hồ sơ.'));if($updateSourceForAdd){$decisionQ=$db->prepare("SELECT update_decision FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$decisionQ->execute([$id,(int)$selectedDoc['discipline_id']]);if($decisionQ->fetchColumn()!=='needs_update')rp_fail(qltk_t('Bộ môn cần xác nhận CẦN CẬP NHẬT trước khi bổ sung hoặc thay thế hồ sơ.'));}
     $selectedDocs[]=$selectedDoc;
    }
    $refs=$_POST['reference_file_ids']??[];if(!is_array($refs))$refs=[];
@@ -569,7 +569,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
     }
     $addedDocs[]=$doc['doc_code'].' ('.$doc['revision'].')';
    }
-   if(!$addedDocs)rp_fail('Các hồ sơ đã có trong gói; không có hồ sơ mới để bổ sung.');
+   if(!$addedDocs)rp_fail(qltk_t('Các hồ sơ đã có trong gói; không có hồ sơ mới để bổ sung.'));
    $details='Bổ sung '.count($addedDocs).' hồ sơ: '.implode(', ',array_slice($addedDocs,0,12)).(count($addedDocs)>12?' …':'');
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'items_added',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,$details]);
    $db->commit();
@@ -577,37 +577,37 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='resend_public_link_email'){
-    if($pkg['status']!=='released'||empty($pkg['public_token_hash'])||empty($pkg['public_token_ciphertext']))rp_fail('Gói chưa có link public đang hoạt động.');
-    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được gửi lại email link.');
+    if($pkg['status']!=='released'||empty($pkg['public_token_hash'])||empty($pkg['public_token_ciphertext']))rp_fail(qltk_t('Gói chưa có link public đang hoạt động.'));
+    if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail(qltk_t('Chỉ Chủ nhiệm, GĐB hoặc Admin được gửi lại email link.'));
     $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$id]);
     $delivery=rp_send_public_link_emails($db,$id,$userId);
     $_SESSION['release_package_notice']='Đã xử lý gửi lại link public: thành công '.$delivery['sent'].' địa chỉ'.($delivery['failed']?' · lỗi '.$delivery['failed']:'').(empty($delivery['configured'])?' · SMTP chưa bật.':'.');
     header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
    }
    if($action==='create_public_link'){
-   if($pkg['status']!=='released')rp_fail('Chỉ gói đã phát hành mới được cấp link công khai.');
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được cấp link công khai.');
+   if($pkg['status']!=='released')rp_fail(qltk_t('Chỉ gói đã phát hành mới được cấp link công khai.'));
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail(qltk_t('Chỉ Chủ nhiệm, GĐB hoặc Admin được cấp link công khai.'));
    $pendingShareQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) AND onedrive_permission_id<>''");
    $pendingShareQ->execute([$id]);
-   if((int)$pendingShareQ->fetchColumn()>0)rp_fail('Gói còn quyền chia sẻ OneDrive cũ chưa thu hồi. Hãy hoàn tất thu hồi trước khi tạo link mới.');
-   $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))rp_fail('Không xác định được tên miền để tạo link.');
+   if((int)$pendingShareQ->fetchColumn()>0)rp_fail(qltk_t('Gói còn quyền chia sẻ OneDrive cũ chưa thu hồi. Hãy hoàn tất thu hồi trước khi tạo link mới.'));
+   $host=(string)($_SERVER['HTTP_HOST']??'');if($host===''||preg_match('/[^a-zA-Z0-9.:-]/',$host))rp_fail(qltk_t('Không xác định được tên miền để tạo link.'));
    // Create anonymous OneDrive view links for every immutable package file.
    // If tenant policy blocks anonymous sharing, do not issue a public QLTK URL.
    require_once __DIR__.'/onedrive_lib.php';
    $od=qltk_od_token(qltk_od_read());
    $filesQ=$db->prepare('SELECT id,onedrive_item_id FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?) ORDER BY id');
    $filesQ->execute([$id]);$shareFiles=$filesQ->fetchAll();
-   if(!$shareFiles)rp_fail('Gói chưa có tệp snapshot để chia sẻ.');
+   if(!$shareFiles)rp_fail(qltk_t('Gói chưa có tệp snapshot để chia sẻ.'));
    $shareUpdate=$db->prepare('UPDATE design_release_package_item_files SET public_share_url=?,onedrive_permission_id=? WHERE id=?');
    foreach($shareFiles as $shareFile){
     $driveItemId=trim((string)$shareFile['onedrive_item_id']);
-    if($driveItemId==='')rp_fail('Có tệp snapshot thiếu mã OneDrive. Hãy kiểm tra dữ liệu file trước khi cấp link.');
+    if($driveItemId==='')rp_fail(qltk_t('Có tệp snapshot thiếu mã OneDrive. Hãy kiểm tra dữ liệu file trước khi cấp link.'));
     $shareUrl='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($driveItemId).'/createLink';
     $shareBody=json_encode(['type'=>'view','scope'=>'anonymous'],JSON_UNESCAPED_SLASHES);
     $shareResult=qltk_od_http($shareUrl,['Authorization: Bearer '.$od['access_token'],'Content-Type: application/json'],$shareBody,'POST');
     $anonymousUrl=(string)($shareResult['json']['link']['webUrl']??'');
-    if($anonymousUrl===''||strpos($anonymousUrl,'https://')!==0)rp_fail('Microsoft không trả về link chia sẻ ẩn danh hợp lệ. Kiểm tra chính sách chia sẻ OneDrive của tổ chức.');
-    $permissionId=(string)($shareResult['json']['id']??'');if($permissionId==='')rp_fail('Microsoft không trả về mã quyền chia sẻ để quản lý thu hồi.');
+    if($anonymousUrl===''||strpos($anonymousUrl,'https://')!==0)rp_fail(qltk_t('Microsoft không trả về link chia sẻ ẩn danh hợp lệ. Kiểm tra chính sách chia sẻ OneDrive của tổ chức.'));
+    $permissionId=(string)($shareResult['json']['id']??'');if($permissionId==='')rp_fail(qltk_t('Microsoft không trả về mã quyền chia sẻ để quản lý thu hồi.'));
     $shareUpdate->execute([$anonymousUrl,$permissionId,(int)$shareFile['id']]);
    }
    $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);
@@ -621,11 +621,11 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='restore_public_link'){
-   if($pkg['status']!=='released'||empty($pkg['public_token_hash']))rp_fail('Gói chưa có link đang hoạt động để khôi phục.');
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được khôi phục link.');
+   if($pkg['status']!=='released'||empty($pkg['public_token_hash']))rp_fail(qltk_t('Gói chưa có link đang hoạt động để khôi phục.'));
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail(qltk_t('Chỉ Chủ nhiệm, GĐB hoặc Admin được khôi phục link.'));
    $filesQ=$db->prepare("SELECT COUNT(*) total, SUM(CASE WHEN public_share_url IS NOT NULL AND public_share_url<>'' AND onedrive_permission_id<>'' THEN 1 ELSE 0 END) shared FROM design_release_package_item_files WHERE package_item_id IN (SELECT id FROM design_release_package_items WHERE package_id=?)");
    $filesQ->execute([$id]);$shareState=$filesQ->fetch();
-   if((int)($shareState['total']??0)<1||(int)($shareState['shared']??0)!==(int)$shareState['total'])rp_fail('Các tệp chưa có đủ quyền chia sẻ OneDrive. Không thể khôi phục link cũ; hãy kiểm tra trạng thái chia sẻ trước.');
+   if((int)($shareState['total']??0)<1||(int)($shareState['shared']??0)!==(int)$shareState['total'])rp_fail(qltk_t('Các tệp chưa có đủ quyền chia sẻ OneDrive. Không thể khôi phục link cũ; hãy kiểm tra trạng thái chia sẻ trước.'));
    $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$cipher=rp_public_encrypt($token);
    $db->prepare('UPDATE design_release_packages SET public_token_hash=?,public_token_ciphertext=? WHERE id=? AND status=\'released\'')->execute([$hash,$cipher,$id]);
    $db->prepare("UPDATE design_release_recipients SET public_link_email_status='not_sent',public_link_email_error='' WHERE package_id=? AND recipient_kind='organization' AND email_status<>'inactive_at_release'")->execute([$id]);
@@ -634,8 +634,8 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='revoke_public_link'){
-   if($pkg['status']!=='released')rp_fail('Chỉ thao tác với gói đã phát hành.');
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail('Chỉ Chủ nhiệm, GĐB hoặc Admin được thu hồi link.');
+   if($pkg['status']!=='released')rp_fail(qltk_t('Chỉ thao tác với gói đã phát hành.'));
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid)&&!$isDirector)rp_fail(qltk_t('Chỉ Chủ nhiệm, GĐB hoặc Admin được thu hồi link.'));
    // Revoke the QLTK token first. Even if Graph is temporarily unavailable,
    // the public landing page is immediately disabled and the page is refreshed.
    $hadPublicToken=!empty($pkg['public_token_hash']);
@@ -680,24 +680,24 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='remove_related_file'){
-   if(!$editable)rp_fail('Gói đã trình duyệt hoặc phát hành, không thể thay đổi file.');
-   $fileRowId=(int)($_POST['package_item_file_id']??0);$fileDisciplineQ=$db->prepare('SELECT d.discipline_id FROM design_release_package_item_files x JOIN design_release_package_items i ON i.id=x.package_item_id JOIN documents d ON d.id=i.document_id WHERE x.id=? AND i.package_id=?');$fileDisciplineQ->execute([$fileRowId,$id]);$fileDisciplineId=(int)$fileDisciplineQ->fetchColumn();if(!$fileDisciplineId||(!rp_can_specialist($db,$userId,$isAdmin,$pid,$fileDisciplineId)&&!rp_can_lead($db,$userId,$isAdmin,$pid)))rp_fail('Bạn chỉ được bỏ file thuộc bản vẽ của bộ môn mình được phân công.');$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,$fileDisciplineId]);if($doneQ->fetchColumn()==='completed'&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bộ môn đã xác nhận hoàn thành; hãy nhờ CNDA mở lại trước khi chỉnh sửa.');
+   if(!$editable)rp_fail(qltk_t('Gói đã trình duyệt hoặc phát hành, không thể thay đổi file.'));
+   $fileRowId=(int)($_POST['package_item_file_id']??0);$fileDisciplineQ=$db->prepare('SELECT d.discipline_id FROM design_release_package_item_files x JOIN design_release_package_items i ON i.id=x.package_item_id JOIN documents d ON d.id=i.document_id WHERE x.id=? AND i.package_id=?');$fileDisciplineQ->execute([$fileRowId,$id]);$fileDisciplineId=(int)$fileDisciplineQ->fetchColumn();if(!$fileDisciplineId||(!rp_can_specialist($db,$userId,$isAdmin,$pid,$fileDisciplineId)&&!rp_can_lead($db,$userId,$isAdmin,$pid)))rp_fail(qltk_t('Bạn chỉ được bỏ file thuộc bản vẽ của bộ môn mình được phân công.'));$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,$fileDisciplineId]);if($doneQ->fetchColumn()==='completed'&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Bộ môn đã xác nhận hoàn thành; hãy nhờ CNDA mở lại trước khi chỉnh sửa.'));
    $db->prepare('DELETE x FROM design_release_package_item_files x JOIN design_release_package_items i ON i.id=x.package_item_id WHERE x.id=? AND i.package_id=? AND x.source_editable_id IS NOT NULL')->execute([$fileRowId,$id]);if(rp_can_lead($db,$userId,$isAdmin,$pid))$db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL WHERE package_id=? AND discipline_id=?")->execute([$id,$fileDisciplineId]);
    $_SESSION['release_package_notice']='Đã bỏ file khỏi nhóm bản vẽ.';
    header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='remove_item'){
-   if(!$editable)rp_fail('Gói đã trình duyệt hoặc phát hành, không thể thay đổi thành phần.');
-   $itemId=(int)($_POST['item_id']??0);$itemDisciplineQ=$db->prepare('SELECT d.discipline_id,i.document_id FROM design_release_package_items i JOIN documents d ON d.id=i.document_id WHERE i.id=? AND i.package_id=?');$itemDisciplineQ->execute([$itemId,$id]);$itemInfo=$itemDisciplineQ->fetch();$itemDisciplineId=(int)($itemInfo['discipline_id']??0);if(!$itemDisciplineId||(!rp_can_specialist($db,$userId,$isAdmin,$pid,$itemDisciplineId)&&!rp_can_lead($db,$userId,$isAdmin,$pid)))rp_fail('Bạn chỉ được bỏ hồ sơ thuộc bộ môn mình được phân công.');$updateSourceId=rp_update_source_package_id($db,$id);if($updateSourceId){$sourceItemQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? LIMIT 1');$sourceItemQ->execute([$updateSourceId,(int)$itemInfo['document_id']]);if($sourceItemQ->fetchColumn())rp_fail('Không được xóa hồ sơ kế thừa từ gói phát hành gốc. Nếu cần thay đổi, hãy cập nhật phiên bản CURRENT của bản vẽ.');}$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,$itemDisciplineId]);if($doneQ->fetchColumn()==='completed'&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Bộ môn đã xác nhận hoàn thành; hãy nhờ CNDA mở lại trước khi chỉnh sửa.');
+   if(!$editable)rp_fail(qltk_t('Gói đã trình duyệt hoặc phát hành, không thể thay đổi thành phần.'));
+   $itemId=(int)($_POST['item_id']??0);$itemDisciplineQ=$db->prepare('SELECT d.discipline_id,i.document_id FROM design_release_package_items i JOIN documents d ON d.id=i.document_id WHERE i.id=? AND i.package_id=?');$itemDisciplineQ->execute([$itemId,$id]);$itemInfo=$itemDisciplineQ->fetch();$itemDisciplineId=(int)($itemInfo['discipline_id']??0);if(!$itemDisciplineId||(!rp_can_specialist($db,$userId,$isAdmin,$pid,$itemDisciplineId)&&!rp_can_lead($db,$userId,$isAdmin,$pid)))rp_fail(qltk_t('Bạn chỉ được bỏ hồ sơ thuộc bộ môn mình được phân công.'));$updateSourceId=rp_update_source_package_id($db,$id);if($updateSourceId){$sourceItemQ=$db->prepare('SELECT id FROM design_release_package_items WHERE package_id=? AND document_id=? LIMIT 1');$sourceItemQ->execute([$updateSourceId,(int)$itemInfo['document_id']]);if($sourceItemQ->fetchColumn())rp_fail(qltk_t('Không được xóa hồ sơ kế thừa từ gói phát hành gốc. Nếu cần thay đổi, hãy cập nhật phiên bản CURRENT của bản vẽ.'));}$doneQ=$db->prepare("SELECT status FROM design_release_package_discipline_progress WHERE package_id=? AND discipline_id=?");$doneQ->execute([$id,$itemDisciplineId]);if($doneQ->fetchColumn()==='completed'&&!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Bộ môn đã xác nhận hoàn thành; hãy nhờ CNDA mở lại trước khi chỉnh sửa.'));
    $db->prepare('DELETE FROM design_release_package_items WHERE id=? AND package_id=?')->execute([$itemId,$id]);if(rp_can_lead($db,$userId,$isAdmin,$pid))$db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL WHERE package_id=? AND discipline_id=?")->execute([$id,$itemDisciplineId]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'item_removed',?,?,?,?)")->execute([$id,$pkg['status'],$pkg['status'],$userId,'Loại bỏ thành phần gói #'.$itemId]);
    $_SESSION['release_package_notice']='Đã bỏ hồ sơ khỏi gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='submit_package'){
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Chỉ CNDA được chuyển gói sang bước phê duyệt.');
-   if(!in_array($pkg['status'],['draft','returned_to_specialist'],true))rp_fail('Trạng thái gói không cho phép trình duyệt.');
-   $remainingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_discipline_progress WHERE package_id=? AND status<>'completed'");$remainingQ->execute([$id]);if((int)$remainingQ->fetchColumn()>0)rp_fail('Chưa thể trình duyệt: vẫn còn bộ môn chưa xác nhận hoàn thành.');
-   $countQ=$db->prepare('SELECT COUNT(*) FROM design_release_package_items WHERE package_id=?');$countQ->execute([$id]);if((int)$countQ->fetchColumn()<1)rp_fail('Gói chưa có hồ sơ nào.');
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Chỉ CNDA được chuyển gói sang bước phê duyệt.'));
+   if(!in_array($pkg['status'],['draft','returned_to_specialist'],true))rp_fail(qltk_t('Trạng thái gói không cho phép trình duyệt.'));
+   $remainingQ=$db->prepare("SELECT COUNT(*) FROM design_release_package_discipline_progress WHERE package_id=? AND status<>'completed'");$remainingQ->execute([$id]);if((int)$remainingQ->fetchColumn()>0)rp_fail(qltk_t('Chưa thể trình duyệt: vẫn còn bộ môn chưa xác nhận hoàn thành.'));
+   $countQ=$db->prepare('SELECT COUNT(*) FROM design_release_package_items WHERE package_id=?');$countQ->execute([$id]);if((int)$countQ->fetchColumn()<1)rp_fail(qltk_t('Gói chưa có hồ sơ nào.'));
    $db->prepare("UPDATE design_release_packages SET status='pending_lead',submitted_by=? WHERE id=?")->execute([$userId,$id]);
    $db->prepare("INSERT INTO design_release_package_events(package_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'submitted',?,?,?,?)")->execute([$id,$pkg['status'],'pending_lead',$userId,'Chuyên viên gửi gói phát hành cho Chủ nhiệm duyệt']);
    try {
@@ -710,9 +710,9 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    $_SESSION['release_package_notice']='Đã gửi gói phát hành cho Chủ nhiệm duyệt.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='lead_review'){
-   if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail('Chỉ Chủ nhiệm dự án được duyệt bước này.');
-   if($pkg['status']!=='pending_lead')rp_fail('Gói không ở trạng thái chờ Chủ nhiệm duyệt.');
-   $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');if($decision==='rejected'&&$comments==='')rp_fail('Khi trả về, bắt buộc nhập lý do để Chuyên viên chỉnh sửa.');
+   if(!rp_can_lead($db,$userId,$isAdmin,$pid))rp_fail(qltk_t('Chỉ Chủ nhiệm dự án được duyệt bước này.'));
+   if($pkg['status']!=='pending_lead')rp_fail(qltk_t('Gói không ở trạng thái chờ Chủ nhiệm duyệt.'));
+   $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail(qltk_t('Quyết định không hợp lệ.'));if($decision==='rejected'&&$comments==='')rp_fail(qltk_t('Khi trả về, bắt buộc nhập lý do để Chuyên viên chỉnh sửa.'));
    $isInternalCoordination=($pkg['purpose']==='coordination_internal');
    $next=$decision==='rejected'?'returned_to_specialist':($isInternalCoordination?'released':'pending_director');if($decision==='rejected')$db->prepare("UPDATE design_release_package_discipline_progress SET status='pending',completed_by=NULL,completed_at=NULL,update_decision=NULL,decision_by=NULL,decision_at=NULL WHERE package_id=?")->execute([$id]);
    if($isInternalCoordination&&$decision==='approved'){
@@ -746,10 +746,10 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    $_SESSION['release_package_notice']=$decision==='rejected'?'CN yêu cầu Chuyên viên chỉnh sửa gói.':($isInternalCoordination?'CN đã duyệt cấp cuối; gói phối hợp nội bộ đã được phát hành.':'CN đã duyệt; gói phát hành cho đơn vị bên ngoài chuyển GĐB duyệt cuối.');header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
   if($action==='director_review'){
-   if($pkg['purpose']==='coordination_internal')rp_fail('Gói phối hợp nội bộ do Chủ nhiệm duyệt cấp cuối, không chuyển GĐB.');
-   if(!$isDirector&&!$isAdmin)rp_fail('Chỉ GĐB được duyệt cấp cuối.');
-   if($pkg['status']!=='pending_director')rp_fail('Gói không ở trạng thái chờ GĐB duyệt.');
-   $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail('Quyết định không hợp lệ.');
+   if($pkg['purpose']==='coordination_internal')rp_fail(qltk_t('Gói phối hợp nội bộ do Chủ nhiệm duyệt cấp cuối, không chuyển GĐB.'));
+   if(!$isDirector&&!$isAdmin)rp_fail(qltk_t('Chỉ GĐB được duyệt cấp cuối.'));
+   if($pkg['status']!=='pending_director')rp_fail(qltk_t('Gói không ở trạng thái chờ GĐB duyệt.'));
+   $decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));if(!in_array($decision,['approved','rejected'],true))rp_fail(qltk_t('Quyết định không hợp lệ.'));
    $next=$decision==='approved'?'released':'returned_to_specialist';
    if($decision==='approved'){
     // Chốt snapshot danh sách đầu mối tại thời điểm phát hành, kể cả nhân sự mới được thêm sau khi tạo gói.
@@ -789,7 +789,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
    }
    $_SESSION['release_package_notice']=$decision==='approved'?'GĐB đã phê duyệt; gói đã chính thức phát hành và khóa snapshot.'.$autoLinkNote:'GĐB yêu cầu Chuyên viên chỉnh sửa gói.';header('Location: release_packages.php?project_id='.$pid.'&package_id='.$id);exit;
   }
-  rp_fail('Thao tác không hợp lệ.');
+  rp_fail(qltk_t('Thao tác không hợp lệ.'));
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();if(($action??'')==='create_package'&&$e instanceof PDOException&&$rpCreateStep!=='')$error='Lỗi SQL tại bước '.$rpCreateStep.': '.$e->getMessage();}
 }
 if($isAdmin||$isDirector){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
