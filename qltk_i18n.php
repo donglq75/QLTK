@@ -2231,6 +2231,11 @@ function qltk_t(string $text): string {
         'Sau:' => 'After:',
         'Hạn:' => 'Due:',
         'Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.' => 'If you already have a Microsoft Project file, you can import it as XML to continue using your existing data. This conversion is optional, not mandatory. QLTK imports tasks, WBS, planned dates and predecessor relationships; completion percentages in the file are not automatically treated as actual progress.',
+        'MãDA_Khuvuc_Congtrinh_Bomon_GiaiDoan_TVTK_TenBV_vN.pdf' => 'ProjectCode_Area_Building_Discipline_Stage_Designer_DrawingTitle_vN.pdf',
+        'Chưa có bản nháp nào của Project này.' => 'There are no drafts for this Project.',
+        'Shop Drawing' => 'Construction drawing',
+        'Khôi phục PDF nguồn cho bản nháp #' => 'Restore source PDFs for draft #',
+        'Chọn PDF tương ứng từng nguồn để khôi phục ảnh xem trước và tự bổ sung những trang còn thiếu.' => 'Select the matching PDF for each source to restore previews and automatically add any missing pages.',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4401,6 +4406,11 @@ function qltk_t(string $text): string {
         'Sau:' => '之后：',
         'Hạn:' => '截止日期：',
         'Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.' => '如果已有Microsoft Project文件，仍可将其导出为XML并导入，以继续使用现有数据。此转换方式为可选项，并非强制要求。QLTK会导入任务、WBS、计划日期和前置任务关系；不会自动将文件中的完成百分比视为实际进度。',
+        'MãDA_Khuvuc_Congtrinh_Bomon_GiaiDoan_TVTK_TenBV_vN.pdf' => '项目代码_区域_建筑_专业_阶段_设计单位_图纸名称_vN.pdf',
+        'Chưa có bản nháp nào của Project này.' => '此项目暂无草稿。',
+        'Shop Drawing' => '施工图',
+        'Khôi phục PDF nguồn cho bản nháp #' => '恢复草稿源PDF #',
+        'Chọn PDF tương ứng từng nguồn để khôi phục ảnh xem trước và tự bổ sung những trang còn thiếu.' => '为每个来源选择对应的PDF，以恢复预览并自动补充缺失页面。',
       ]
     ];
     $lang=qltk_language();
