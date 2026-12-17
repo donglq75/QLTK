@@ -33,6 +33,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
 | Link phát hành công khai | Đang triển khai | Đã bổ sung lựa chọn VI/EN/中文 trên trang public_release; lựa chọn ngôn ngữ được giữ trong session khi mở link. Cần kiểm tra thực tế với link đã phát hành và link bị thu hồi |
 | Cấu hình SMTP và kiểm tra email | Đã dịch giao diện chính | Đã dịch trang cấu hình SMTP, thông tin tài khoản gửi/nhận, trạng thái cấu hình, hướng dẫn bảo mật App Password, lựa chọn CN thử nghiệm và thông báo lỗi. Email workflow gửi ra ngoài vẫn cần rà soát ngôn ngữ theo người nhận |
+| Trang cài đặt ban đầu | Đã dịch giao diện chính | Đã bổ sung chọn VI/EN/中文 cho trang cài đặt lần đầu và dịch nhãn, hướng dẫn, lỗi xác thực/cấu hình. Logic khóa cài đặt và bảo mật giữ nguyên |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Cần chạy lại PHP lint trên commit hiện tại và kiểm tra giao diện thực tế |
 
 ## Tiến độ
