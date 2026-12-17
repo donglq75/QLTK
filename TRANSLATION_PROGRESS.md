@@ -26,7 +26,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Phối hợp bản vẽ | Đã dịch giao diện chính | Ma trận, bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát và biểu mẫu; quyền hiện tại không thay đổi |
 | Phát hành gói | Đã dịch giao diện chính | Đã dịch danh sách gói, nhận Ban/Phòng, trạng thái, hủy/duyệt hủy, snapshot, tham chiếu, cập nhật bộ môn, link public và phần lớn thông báo xác thực |
 | Sản phẩm phát hành và trang public | Đã dịch giao diện chính | Trang public có bộ chọn VI/EN/中文; dữ liệu hồ sơ và tên dự án được giữ nguyên |
-| MPP/WBS và cấu trúc Project | Đã dịch giao diện chính | Đã dịch các nhãn ánh xạ, bộ môn, giai đoạn, nhà thầu/TVTK và một số trạng thái; cần rà soát sâu các cảnh báo động |
+| MPP/WBS và cấu trúc Project | Đã dịch giao diện chính | Đã bổ sung EN/ZH cho cảnh báo xác thực, quyền truy cập, lỗi ánh xạ WBS, kết quả lưu và nhãn cấu trúc Project; tiếp tục rà soát các chuỗi động còn lại |
 | Danh bạ TVTK / Project Directory | Đã dịch giao diện chính | Biểu mẫu, bảng, liên hệ và cấu hình nhận thông báo; dữ liệu tên/mã TVTK và Project giữ nguyên |
 | Tài khoản và phân quyền | Đã dịch giao diện chính | Tạo tài khoản, vai trò, phân công, bảng và xác nhận khóa/xóa |
 | Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính | Quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận |
@@ -44,10 +44,10 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - Audit từ điển cho các trang mới rà soát không còn khóa `qltk_t()` thiếu bản EN/ZH.
 
 ## Việc còn lại
-1. Tiếp tục rà soát các trang/chuỗi động còn sót, nhất là thông báo nghiệp vụ mới và email.
-2. Kiểm tra chất lượng thuật ngữ EN/ZH trong ngữ cảnh thực tế.
+1. Tiếp tục rà soát các trang/chuỗi động còn sót, nhất là thông báo nghiệp vụ mới và email; hoàn thiện đồng thời EN và ZH.
+2. Kiểm tra chất lượng thuật ngữ EN/ZH trong ngữ cảnh thực tế; EN là ngôn ngữ kiểm thử chức năng chính, ZH được người dùng đối chiếu bằng Google Dịch và góp ý.
 3. Kiểm thử trực quan với các vai trò Chuyên viên, Chủ nhiệm dự án và Giám đốc Ban.
-4. Sau khi phạm vi dịch đủ rộng mới đóng gói một lượt SQL/FTP để người dùng cập nhật.
+4. Đóng gói PHP và SQL/migration thành một bộ cập nhật duy nhất có đủ cả EN và ZH.
 
 ## Phụ thuộc triển khai
 Nhánh `feat/qltk-multilingual-ui` được tạo từ `feat/bulk-review-and-recall-v1` để kế thừa nền mã hiện tại. PR #25 vẫn là Draft và chưa merge; chưa có triển khai FTP/SQL trên hosting. Không tự ý merge hoặc triển khai khi chưa có xác nhận của người dùng.
