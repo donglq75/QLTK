@@ -38,7 +38,7 @@ function dash_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'
 function dash_count(PDO $db,string $sql,array $params=[]):int{$q=$db->prepare($sql);$q->execute($params);return (int)$q->fetchColumn();}
 function dash_status(string $s):string{
  $labels=['draft'=>'Đang lập gói','returned_to_specialist'=>'Yêu cầu chỉnh sửa','pending_lead'=>'Chờ Chủ nhiệm duyệt','pending_director'=>'Chờ GĐB duyệt','approved_for_release'=>'Đã duyệt','released'=>'Đã phát hành','pending_lead_file'=>'Chờ Chủ nhiệm','pending_director_file'=>'Chờ GĐB','rejected_lead'=>'Bị trả ở cấp Chủ nhiệm','rejected_director'=>'Bị trả ở cấp GĐB','approved'=>'Đã duyệt'];
- return $labels[$s]??$s;
+ return isset($labels[$s])?qltk_t($labels[$s]):$s;
 }
 $specialistDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.discipline_id=d.discipline_id AND r.active=1)";
 $leadDocScope="EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='project_lead' AND r.active=1)";
@@ -88,31 +88,31 @@ $sections=[];
 if($roles['specialist']){
  $sections[]=['title'=>qltk_t('Chuyên viên'),'subtitle'=>qltk_t('Công việc thuộc các dự án và bộ môn được phân công')];
  $sections[count($sections)-1]['cards']=[
-  ['Gói cần cập nhật', $specialistUpdateTaskCount,'Bản vẽ/bộ môn cần rà soát hoặc cập nhật theo gói đã phát hành','dashboard.php#release-update-tasks'],
-  ['Gói cần hoàn thiện',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistPendingPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),'Gói phát hành cần bổ sung/chỉnh sửa','release_packages.php'],
-  ['Gói đang trình duyệt',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),'Đang chờ CN hoặc GĐB','release_packages.php'],
-  ['Gói phối hợp chờ tiếp nhận',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistRecipientPkgScope",[$userId]),'Gói nội bộ đã phát hành nhưng bạn chưa mở xác nhận tiếp nhận','released_products.php'],
-  ['Hồ sơ bị trả lại',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $specialistDocScope AND f.review_status IN ('rejected_lead','rejected_director') AND f.uploaded_by=?",[$userId,$userId]),'Cần xem ý kiến và nộp lại','resubmit_rejected.php'],
-  ['Hồ sơ đang chờ duyệt',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('pending_lead','pending_director') AND f.uploaded_by=?",[$userId,$userId]),'Các phiên bản đã trình','document_library.php']
+  [qltk_t('Gói cần cập nhật'), $specialistUpdateTaskCount,qltk_t('Bản vẽ/bộ môn cần rà soát hoặc cập nhật theo gói đã phát hành'),'dashboard.php#release-update-tasks'],
+  [qltk_t('Gói cần hoàn thiện'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistPendingPkgScope AND rp.status IN ('draft','returned_to_specialist')",[$userId]),qltk_t('Gói phát hành cần bổ sung/chỉnh sửa'),'release_packages.php'],
+  [qltk_t('Gói đang trình duyệt'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistPkgScope AND rp.status IN ('pending_lead','pending_director')",[$userId]),qltk_t('Đang chờ CN hoặc GĐB'),'release_packages.php'],
+  [qltk_t('Gói phối hợp chờ tiếp nhận'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $specialistRecipientPkgScope",[$userId]),qltk_t('Gói nội bộ đã phát hành nhưng bạn chưa mở xác nhận tiếp nhận'),'released_products.php'],
+  [qltk_t('Hồ sơ bị trả lại'),dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $specialistDocScope AND f.review_status IN ('rejected_lead','rejected_director') AND f.uploaded_by=?",[$userId,$userId]),qltk_t('Cần xem ý kiến và nộp lại'),'resubmit_rejected.php'],
+  [qltk_t('Hồ sơ đang chờ duyệt'),dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id WHERE $specialistDocScope AND f.review_status IN ('pending_lead','pending_director') AND f.uploaded_by=?",[$userId,$userId]),qltk_t('Các phiên bản đã trình'),'document_library.php']
  ];
 }
 if($roles['project_lead']){
  $sections[]=['title'=>qltk_t('Chủ nhiệm dự án'),'subtitle'=>qltk_t('Các dự án bạn được phân công điều hành')];
  $sections[count($sections)-1]['cards']=[
-  ['Gói chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_lead'",[$userId]),'Cần xem xét và quyết định','release_packages.php'],
-  ['Đề xuất cập nhật chờ CNDA',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_lead'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
-  ['Gói đã chuyển GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_director'",[$userId]),'Đang chờ phê duyệt cuối','release_packages.php'],
-  ['Hồ sơ chờ Chủ nhiệm',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $leadDocScope AND f.review_status='pending_lead'",[$userId]),'Hồ sơ bản vẽ cần duyệt','document_review.php'],
-  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released'",[$userId]),'Tra cứu sản phẩm đã phát hành','released_products.php']
+  [qltk_t('Gói chờ Chủ nhiệm'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_lead'",[$userId]),qltk_t('Cần xem xét và quyết định'),'release_packages.php'],
+  [qltk_t('Đề xuất cập nhật chờ CNDA'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_lead'",[$userId]),qltk_t('Phê duyệt đề xuất cập nhật gói phát hành'),'specialist_current_drawings.php'],
+  [qltk_t('Gói đã chuyển GĐB'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='pending_director'",[$userId]),qltk_t('Đang chờ phê duyệt cuối'),'release_packages.php'],
+  [qltk_t('Hồ sơ chờ Chủ nhiệm'),dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $leadDocScope AND f.review_status='pending_lead'",[$userId]),qltk_t('Hồ sơ bản vẽ cần duyệt'),'document_review.php'],
+  [qltk_t('Gói đã phát hành'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $leadPkgScope AND rp.status='released'",[$userId]),qltk_t('Tra cứu sản phẩm đã phát hành'),'released_products.php']
  ];
 }
 if($roles['director']){
  $sections[]=['title'=>qltk_t('Giám đốc Ban'),'subtitle'=>qltk_t('Các quyết định phê duyệt cấp cuối trên toàn Ban')];
  $sections[count($sections)-1]['cards']=[
-  ['Hồ sơ chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $directorDocScope AND f.review_status='pending_director'",[$userId]),'Bản vẽ đã qua Chủ nhiệm','document_review.php'],
-  ['Gói chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='pending_director'",[$userId]),'Sản phẩm cần phê duyệt cuối','release_packages.php'],
+  [qltk_t('Hồ sơ chờ GĐB'),dash_count($db,"SELECT COUNT(*) FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id AND p.archived_at IS NULL WHERE $directorDocScope AND f.review_status='pending_director'",[$userId]),qltk_t('Bản vẽ đã qua Chủ nhiệm'),'document_review.php'],
+  [qltk_t('Gói chờ GĐB'),dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='pending_director'",[$userId]),qltk_t('Sản phẩm cần phê duyệt cuối'),'release_packages.php'],
   ['Đề xuất cập nhật chờ GĐB',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='released' AND rp.update_proposal_status='pending_director'",[$userId]),'Phê duyệt đề xuất cập nhật gói phát hành','specialist_current_drawings.php'],
-  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='released'",[$userId]),'Các sản phẩm chính thức','released_products.php']
+  ['Gói đã phát hành',dash_count($db,"SELECT COUNT(*) FROM design_release_packages rp WHERE EXISTS(SELECT 1 FROM projects p WHERE p.id=rp.project_id AND p.archived_at IS NULL) AND $directorPkgScope AND rp.status='released'",[$userId]),qltk_t('Các sản phẩm chính thức'),'released_products.php']
  ];
 }
 
