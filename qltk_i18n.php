@@ -1569,6 +1569,9 @@ function qltk_t(string $text): string {
         'Bộ môn bạn được phân công chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT. Nếu bộ môn khác đã tạo gói cập nhật, hãy mở gói cập nhật hiện có để xác nhận phần của mình.' => 'No drawings in your assigned discipline have been marked UPDATE REQUIRED. If another discipline has created an update package, open the existing package to confirm your section.',
         'Trạng thái triển khai theo dõi tại gói phối hợp nội bộ.' => 'Implementation status is tracked in the internal coordination package.',
         'Gói đã chuyển sang bước duyệt; không thể xác nhận bộ môn.' => 'The package has moved to the approval stage; the discipline can no longer be confirmed.',
+        'Chưa ánh xạ TVTK.' => 'Design consultant not mapped.',
+        '· GĐB:' => '· Director:',
+        '· Thực hiện:' => '· Executed:',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3124,6 +3127,9 @@ function qltk_t(string $text): string {
         'Bộ môn bạn được phân công chưa có bản vẽ nào được đánh giá CẦN CẬP NHẬT. Nếu bộ môn khác đã tạo gói cập nhật, hãy mở gói cập nhật hiện có để xác nhận phần của mình.' => '您所分配的专业没有任何图纸被评估为“需要更新”。如果其他专业已创建更新包，请打开现有更新包以确认您负责的部分。',
         'Trạng thái triển khai theo dõi tại gói phối hợp nội bộ.' => '实施状态在内部协调文件包中跟踪。',
         'Gói đã chuyển sang bước duyệt; không thể xác nhận bộ môn.' => '文件包已进入审批步骤，不能再确认专业。',
+        'Chưa ánh xạ TVTK.' => '设计顾问尚未映射。',
+        '· GĐB:' => '· 管理层：',
+        '· Thực hiện:' => '· 执行：',
       ]
     ];
     $lang=qltk_language();
