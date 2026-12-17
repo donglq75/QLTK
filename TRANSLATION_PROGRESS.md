@@ -44,6 +44,8 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - `notification_center.php`: bổ sung từ vựng EN/ZH cho nhãn thông báo, bộ lọc, trạng thái đã đọc, nội dung trống và các dòng tóm tắt/chi tiết thông báo động.
 - `release_packages.php`: email gửi link phát hành cho Ban/đơn vị nhận đã chuyển các câu cố định sang bộ dịch EN/ZH theo ngôn ngữ giao diện của người phát hành; giữ nguyên mã gói, dự án, tên gói, mục đích và URL động.
 
+- `project_directory.php`: bổ sung bản dịch cho nhật ký thao tác tạo/cập nhật/ngừng sử dụng đầu mối và Ban/Phòng; thông báo tiếp nhận gói phối hợp trong `released_products.php` cũng được nối EN/ZH.
+
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
