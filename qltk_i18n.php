@@ -1424,6 +1424,8 @@ function qltk_t(string $text): string {
         'Không còn thao tác duyệt, trả lại hoặc thu hồi đối với gói và các bản vẽ thuộc sản phẩm này. Nếu cần sửa đổi, hãy lập một gói phát hành mới và liên kết với sản phẩm trước đó.' => 'Approval, return and withdrawal actions are no longer available for this package or its drawings. To make changes, create a new release package and link it to the previous product.',
         'Ghi chú tiến độ / thực tế' => 'Progress / actual notes',
         'Chọn một gói phát hành ở danh sách bên trái. Chủ nhiệm dự án có thể tạo gói mới.' => 'Select a release package from the list on the left. The Project Lead can create a new package.',
+        'đầu mối' => 'contacts',
+        'email phát hành:' => 'release email:',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -2834,6 +2836,8 @@ function qltk_t(string $text): string {
         'Không còn thao tác duyệt, trả lại hoặc thu hồi đối với gói và các bản vẽ thuộc sản phẩm này. Nếu cần sửa đổi, hãy lập một gói phát hành mới và liên kết với sản phẩm trước đó.' => '此文件包及其图纸已无法执行审批、退回或撤回操作。如需修改，请创建新的发布包并关联到之前的产品。',
         'Ghi chú tiến độ / thực tế' => '进度 / 实际情况备注',
         'Chọn một gói phát hành ở danh sách bên trái. Chủ nhiệm dự án có thể tạo gói mới.' => '请从左侧列表选择一个发布包。项目负责人可以创建新文件包。',
+        'đầu mối' => '联系人',
+        'email phát hành:' => '发布邮箱：',
       ]
     ];
     $lang=qltk_language();
