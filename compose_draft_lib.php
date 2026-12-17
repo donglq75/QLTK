@@ -360,7 +360,7 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
     if($size<1||$size>500*1024*1024||!is_uploaded_file($tmp))ucd_fail('File editable rỗng, quá lớn hoặc không hợp lệ: '.$original);
     $sha=hash_file('sha256',$tmp)?:'';if($sha==='')ucd_fail(qltk_t('Không thể kiểm tra nội dung file editable.'));
     $check=$db->prepare('SELECT id,onedrive_item_id FROM compose_draft_editables WHERE draft_page_id=? AND file_sha256=? LIMIT 1');$check->execute([$pageId,$sha]);$known=$check->fetch();
-    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true];
+    if($known)return ['saved'=>true,'duplicate'=>true,'already_recorded'=>true,'editable_id'=>(int)$known['id'],'file_name'=>(string)($known['original_filename']??$original),'file_size'=>(int)($known['file_size']??$size)];
     $lockName='qltk_edit_'.substr(hash('sha256',$draftId.'|'.$pageId.'|'.$sha),0,48);
     $lockQ=$db->prepare('SELECT GET_LOCK(?,10)');$lockQ->execute([$lockName]);
     if((int)$lockQ->fetchColumn()!==1)ucd_fail(qltk_t('File nguồn này đang được đồng bộ. Hãy đợi một chút rồi kiểm tra lại bản nháp.'));
@@ -378,7 +378,7 @@ function ucd_save_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int $p
         $ins=$db->prepare('INSERT INTO compose_draft_editables(draft_page_id,original_filename,file_extension,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url) VALUES(?,?,?,?,?,?,?,?)');
         $ins->execute([$pageId,$original,$ext,$size,$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??'')]);
         $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
-        return ['saved'=>true,'duplicate'=>false,'reused_existing'=>!empty($uploaded['reused_existing'])];
+        return ['saved'=>true,'duplicate'=>false,'reused_existing'=>!empty($uploaded['reused_existing']),'editable_id'=>(int)$db->lastInsertId(),'file_name'=>$original,'file_size'=>$size];
     }finally{
         $release=$db->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);
     }
