@@ -2035,6 +2035,8 @@ function qltk_t(string $text): string {
         'Thiếu công việc tiền nhiệm cần gỡ.' => 'T',
         'Quan hệ predecessor cần gỡ không còn tồn tại.' => 'T',
         'Chỉ CNDA được phân công mới được quản lý Project này.' => 'O',
+        'PHP không nhận được file (mã lỗi ' => 'PHP did not receive the file (error code ',
+        '). Kiểm tra giới hạn upload của hosting.' => '). Check the hosting upload limits.',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4008,6 +4010,9 @@ function qltk_t(string $text): string {
         'Thiếu công việc tiền nhiệm cần gỡ.' => '缺',
         'Quan hệ predecessor cần gỡ không còn tồn tại.' => '要',
         'Chỉ CNDA được phân công mới được quản lý Project này.' => '只',
+        'Bạn chưa được phân công Project để xem Project Directory.' => '您尚未分配到任何项目，因此无法查看项目目录。',
+        'PHP không nhận được file (mã lỗi ' => 'PHP未能接收文件（错误代码',
+        '). Kiểm tra giới hạn upload của hosting.' => ').请检查主机上传限制。',
       ]
     ];
     $lang=qltk_language();
