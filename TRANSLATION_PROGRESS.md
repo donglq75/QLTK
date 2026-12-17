@@ -38,7 +38,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
 
 ## Kiểm tra kỹ thuật
-- PHP lint đã thành công ở commit `da3fc6c`; các cập nhật mới nhất trong lượt rà soát này đang chờ CI chạy lại.
+- PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
 - Các chuỗi JavaScript hàng loạt trong `document_review.php` đã được nối bộ dịch và rà soát thủ công; chưa có test tự động riêng.
 - Audit từ điển cho dashboard, duyệt hồ sơ, quản trị tài khoản, cài đặt, đề xuất cấu trúc OneDrive, API OneDrive, CURRENT, MPP, phát hành gói, profile, nộp lại hồ sơ, danh bạ TVTK, Project Directory và legacy admin không còn khóa `qltk_t()` thiếu bản EN/ZH trong các trang đã kiểm tra; các chuỗi UI hiển thị trực tiếp tại nhóm trang này cũng đã được rà soát.
