@@ -2220,6 +2220,13 @@ function qltk_t(string $text): string {
         'Có thể liên kết nhiều gói' => 'Multiple packages can be linked',
         'Có thể chọn nhiều gói; giữ Ctrl để chọn nhiều. Lưu danh sách mới sẽ thay thế liên kết hiện tại.' => 'You can select multiple packages; hold Ctrl to select more than one. Saving replaces the current links.',
         'Giữ Ctrl để chọn nhiều' => 'Hold Ctrl to select multiple items',
+        'Website' => 'Website',
+        'Project' => 'Project',
+        'Đang hoạt động' => 'Active',
+        'Ngừng hoạt động' => 'Inactive',
+        'Đang sử dụng' => 'In use',
+        'Ngừng sử dụng' => 'Not in use',
+        'Ví dụ: ABC' => 'e.g. ABC',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4379,6 +4386,13 @@ function qltk_t(string $text): string {
         'Có thể liên kết nhiều gói' => '可以关联多个发布包',
         'Có thể chọn nhiều gói; giữ Ctrl để chọn nhiều. Lưu danh sách mới sẽ thay thế liên kết hiện tại.' => '可以选择多个发布包；按住Ctrl进行多选。保存新列表将替换当前关联。',
         'Giữ Ctrl để chọn nhiều' => '按住Ctrl可多选',
+        'Website' => '网站',
+        'Project' => '项目',
+        'Đang hoạt động' => '启用中',
+        'Ngừng hoạt động' => '已停用',
+        'Đang sử dụng' => '使用中',
+        'Ngừng sử dụng' => '已停用',
+        'Ví dụ: ABC' => '例如：ABC',
       ]
     ];
     $lang=qltk_language();
