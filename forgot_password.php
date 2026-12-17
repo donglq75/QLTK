@@ -5,10 +5,10 @@ require_once __DIR__.'/qltk_i18n.php';
 $cfg=require __DIR__.'/config.php';$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function fh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 if(empty($_SESSION['forgot_csrf']))$_SESSION['forgot_csrf']=bin2hex(random_bytes(32));
-$message='Nếu email thuộc một tài khoản đang hoạt động, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư đó.';
+$message=qltk_t('Nếu email thuộc một tài khoản đang hoạt động, hướng dẫn đặt lại mật khẩu sẽ được gửi đến hộp thư đó.');
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
- if(!hash_equals($_SESSION['forgot_csrf'],(string)($_POST['csrf']??''))){$error='Phiên biểu mẫu hết hạn. Hãy tải lại trang.';}
+ if(!hash_equals($_SESSION['forgot_csrf'],(string)($_POST['csrf']??''))){$error=qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');}
  else{
   $email=strtolower(trim((string)($_POST['email']??'')));
   if(filter_var($email,FILTER_VALIDATE_EMAIL)){
