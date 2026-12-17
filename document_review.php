@@ -5,7 +5,7 @@ ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');in
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/project_notifications_lib.php';require_once __DIR__.'/notifications_lib.php';
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}$cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/project_notifications_lib.php';require_once __DIR__.'/notifications_lib.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function rh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function rcsrf():string{if(empty($_SESSION['document_review_csrf']))$_SESSION['document_review_csrf']=bin2hex(random_bytes(32));return $_SESSION['document_review_csrf'];}
@@ -13,36 +13,36 @@ $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$erro
 if($_SERVER['REQUEST_METHOD']==='POST'){
  $recallMoves=[];
  try{
-  if(!hash_equals((string)($_SESSION['document_review_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn.');
+  if(!hash_equals((string)($_SESSION['document_review_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn.'));
   $fileId=(int)($_POST['file_id']??0);$action=(string)($_POST['action']??'');$decision=(string)($_POST['decision']??'');$comments=trim((string)($_POST['comments']??''));
   if(in_array($action,['withdraw_lead_approval','withdraw_director_approval'],true)){
-   if($fileId<1||$comments==='')throw new RuntimeException('Hãy nhập lý do thu hồi.');
-   if(mb_strlen($comments,'UTF-8')>1000)throw new RuntimeException('Lý do thu hồi tối đa 1.000 ký tự.');
+   if($fileId<1||$comments==='')throw new RuntimeException(qltk_t('Hãy nhập lý do thu hồi.'));
+   if(mb_strlen($comments,'UTF-8')>1000)throw new RuntimeException(qltk_t('Lý do thu hồi tối đa 1.000 ký tự.'));
    $docLookup=$db->prepare('SELECT document_id FROM document_files WHERE id=?');$docLookup->execute([$fileId]);$documentId=(int)$docLookup->fetchColumn();
-   if($documentId<1)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+   if($documentId<1)throw new RuntimeException(qltk_t('Không tìm thấy phiên bản hồ sơ.'));
    $db->beginTransaction();$lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');$lockDoc->execute([$documentId]);
    $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.current_revision,d.onedrive_url current_document_url,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? AND p.archived_at IS NULL FOR UPDATE');
-   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
-   if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự thu hồi quyết định duyệt.');
+   $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException(qltk_t('Không tìm thấy phiên bản hồ sơ.'));
+   if((int)$file['uploaded_by']===$userId)throw new RuntimeException(qltk_t('Người tải hồ sơ không được tự thu hồi quyết định duyệt.'));
    $actorStage='';
    if($action==='withdraw_lead_approval'){
-    if($file['review_status']!=='pending_director')throw new RuntimeException('Chỉ hồ sơ đã qua Chủ nhiệm và đang chờ GĐB mới được CN thu hồi.');
+    if($file['review_status']!=='pending_director')throw new RuntimeException(qltk_t('Chỉ hồ sơ đã qua Chủ nhiệm và đang chờ GĐB mới được CN thu hồi.'));
     $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$check->execute([$userId,(int)$file['project_id']]);
-    if(!$check->fetchColumn())throw new RuntimeException('Bạn không phải Chủ nhiệm được phân công của dự án này.');
+    if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Bạn không phải Chủ nhiệm được phân công của dự án này.'));
     $db->prepare("UPDATE document_files SET review_status='pending_lead',reviewed_by=?,reviewed_at=NOW(),review_note=? WHERE id=? AND review_status='pending_director'")->execute([$userId,$comments,$fileId]);
     $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_lead','pending_director','pending_lead',?,?)")->execute([$fileId,$userId,$comments]);
     $actorStage='project_lead';
    }else{
-    if($file['review_status']!=='approved'||(int)$file['is_current']!==1)throw new RuntimeException('GĐB chỉ có thể thu hồi phiên bản đang là bản chính thức và đã được duyệt.');
+    if($file['review_status']!=='approved'||(int)$file['is_current']!==1)throw new RuntimeException(qltk_t('GĐB chỉ có thể thu hồi phiên bản đang là bản chính thức và đã được duyệt.'));
     // Freeze drawing approvals once the file is included in a GĐB-approved released package.
     $releasedPackageCheck=$db->prepare("SELECT rp.package_code,rp.title FROM design_release_packages rp WHERE rp.status='released' AND (EXISTS(SELECT 1 FROM design_release_package_items i WHERE i.package_id=rp.id AND i.document_file_id=?) OR EXISTS(SELECT 1 FROM design_release_item_references ir JOIN design_release_package_items i ON i.id=ir.package_item_id WHERE i.package_id=rp.id AND ir.referenced_document_file_id=?)) ORDER BY rp.released_at DESC,rp.id DESC LIMIT 1");
     $releasedPackageCheck->execute([$fileId,$fileId]);$lockedPackage=$releasedPackageCheck->fetch();
     if($lockedPackage)throw new RuntimeException('Không thể thu hồi phê duyệt bản vẽ này vì đã thuộc gói phát hành '.$lockedPackage['package_code'].' · '.$lockedPackage['title'].' được GĐB phê duyệt. Sản phẩm đã phát hành phải được giữ nguyên; nếu cần điều chỉnh, hãy lập gói phát hành mới.');
     $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$check->execute([$userId]);
-    if(!$check->fetchColumn())throw new RuntimeException('Chỉ GĐB được thu hồi phê duyệt cuối.');
-    $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để thu hồi bản chính thức về PENDING_REVIEW.');
+    if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Chỉ GĐB được thu hồi phê duyệt cuối.'));
+    $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException(qltk_t('Cần kết nối OneDrive để thu hồi bản chính thức về PENDING_REVIEW.'));
     $pendingFolder=(string)$file['pending_folder_id'];$officialFolder=(string)$file['official_folder_id'];
-    if($pendingFolder===''||$officialFolder===''||empty($file['onedrive_item_id']))throw new RuntimeException('Thiếu thông tin tệp hoặc thư mục OneDrive để thu hồi an toàn.');
+    if($pendingFolder===''||$officialFolder===''||empty($file['onedrive_item_id']))throw new RuntimeException(qltk_t('Thiếu thông tin tệp hoặc thư mục OneDrive để thu hồi an toàn.'));
     $moveTracked=function(string $itemId,string $destination)use(&$recallMoves,$od):void{
      if($itemId==='')return;$source=qltk_od_item_parent($itemId,$od);if($source!==$destination){qltk_od_move_item($itemId,$destination,$od);$recallMoves[]=['id'=>$itemId,'folder'=>$source];}
     };
@@ -52,7 +52,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $previousQ=$db->prepare("SELECT * FROM document_files WHERE document_id=? AND id<>? AND sequence_no<? AND review_status IN ('approved','legacy_approved') ORDER BY sequence_no DESC,id DESC LIMIT 1 FOR UPDATE");
     $previousQ->execute([$documentId,$fileId,(int)$file['sequence_no']]);$previous=$previousQ->fetch();
     if($previous){
-     if(empty($previous['onedrive_item_id']))throw new RuntimeException('Phiên bản chính thức trước đó thiếu OneDrive item ID; không thể khôi phục CURRENT an toàn.');
+     if(empty($previous['onedrive_item_id']))throw new RuntimeException(qltk_t('Phiên bản chính thức trước đó thiếu OneDrive item ID; không thể khôi phục CURRENT an toàn.'));
      $moveTracked((string)$previous['onedrive_item_id'],$officialFolder);
      $prevEditQ=$db->prepare('SELECT * FROM document_file_editables WHERE document_file_id=? FOR UPDATE');$prevEditQ->execute([(int)$previous['id']]);
      foreach($prevEditQ->fetchAll() as $editable)$moveTracked((string)$editable['onedrive_item_id'],$officialFolder);
@@ -72,34 +72,34 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $_SESSION['document_review_notice']=$actorStage==='director'?'Đã thu hồi phê duyệt cuối. Phiên bản được đưa về PENDING_REVIEW, bản chính thức trước đó (nếu có) đã được khôi phục; hồ sơ đang chờ GĐB kiểm tra lại.':'Đã thu hồi quyết định của Chủ nhiệm. Hồ sơ quay lại hàng chờ Chủ nhiệm; GĐB chưa cần xử lý.';
    header('Location: document_review.php');exit;
   }
-  if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException('Quyết định không hợp lệ.');
+  if(!in_array($decision,['approved','rejected'],true))throw new RuntimeException(qltk_t('Quyết định không hợp lệ.'));
   // Serialize all review decisions for the same document before checking its state.
   $docLookup=$db->prepare('SELECT document_id FROM document_files WHERE id=?');
   $docLookup->execute([$fileId]);$documentId=(int)$docLookup->fetchColumn();
-  if($documentId<1)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
+  if($documentId<1)throw new RuntimeException(qltk_t('Không tìm thấy phiên bản hồ sơ.'));
   $db->beginTransaction();
   $lockDoc=$db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
   $lockDoc->execute([$documentId]);
   $q=$db->prepare('SELECT f.*,d.project_id,d.doc_code,d.title,d.discipline,d.discipline_id,d.current_revision,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? AND p.archived_at IS NULL FOR UPDATE');
-  $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
-  if((int)$file['uploaded_by']===$userId)throw new RuntimeException('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.');
+  $q->execute([$fileId]);$file=$q->fetch();if(!$file)throw new RuntimeException(qltk_t('Không tìm thấy phiên bản hồ sơ.'));
+  if((int)$file['uploaded_by']===$userId)throw new RuntimeException(qltk_t('Người tải hồ sơ không được tự duyệt phiên bản do mình tải lên.'));
   $roleStage='';
   if($file['review_status']==='pending_lead'){
    $check=$db->prepare("SELECT r.id FROM project_user_roles r WHERE r.user_id=? AND r.project_id=? AND r.role_key='project_lead' AND r.active=1 LIMIT 1");
    $check->execute([$userId,(int)$file['project_id']]);
-   if(!$check->fetchColumn())throw new RuntimeException('Bạn không phải chủ nhiệm được phân công cho dự án này.');
+   if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Bạn không phải chủ nhiệm được phân công cho dự án này.'));
    $roleStage='project_lead';$next=$decision==='approved'?'pending_director':'rejected_lead';
   } elseif($file['review_status']==='pending_director'){
    $check=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");
-   $check->execute([$userId]);if(!$check->fetchColumn())throw new RuntimeException('Chỉ Giám đốc Ban được duyệt cấp cuối.');
+   $check->execute([$userId]);if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Chỉ Giám đốc Ban được duyệt cấp cuối.'));
    $roleStage='director';$next=$decision==='approved'?'approved':'rejected_director';
-  } else throw new RuntimeException('Phiên bản này không ở trạng thái chờ duyệt.');
+  } else throw new RuntimeException(qltk_t('Phiên bản này không ở trạng thái chờ duyệt.'));
   $od=qltk_od_read();
   $movedNew=null;$movedOld=[];$movedEditableNew=[];$movedEditableOld=[];
   if($roleStage==='director'&&$decision==='approved'){
-   if(empty($od['access_token']))throw new RuntimeException('Cần kết nối OneDrive để đưa phiên bản được duyệt vào thư mục chính thức.');
-   $officialFolder=(string)$file['official_folder_id'];if($officialFolder==='')throw new RuntimeException('Thiếu thư mục hồ sơ chính thức trên OneDrive.');
-   if(empty($file['onedrive_item_id']))throw new RuntimeException('Không có OneDrive item ID để phát hành phiên bản.');
+   if(empty($od['access_token']))throw new RuntimeException(qltk_t('Cần kết nối OneDrive để đưa phiên bản được duyệt vào thư mục chính thức.'));
+   $officialFolder=(string)$file['official_folder_id'];if($officialFolder==='')throw new RuntimeException(qltk_t('Thiếu thư mục hồ sơ chính thức trên OneDrive.'));
+   if(empty($file['onedrive_item_id']))throw new RuntimeException(qltk_t('Không có OneDrive item ID để phát hành phiên bản.'));
    // Move the approved file first. Only then archive the previous official version.
    $movedNew=qltk_od_move_item((string)$file['onedrive_item_id'],$officialFolder,$od);
    $newEditableQ=$db->prepare('SELECT * FROM document_file_editables WHERE document_file_id=? FOR UPDATE');$newEditableQ->execute([$fileId]);
@@ -110,7 +110,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    }
    $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND id<>? AND sequence_no<? ORDER BY sequence_no,id FOR UPDATE');$oldQ->execute([(int)$file['document_id'],$fileId,(int)$file['sequence_no']]);$oldFiles=$oldQ->fetchAll();
    if($oldFiles){
-    $archiveFolder=(string)($file['archive_folder_id']??'');if($archiveFolder==='')throw new RuntimeException('Thiếu thư mục ARCHIVE trên OneDrive.');
+    $archiveFolder=(string)($file['archive_folder_id']??'');if($archiveFolder==='')throw new RuntimeException(qltk_t('Thiếu thư mục ARCHIVE trên OneDrive.'));
     foreach($oldFiles as $old){
      if(!empty($old['onedrive_item_id'])){
       $oldArchive=(string)($old['archive_folder_id']??$archiveFolder);if($oldArchive==='')$oldArchive=$archiveFolder;
