@@ -1773,6 +1773,8 @@ function qltk_t(string $text): string {
         'Sản phẩm' => 'Deliverable',
         'Ngày đề nghị' => 'Request date',
         'Chọn mục ở thanh điều hướng' => 'Select an item from the navigation bar',
+        'Đã kết nối Microsoft' => 'Microsoft connected',
+        'Chưa kết nối' => 'Not connected',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3534,6 +3536,8 @@ function qltk_t(string $text): string {
         'Sản phẩm' => '成果',
         'Ngày đề nghị' => '申请日期',
         'Chọn mục ở thanh điều hướng' => '请从导航栏选择一个项目',
+        'Đã kết nối Microsoft' => 'Microsoft已连接',
+        'Chưa kết nối' => '未连接',
       ]
     ];
     $lang=qltk_language();
