@@ -25,12 +25,13 @@ function nc_translate_notification(string $value):string{
         return qltk_t('Có').' '.$m[1].' '.qltk_t('nội dung cần đánh giá ảnh hưởng').' · '.$m[2];
     }
     if(strpos($value,'Gói cần hoàn thiện: ')===0)return qltk_t('Gói cần hoàn thiện: ').substr($value,strlen('Gói cần hoàn thiện: '));
-    $labels=['Tổng số hồ sơ đang chờ: ','Tổng số gói/bản vẽ cần đánh giá: ','Gói: ','Phần bộ môn đang chờ bạn: ','Dự án: ','Hồ sơ: ','Phiên bản: '];
+    $labels=['Tổng số hồ sơ đang chờ: ','Tổng số gói/bản vẽ cần đánh giá: ','Gói: ','Phần bộ môn đang chờ bạn: ','Dự án: ','Hồ sơ: ','Phiên bản: ','Cấp duyệt: ','Kết quả: ','Ý kiến: ','Lý do: ','Người duyệt: ','Người gửi: ','Trạng thái: ','Bộ môn: '];
     $lines=preg_split('/(\\r\\n|\\n)/',$value);
     foreach($lines as &$line){
         $line=qltk_t($line);
         foreach($labels as $label)if(strpos($line,$label)===0)$line=qltk_t($label).substr($line,strlen($label));
         if(preg_match('/^… và (\\d+) hồ sơ khác$/u',$line,$m))$line='… '.qltk_t('và').' '.$m[1].' '.qltk_t('hồ sơ khác');
+        if(preg_match('/^… và (\\d+) nội dung đánh giá khác$/u',$line,$m))$line='… '.qltk_t('và').' '.$m[1].' '.qltk_t('nội dung đánh giá khác');
     }
     unset($line);
     return implode("\n",$lines);
