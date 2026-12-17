@@ -22,7 +22,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Thông báo nội bộ | Đã dịch giao diện chính | Đã dịch bộ lọc, nhãn sự kiện, tiêu đề/nội dung động phổ biến; giữ nguyên tên dự án và hồ sơ |
 | Email workflow nội bộ | Đã dịch phần chuẩn | Ngôn ngữ lấy theo `users.ui_language`; đã bổ sung bản dịch EN/ZH cho tiêu đề email, nhãn dữ liệu, CTA và các thông báo thao tác thường gặp. Cần kiểm thử email thực tế theo tài khoản EN/ZH |
 | Bản vẽ CURRENT và đánh giá ảnh hưởng gói | Đã dịch giao diện chính | Bộ lọc, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng và bước CNDA/GĐB phê duyệt |
-| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính | Phạm vi, loại hồ sơ, chọn PDF/OneDrive, lưu/khôi phục nháp, file editable, trạng thái upload, xác nhận xóa và thu hồi bản trình |
+| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính; bổ sung lỗi file editable | Phạm vi, loại hồ sơ, chọn PDF/OneDrive, lưu/khôi phục nháp, trạng thái upload, xác nhận xóa/thu hồi và lỗi định dạng, dung lượng, tiếp nhận file editable |
 | Phối hợp bản vẽ | Đã dịch giao diện chính | Ma trận, bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát và biểu mẫu; quyền hiện tại không thay đổi |
 | Phát hành gói | Đã dịch giao diện chính | Đã dịch danh sách gói, nhận Ban/Phòng, trạng thái, hủy/duyệt hủy, snapshot, tham chiếu, cập nhật bộ môn, link public và phần lớn thông báo xác thực |
 | Sản phẩm phát hành và trang public | Đã dịch giao diện chính | Trang public có bộ chọn VI/EN/中文; dữ liệu hồ sơ và tên dự án được giữ nguyên |
