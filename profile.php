@@ -13,25 +13,25 @@ $q=$db->prepare('SELECT id,name,email,avatar_path,password_hash FROM users WHERE
 if(!$user){session_destroy();header('Location: index.php');exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals($_SESSION['profile_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!hash_equals($_SESSION['profile_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
   $action=(string)($_POST['action']??'');
   if($action==='change_password'){
    $old=(string)($_POST['old_password']??'');$new=(string)($_POST['new_password']??'');$confirm=(string)($_POST['confirm_password']??'');
-   if(!password_verify($old,$user['password_hash']))throw new RuntimeException('Mật khẩu hiện tại không đúng.');
-   if(strlen($new)<12)throw new RuntimeException('Mật khẩu mới phải có ít nhất 12 ký tự.');
-   if($new!==$confirm)throw new RuntimeException('Mật khẩu xác nhận không khớp.');
+   if(!password_verify($old,$user['password_hash']))throw new RuntimeException(qltk_t('Mật khẩu hiện tại không đúng.'));
+   if(strlen($new)<12)throw new RuntimeException(qltk_t('Mật khẩu mới phải có ít nhất 12 ký tự.'));
+   if($new!==$confirm)throw new RuntimeException(qltk_t('Mật khẩu xác nhận không khớp.'));
    $db->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),(int)$user['id']]);
    session_regenerate_id(true);$notice='Đã đổi mật khẩu thành công.';
   }elseif($action==='upload_avatar'){
-   if(empty($_FILES['avatar'])||($_FILES['avatar']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Bạn chưa chọn ảnh hoặc tải ảnh lên bị lỗi.');
-   $file=$_FILES['avatar'];if((int)$file['size']>2*1024*1024)throw new RuntimeException('Ảnh đại diện tối đa 2 MB.');
-   $info=@getimagesize($file['tmp_name']);if(!$info)throw new RuntimeException('Tệp tải lên không phải ảnh hợp lệ.');
+   if(empty($_FILES['avatar'])||($_FILES['avatar']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('Bạn chưa chọn ảnh hoặc tải ảnh lên bị lỗi.'));
+   $file=$_FILES['avatar'];if((int)$file['size']>2*1024*1024)throw new RuntimeException(qltk_t('Ảnh đại diện tối đa 2 MB.'));
+   $info=@getimagesize($file['tmp_name']);if(!$info)throw new RuntimeException(qltk_t('Tệp tải lên không phải ảnh hợp lệ.'));
    $mime=(string)($info['mime']??'');$ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime]??'';
-   if($ext==='')throw new RuntimeException('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.');
-   $dir=__DIR__.'/uploads/avatars';if(!is_dir($dir)&&!mkdir($dir,0755,true)&&!is_dir($dir))throw new RuntimeException('Không tạo được thư mục lưu ảnh.');
-   if(!is_writable($dir))throw new RuntimeException('Thư mục ảnh đại diện không có quyền ghi.');
+   if($ext==='')throw new RuntimeException(qltk_t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'));
+   $dir=__DIR__.'/uploads/avatars';if(!is_dir($dir)&&!mkdir($dir,0755,true)&&!is_dir($dir))throw new RuntimeException(qltk_t('Không tạo được thư mục lưu ảnh.'));
+   if(!is_writable($dir))throw new RuntimeException(qltk_t('Thư mục ảnh đại diện không có quyền ghi.'));
    $name='u'.(int)$user['id'].'_'.bin2hex(random_bytes(12)).'.'.$ext;$dest=$dir.'/'.$name;
-   if(!move_uploaded_file($file['tmp_name'],$dest))throw new RuntimeException('Không lưu được ảnh đại diện.');
+   if(!move_uploaded_file($file['tmp_name'],$dest))throw new RuntimeException(qltk_t('Không lưu được ảnh đại diện.'));
    $relative='uploads/avatars/'.$name;
    $db->prepare('UPDATE users SET avatar_path=? WHERE id=?')->execute([$relative,(int)$user['id']]);
    $old=(string)($user['avatar_path']??'');if(strpos($old,'uploads/avatars/')===0){$oldFile=__DIR__.'/'.$old;if(is_file($oldFile))@unlink($oldFile);}
