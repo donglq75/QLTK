@@ -481,7 +481,7 @@ if($canUpload){
 </section>
 <?php endif?>
 <section class="card"><h2><?=qltk_t('Quy tắc tên file và phiên bản')?></h2>
-<p><b><?=qltk_t('Tên file')?>:</b> MãDA_Khuvuc_Congtrinh_Bomon_GiaiDoan_TVTK_TenBV_vN.pdf</p>
+<p><b><?=qltk_t('Tên file')?>:</b> <?=qltk_t('MãDA_Khuvuc_Congtrinh_Bomon_GiaiDoan_TVTK_TenBV_vN.pdf')?></p>
 <p><b><?=qltk_t('Ví dụ')?>:</b> DA01_KV01_KS01_ARCH_TKKT_ABC_MB_tang_1_v2.pdf</p>
 <ul><li><?=qltk_t('Các thành phần mã được lấy từ Project và danh mục đã xác nhận; Chuyên viên không phải gõ lại.')?></li><li><?=qltk_t('Tên bản vẽ chỉ cần ngắn gọn, đúng nội dung, ví dụ “MB tầng 1”; không bắt buộc một cách viết cứng nhắc.')?></li><li><?=qltk_t('Mô tả và ghi chú thay đổi là thông tin bổ trợ để Chủ nhiệm/GĐB hiểu nội dung.')?></li><li><?=qltk_t('Mỗi lần gửi duyệt thành công sẽ tăng số phiên bản. Bản bị trả lại vẫn giữ số; lần nộp tiếp theo tăng tiếp.')?></li><li><?=qltk_t('Chỉ phiên bản được GĐB duyệt mới trở thành CURRENT. Các bản chờ duyệt hoặc bị trả lại không thay đổi bản chính thức.')?></li></ul>
 <p class="muted"><?=qltk_t('File editable là tệp nguồn tham chiếu cho phối hợp bộ môn, không thay thế PDF đã được duyệt. Mỗi phiên bản PDF có thể liên kết nhiều file editable; file của phiên bản cũ vẫn được giữ nguyên trong lịch sử.')?></p>
@@ -666,10 +666,10 @@ if($canUpload){
   const fd=new FormData();fd.append('action','list_drafts');fd.append('csrf',csrf);fd.append('project_id',projectId);
   try{
    const result=await postCompose(fd);draftList.innerHTML='';
-   if(!result.drafts.length){draftList.innerHTML='<span class="scrollnote">Chưa có bản nháp nào của Project này.</span>';return;}
+   if(!result.drafts.length){draftList.innerHTML='<span class="scrollnote"><?=htmlspecialchars(qltk_t('Chưa có bản nháp nào của Project này.'),ENT_QUOTES,'UTF-8')?></span>';return;}
    result.drafts.forEach(d=>{
     const item=document.createElement('div');item.className='draft-item';
-    const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+(d.scope_type==='construction'?'Shop Drawing':<?=json_encode(qltk_t("Giai đoạn "))?>+esc(d.stage_code))+'</b><small>'+(d.scope_type==='construction'?<?=json_encode(qltk_t("Gói thầu "))?>+esc(d.package_code||'')+<?=json_encode(qltk_t(" · Nhà thầu "))?>+esc(d.contractor_code||''):'TVTK '+esc(d.consultant_code||''))+' · '+Number(d.page_count)+<?=json_encode(qltk_t(" trang · cập nhật "))?>+esc(d.updated_at)+'</small>';
+    const info=document.createElement('div');info.innerHTML='<b>Nháp #'+d.id+' · '+esc(d.discipline_code)+' · '+(d.scope_type==='construction'?<?=json_encode(qltk_t('Shop Drawing'))?>:<?=json_encode(qltk_t("Giai đoạn "))?>+esc(d.stage_code))+'</b><small>'+(d.scope_type==='construction'?<?=json_encode(qltk_t("Gói thầu "))?>+esc(d.package_code||'')+<?=json_encode(qltk_t(" · Nhà thầu "))?>+esc(d.contractor_code||''):'TVTK '+esc(d.consultant_code||''))+' · '+Number(d.page_count)+<?=json_encode(qltk_t(" trang · cập nhật "))?>+esc(d.updated_at)+'</small>';
     const actions=document.createElement('div');actions.style.display='flex';actions.style.gap='6px';actions.style.flexWrap='wrap';
     const btn=document.createElement('button');btn.type='button';btn.className='secondary open-draft';btn.dataset.id=d.id;btn.textContent=<?=json_encode(qltk_t("Mở bản nháp"))?>;
     const recover=document.createElement('button');recover.type='button';recover.className='secondary recover-draft';recover.dataset.id=d.id;recover.textContent=<?=json_encode(qltk_t("Bổ sung PDF nguồn"))?>;
@@ -823,7 +823,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
     });
     picker.setAttribute('aria-label',<?=json_encode(qltk_t("Chọn PDF nguồn "))?>+meta.name);control.appendChild(picker);if(draftRecovery)draftRecovery.appendChild(control);
    });
-   lockDraftScope();saveDraftButton.disabled=!pages.length;send.disabled=!pages.length;refreshOverall();if(draftRecovery&&draftRecovery.children.length){draftRecovery.hidden=false;draftRecovery.insertAdjacentHTML('afterbegin','<b>Khôi phục PDF nguồn cho bản nháp #'+activeDraftId+'</b><p class="scrollnote">Chọn PDF tương ứng từng nguồn để khôi phục ảnh xem trước và tự bổ sung những trang còn thiếu.</p>');}draftState.textContent=<?=json_encode(qltk_t("Đã mở bản nháp #"))?>+activeDraftId+<?=json_encode(qltk_t(". Chọn PDF nguồn tại khu vực Bản nháp đang soạn để khôi phục thumbnail hoặc bổ sung trang còn thiếu."))?>;
+   lockDraftScope();saveDraftButton.disabled=!pages.length;send.disabled=!pages.length;refreshOverall();if(draftRecovery&&draftRecovery.children.length){draftRecovery.hidden=false;draftRecovery.insertAdjacentHTML('afterbegin','<b>'+<?=json_encode(qltk_t('Khôi phục PDF nguồn cho bản nháp #'))?>+activeDraftId+'</b><p class="scrollnote"><?=htmlspecialchars(qltk_t('Chọn PDF tương ứng từng nguồn để khôi phục ảnh xem trước và tự bổ sung những trang còn thiếu.'),ENT_QUOTES,'UTF-8')?></p>');}draftState.textContent=<?=json_encode(qltk_t("Đã mở bản nháp #"))?>+activeDraftId+<?=json_encode(qltk_t(". Chọn PDF nguồn tại khu vực Bản nháp đang soạn để khôi phục thumbnail hoặc bổ sung trang còn thiếu."))?>;
   }catch(e){draftState.textContent=<?=json_encode(qltk_t("Không mở được bản nháp: "))?>+e.message;}
  }
  saveDraftButton.addEventListener('click',saveDraftAll);
