@@ -238,44 +238,44 @@ $approvedCurrent=$approvedQ->fetchAll();
 <?php foreach($approvedCurrent as $a):?><div style="border-top:1px solid #dce4ee;padding:12px 0"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="bulk-director-recall" value="<?=rh($a['id'])?>" data-batch="<?=rh($a['submission_batch_key']?: ('single-'.$a['id']))?>"> <?=rh(qltk_t('Chọn để thu hồi hàng loạt'))?> · <button type="button" class="btn" onclick="qltkSelectRecallBatch(this)"><?=rh(qltk_t('Chọn cùng lô'))?></button></label><b><?=rh($a['project_code'].' · '.$a['doc_code'].' · '.$a['title'])?></b><div class="meta"><span><?=rh($a['stage'].' / '.$a['discipline'])?></span><?php if(!empty($a['package_code'])):?><span><?=rh(qltk_t('Gói thầu:'))?> <?=rh($a['package_code'].' · '.$a['package_name'])?></span><span><?=rh(qltk_t('Nhà thầu:'))?> <?=rh(($a['contractor_code']??'').' · '.($a['contractor_name']??''))?></span><?php endif?><span><?=rh(qltk_t('Phiên bản:'))?> <?=rh($a['revision'])?></span><span><?=rh(qltk_t('Người nộp:'))?> <?=rh($a['uploader'])?></span></div><p><a href="<?=rh($a['onedrive_url'])?>" target="_blank" rel="noopener"><?=rh(qltk_t('Mở bản chính thức:'))?> <?=rh($a['file_name'])?></a></p><form method="post"><input type="hidden" name="csrf" value="<?=rh(rcsrf())?>"><input type="hidden" name="file_id" value="<?=rh($a['id'])?>"><label><?=rh(qltk_t('Lý do thu hồi phê duyệt'))?><textarea name="comments" rows="2" required maxlength="1000"></textarea></label><button class="reject" name="action" value="withdraw_director_approval" onclick="return confirm('<?=rh(qltk_t('Thu hồi bản chính thức này và đưa về hàng chờ GĐB? Bản chính thức trước đó sẽ được khôi phục nếu có.'))?>')"><?=rh(qltk_t('Thu hồi phê duyệt'))?></button></form></div><?php endforeach?>
 <?php if(!$approvedCurrent):?><p class="muted"><?=rh(qltk_t('Không có phiên bản chính thức nào đủ điều kiện thu hồi.'))?></p><?php endif?><div class="actions"><button type="button" class="reject" onclick="qltkBulkDirectorRecall()"><?=rh(qltk_t('Thu hồi các bản chính thức đã chọn'))?></button></div><div id="bulk-recall-progress" class="notice" style="display:none;margin-top:12px" role="status" aria-live="polite"></div><div id="bulk-recall-results" style="display:none;margin-top:10px"></div></section><?php endif?><script>
 let qltkBulkRunning=false;
-function qltkBulkLabel(id,selector){const box=[...document.querySelectorAll(selector)].find(x=>x.value===String(id));const pending=box?.closest('section.card')?.querySelector('h2')?.textContent?.trim();const recalled=box?.closest('div[style*="border-top"]')?.querySelector('b')?.textContent?.trim();return pending||recalled||('Bản vẽ #'+id);}
+function qltkBulkLabel(id,selector){const box=[...document.querySelectorAll(selector)].find(x=>x.value===String(id));const pending=box?.closest('section.card')?.querySelector('h2')?.textContent?.trim();const recalled=box?.closest('div[style*="border-top"]')?.querySelector('b')?.textContent?.trim();return pending||recalled||(<?=json_encode(qltk_t("Bản vẽ #"))?>+id);}
 function qltkEscape(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function qltkBulkSend(ids,fields){
  if(qltkBulkRunning)return;
- if(!ids.length){alert('Bạn chưa chọn bản vẽ nào.');return;}
+ if(!ids.length){alert(<?=json_encode(qltk_t("Bạn chưa chọn bản vẽ nào."))?>);return;}
  const commentEl=document.getElementById(fields.commentInput||'bulk-review-comments');
  const reason=(commentEl?.value||'').trim();
- if(fields.commentsRequired&&!reason){alert('Vui lòng nhập lý do; trường này bắt buộc.');commentEl?.focus();return;}
- const verb=fields.action==='withdraw_director_approval'?'thu hồi phê duyệt':fields.action==='withdraw_lead_approval'?'thu hồi quyết định Chủ nhiệm':fields.decision==='rejected'?'trả lại':'phê duyệt';
- if(!confirm('Xác nhận '+verb+' '+ids.length+' bản vẽ? Ý kiến sẽ được lưu riêng trong lịch sử từng bản.'))return;
+ if(fields.commentsRequired&&!reason){alert(<?=json_encode(qltk_t("Vui lòng nhập lý do; trường này bắt buộc."))?>);commentEl?.focus();return;}
+ const verb=fields.action==='withdraw_director_approval'?<?=json_encode(qltk_t("thu hồi phê duyệt"))?>:fields.action==='withdraw_lead_approval'?<?=json_encode(qltk_t("thu hồi quyết định Chủ nhiệm"))?>:fields.decision==='rejected'?<?=json_encode(qltk_t("trả lại"))?>:<?=json_encode(qltk_t("phê duyệt"))?>;
+ if(!confirm(<?=json_encode(qltk_t("Xác nhận "))?>+verb+' '+ids.length+<?=json_encode(qltk_t(" bản vẽ? Ý kiến sẽ được lưu riêng trong lịch sử từng bản."))?>))return;
  qltkBulkRunning=true;
  document.querySelectorAll('#bulk-review-panel button').forEach(x=>x.disabled=true);
  const progress=document.getElementById(fields.progressId||(fields.action==='withdraw_director_approval'?'bulk-recall-progress':'bulk-review-progress'));
  const results=document.getElementById(fields.resultsId||(fields.action==='withdraw_director_approval'?'bulk-recall-results':'bulk-review-results'));
  const ok=[],bad=[];
- if(progress){progress.style.display='block';progress.textContent='Bắt đầu xử lý '+ids.length+' bản vẽ...';}
+ if(progress){progress.style.display='block';progress.textContent=<?=json_encode(qltk_t("Bắt đầu xử lý "))?>+ids.length+<?=json_encode(qltk_t(" bản vẽ..."))?>;}
  if(results){results.style.display='none';results.textContent='';}
  try{
   for(let i=0;i<ids.length;i++){
    const id=ids[i],label=qltkBulkLabel(id,fields.selector||'.bulk-review-item');
-   if(progress)progress.textContent='Đang xử lý '+(i+1)+'/'+ids.length+': '+label+' · Thành công '+ok.length+' · Lỗi '+bad.length;
+   if(progress)progress.textContent=<?=json_encode(qltk_t("Đang xử lý "))?>+(i+1)+'/'+ids.length+': '+label+<?=json_encode(qltk_t(" · Thành công "))?>+ok.length+<?=json_encode(qltk_t(" · Lỗi "))?>+bad.length;
    const fd=new FormData();fd.append('csrf',document.getElementById('bulk-review-csrf')?.value||'');fd.append('file_id',id);fd.append('comments',reason);fd.append('bulk_ajax','1');
    if(fields.action)fd.append('action',fields.action);if(fields.decision)fd.append('decision',fields.decision);
    try{
     const res=await fetch(location.pathname+location.search,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'XMLHttpRequest'}});
     const data=await res.json();if(!res.ok||!data.ok)throw new Error(data.message||('HTTP '+res.status));
     ok.push({id,label});
-   }catch(e){bad.push({id,label,message:e.message||'Lỗi kết nối'});}
-   if(progress)progress.textContent='Đã xử lý '+(i+1)+'/'+ids.length+' · Thành công '+ok.length+' · Lỗi '+bad.length+(i<ids.length-1?' — đang tiếp tục...':'');
+   }catch(e){bad.push({id,label,message:e.message||<?=json_encode(qltk_t("Lỗi kết nối"))?>});}
+   if(progress)progress.textContent=<?=json_encode(qltk_t("Đã xử lý "))?>+(i+1)+'/'+ids.length+<?=json_encode(qltk_t(" · Thành công "))?>+ok.length+<?=json_encode(qltk_t(" · Lỗi "))?>+bad.length+(i<ids.length-1?<?=json_encode(qltk_t(" — đang tiếp tục..."))?>:'');
   }
   if(results){results.style.display='block';results.innerHTML='<b>Kết quả: '+ok.length+'/'+ids.length+' thành công.</b>'+(ok.length?'<details style="margin-top:6px"><summary>Đã xử lý thành công ('+ok.length+')</summary><ul>'+ok.map(x=>'<li>'+qltkEscape(x.label)+'</li>').join('')+'</ul></details>':'')+(bad.length?'<div class="error" style="margin-top:8px"><b>Chưa xử lý được ('+bad.length+'):</b><ul>'+bad.map(x=>'<li>'+qltkEscape(x.label)+': '+qltkEscape(x.message)+'</li>').join('')+'</ul></div>':'');}
   ok.forEach(x=>{const el=[...document.querySelectorAll(fields.selector||'.bulk-review-item')].find(y=>y.value===String(x.id));if(el)el.checked=false;});
-  if(progress)progress.textContent='Hoàn tất: '+ok.length+'/'+ids.length+' thành công, '+bad.length+' lỗi. '+(bad.length?'Các bản thành công đã được bỏ chọn; bạn có thể kiểm tra và chỉ chọn lại các bản lỗi.':'Danh sách sẽ tự tải lại.');
+  if(progress)progress.textContent=<?=json_encode(qltk_t("Hoàn tất: "))?>+ok.length+'/'+ids.length+<?=json_encode(qltk_t(" thành công, "))?>+bad.length+<?=json_encode(qltk_t(" lỗi. "))?>+(bad.length?<?=json_encode(qltk_t("Các bản thành công đã được bỏ chọn; bạn có thể kiểm tra và chỉ chọn lại các bản lỗi."))?>:<?=json_encode(qltk_t("Danh sách sẽ tự tải lại."))?>);
   if(ok.length&&!bad.length)setTimeout(()=>location.reload(),3000);
  }finally{qltkBulkRunning=false;document.querySelectorAll('#bulk-review-panel button').forEach(x=>x.disabled=false);}
 }
 function qltkSelectBatch(btn){const box=btn.closest("label")?.querySelector("input[type=checkbox]");if(!box)return;document.querySelectorAll(".bulk-review-item").forEach(x=>{if(x.dataset.batch===box.dataset.batch)x.checked=true;});}
-function qltkBulkPending(decision){const selected=[...document.querySelectorAll('.bulk-review-item:checked')];const eligible=selected.filter(x=>x.dataset.bulkAction===(decision==='withdraw_lead_approval'?'withdraw_lead_approval':'decision'));const skipped=selected.length-eligible.length;if(skipped)alert(skipped+' bản được chọn không thuộc thao tác này và sẽ được bỏ qua.');const ids=eligible.map(x=>x.value);if(decision==='withdraw_lead_approval')return qltkBulkSend(ids,{action:decision,commentsRequired:true});return qltkBulkSend(ids,{decision,commentsRequired:decision==='rejected'});}
+function qltkBulkPending(decision){const selected=[...document.querySelectorAll('.bulk-review-item:checked')];const eligible=selected.filter(x=>x.dataset.bulkAction===(decision==='withdraw_lead_approval'?'withdraw_lead_approval':'decision'));const skipped=selected.length-eligible.length;if(skipped)alert(skipped+<?=json_encode(qltk_t(" bản được chọn không thuộc thao tác này và sẽ được bỏ qua."))?>);const ids=eligible.map(x=>x.value);if(decision==='withdraw_lead_approval')return qltkBulkSend(ids,{action:decision,commentsRequired:true});return qltkBulkSend(ids,{decision,commentsRequired:decision==='rejected'});}
 function qltkSelectRecallBatch(btn){const box=btn.closest("label")?.querySelector("input[type=checkbox]");if(!box)return;document.querySelectorAll(".bulk-director-recall").forEach(x=>{if(x.dataset.batch===box.dataset.batch)x.checked=true;});}
 function qltkBulkDirectorRecall(){const ids=[...document.querySelectorAll('.bulk-director-recall:checked')].map(x=>x.value);return qltkBulkSend(ids,{action:'withdraw_director_approval',commentsRequired:true,selector:'.bulk-director-recall',progressId:'bulk-recall-progress',resultsId:'bulk-recall-results'});}
 </script></main></html>
