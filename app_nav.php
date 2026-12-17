@@ -201,8 +201,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
         echo '<a class="qltk-nav-link' . ($item['active'] ? ' active' : '') . '" href="' . htmlspecialchars($item['url'], ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') . '</a>';
     }
     echo '<div class="qltk-drawer-foot">'.htmlspecialchars(qltk_t('QLTK · Quản lý hồ sơ thiết kế theo Project'),ENT_QUOTES,'UTF-8').'</div></aside>';
-    echo '<script>
-    function qltkToggleMenu(force){var d=document.getElementById("qltkDrawer"),b=document.getElementById("qltkBackdrop"),open=typeof force==="boolean"?force:!d.classList.contains("open");d.classList.toggle("open",open);b.classList.toggle("open",open);var btn=document.querySelector(".qltk-menu-button");if(btn)btn.setAttribute("aria-expanded",open?"true":"false");}
+    echo '<script>\n    var qltkSortLabel=' . json_encode(qltk_t('bấm để sắp xếp'),JSON_UNESCAPED_UNICODE) . ';\n    function qltkToggleMenu(force){var d=document.getElementById("qltkDrawer"),b=document.getElementById("qltkBackdrop"),open=typeof force==="boolean"?force:!d.classList.contains("open");d.classList.toggle("open",open);b.classList.toggle("open",open);var btn=document.querySelector(".qltk-menu-button");if(btn)btn.setAttribute("aria-expanded",open?"true":"false");}
     document.addEventListener("keydown",function(e){if(e.key==="Escape"){qltkToggleMenu(false);var a=document.querySelector(".qltk-account");if(a)a.removeAttribute("open");}});
     document.addEventListener("click",function(e){var a=document.querySelector(".qltk-account");if(a&&a.open&&!a.contains(e.target))a.removeAttribute("open");});
 
@@ -261,7 +260,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
             (function(th,index){
               var label=textOf(th);
               if(!label||/^(thao tác|thao tac|hành động|hanh dong|tác vụ|tac vu|chọn|chon)$/i.test(label)||th.querySelector("a,button,input,select"))return;
-              th.classList.add("qltk-sortable-th");th.setAttribute("role","button");th.setAttribute("tabindex","0");th.setAttribute("aria-label",label+"; "+<?=json_encode(qltk_t('bấm để sắp xếp'),JSON_UNESCAPED_UNICODE)?>);
+              th.classList.add("qltk-sortable-th");th.setAttribute("role","button");th.setAttribute("tabindex","0");th.setAttribute("aria-label",label+"; "+qltkSortLabel);
               var arrow=document.createElement("span");arrow.className="qltk-sort-arrow";arrow.setAttribute("aria-hidden","true");th.appendChild(arrow);
               function run(){
                 if(activeHeader===th)activeDirection=activeDirection===1?-1:1;else{activeHeader=th;activeDirection=1;}
