@@ -71,13 +71,13 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - Hoàn thiện các nhãn cấu trúc WBS như loại nhánh, trạng thái ánh xạ, phân loại bộ môn và các nhãn trợ năng trên thanh điều hướng.
 
 ## Kiểm tra kỹ thuật
-- PHP lint đã thành công ở commit `2a68ba3927c5cff3a4f015af424dee1804891e95`; các lượt kiểm tra CI gần nhất cho PR #25 đều báo success.
+- PHP lint đã thành công ở commit `c59f8c7c548fcd894dcca1d340f5badbf11801bd`; các workflow kiểm tra PHP cho các commit cập nhật mới nhất đều báo success.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
 - Các chuỗi JavaScript hàng loạt trong `document_review.php` đã được nối bộ dịch và rà soát thủ công; chưa có test tự động riêng.
 - Audit từ điển cho dashboard, duyệt hồ sơ, quản trị tài khoản, cài đặt, đề xuất cấu trúc OneDrive, API OneDrive, CURRENT, MPP, phát hành gói, profile, nộp lại hồ sơ, danh bạ TVTK, Project Directory và legacy admin không còn khóa `qltk_t()` thiếu bản EN/ZH trong các trang đã kiểm tra; các chuỗi UI hiển thị trực tiếp tại nhóm trang này cũng đã được rà soát.
 
 ## Việc còn lại
-1. Rà soát trực quan lần cuối các chuỗi JavaScript/HTML và email ít gặp trên desktop và Android WebView; tiếp tục sửa các chỗ người dùng phát hiện.
+1. Tiếp tục kiểm thử giao diện EN/ZH trên desktop và Android WebView; các thuật ngữ đặc thù hoặc bản dịch chưa tự nhiên sẽ được chỉnh theo phản hồi thực tế.
 2. Kiểm tra chất lượng thuật ngữ EN/ZH trong ngữ cảnh thực tế; EN là ngôn ngữ kiểm thử chức năng chính, ZH được người dùng đối chiếu bằng Google Dịch và góp ý.
 3. Kiểm thử trực quan với các vai trò Chuyên viên, Chủ nhiệm dự án và Giám đốc Ban.
 4. Đóng gói PHP và SQL/migration thành một bộ cập nhật duy nhất có đủ cả EN và ZH.
