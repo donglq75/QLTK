@@ -30,7 +30,7 @@ if($roles['admin']){
  $q->execute([(int)$_SESSION['uid']]);$projects=$q->fetchAll();
 }
 function pwh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
-?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project của tôi · QLTK</title>
+?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=qltk_t('Project của tôi · QLTK')?></title>
 <style>
 :root{--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb;--blue:#1556a2}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}
@@ -56,7 +56,7 @@ main{max-width:1200px;margin:24px auto;padding:0 16px}h1{margin:0 0 8px}.muted{c
 <div class="stat"><strong><?=number_format((int)$p['stage_count'])?></strong><span><?= pwh(qltk_t('Giai đoạn')) ?></span></div>
 <div class="stat"><strong><?=number_format((int)$p['discipline_count'])?></strong><span><?= pwh(qltk_t('Bộ môn')) ?></span></div>
 </div>
-<p class="muted">Lần nhập MPP gần nhất: <b><?=!empty($p['latest_import'])?pwh(date('d/m/Y H:i',strtotime($p['latest_import']))):'Chưa nhập'?></b></p>
+<p class="muted"><?=qltk_t('Lần nhập MPP gần nhất:')?> <b><?=!empty($p['latest_import'])?pwh(date('d/m/Y H:i',strtotime($p['latest_import']))):'Chưa nhập'?></b></p>
 <div class="actions"><a class="btn" href="schedule.php?project_id=<?=pwh($p['id'])?>"><?= pwh(qltk_t('Tiến độ MPP')) ?></a><a class="btn secondary" href="project_structure.php?project_id=<?=pwh($p['id'])?>"><?= pwh(qltk_t('Cấu trúc WBS')) ?></a></div>
 </section><?php endforeach?>
 </div><?php else:?><div class="empty"><?= pwh(qltk_t('Tài khoản chưa được phân công làm Chủ nhiệm dự án nào.')) ?></div><?php endif?>
