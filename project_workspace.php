@@ -4,12 +4,12 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
 $roles=qltk_nav_roles($db);
-if(!$roles['admin']&&!$roles['project_lead']){http_response_code(403);exit('Chỉ Chủ nhiệm được phân công Project hoặc Admin hệ thống được xem trang này.');}
+if(!$roles['admin']&&!$roles['project_lead']){http_response_code(403);exit(qltk_t('Chỉ Chủ nhiệm được phân công Project hoặc Admin hệ thống được xem trang này.'));}
 if($roles['admin']){
  $q=$db->query("SELECT p.id,p.code,p.name,p.project_type,p.status,
   (SELECT s.imported_at FROM project_schedules s WHERE s.project_id=p.id ORDER BY s.imported_at DESC,s.id DESC LIMIT 1) latest_import,
