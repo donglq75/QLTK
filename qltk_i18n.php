@@ -1601,6 +1601,9 @@ function qltk_t(string $text): string {
         'Danh sách sẽ tự tải lại.' => 'The list will reload automatically.',
         ' bản được chọn không thuộc thao tác này và sẽ được bỏ qua.' => ' selected item(s) are not eligible for this action and will be skipped.',
 
+        'Hồ sơ chờ duyệt' => 'Documents awaiting review',
+        'Quy trình: Chuyên viên tải lên → Chủ nhiệm dự án → Giám đốc Ban. Chỉ khi Giám đốc duyệt, tệp mới thành bản chính thức; phiên bản chính thức trước đó được chuyển vào ARCHIVE.' => 'Workflow: Specialist upload → Project Lead → Director. A file becomes official only after Director approval; the previous official version is moved to ARCHIVE.',
+        'Thao tác hàng loạt với các bản vẽ đã chọn' => 'Bulk actions for selected drawings',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3186,6 +3189,9 @@ function qltk_t(string $text): string {
         'Danh sách sẽ tự tải lại.' => '列表将自动重新加载。',
         ' bản được chọn không thuộc thao tác này và sẽ được bỏ qua.' => '个所选项目不适用于此操作，将被跳过。',
 
+        'Hồ sơ chờ duyệt' => '待审批文件',
+        'Quy trình: Chuyên viên tải lên → Chủ nhiệm dự án → Giám đốc Ban. Chỉ khi Giám đốc duyệt, tệp mới thành bản chính thức; phiên bản chính thức trước đó được chuyển vào ARCHIVE.' => '流程：专业工程师上传 → 项目负责人 → 管理层。只有管理层批准后，文件才成为正式版本；此前的正式版本将转入ARCHIVE。',
+        'Thao tác hàng loạt với các bản vẽ đã chọn' => '对所选图纸执行批量操作',
       ]
     ];
     $lang=qltk_language();
