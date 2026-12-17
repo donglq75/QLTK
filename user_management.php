@@ -8,7 +8,7 @@ session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponl
 session_start();require_once __DIR__.'/qltk_i18n.php';
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
 $cfgFile=__DIR__.'/config.php';
-if (!is_file($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+if (!is_file($cfgFile)) { http_response_code(503); exit(qltk_t('Chưa cấu hình QLTK.')); }
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 $isSystemAdmin = (($_SESSION['role'] ?? '') === 'admin');
@@ -16,39 +16,39 @@ if (!$isSystemAdmin) {
     // GĐB may assign project roles, but cannot create/delete accounts or alter system administrators.
     $check = $db->prepare("SELECT 1 FROM project_user_roles WHERE user_id=? AND role_key='director' AND active=1 LIMIT 1");
     $check->execute([(int)$_SESSION['uid']]);
-    if (!$check->fetchColumn()) { http_response_code(403); exit('Chỉ Admin hệ thống hoặc GĐB được quản lý phân vai.'); }
+    if (!$check->fetchColumn()) { http_response_code(403); exit(qltk_t('Chỉ Admin hệ thống hoặc GĐB được quản lý phân vai.')); }
 }
 function uh($v): string { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
 function ucsrf(): string { if(empty($_SESSION['user_admin_csrf'])) $_SESSION['user_admin_csrf']=bin2hex(random_bytes(32)); return $_SESSION['user_admin_csrf']; }
 $error=''; $notice='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals((string)($_SESSION['user_admin_csrf']??''),(string)($_POST['csrf']??''))) throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!hash_equals((string)($_SESSION['user_admin_csrf']??''),(string)($_POST['csrf']??''))) throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
   // Serialize role assignments made through this admin screen. This protects the
   // single global Director and one-project-per-Lead rules from concurrent submits.
   $db->beginTransaction();
   $adminLock=$db->query("SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1 FOR UPDATE");
-  if(!$adminLock->fetchColumn()) throw new RuntimeException('Phiên Admin không còn hiệu lực.');
+  if(!$adminLock->fetchColumn()) throw new RuntimeException(qltk_t('Phiên Admin không còn hiệu lực.'));
   $action=(string)($_POST['action']??'');
   if($action==='create_user'){
    $name=trim((string)($_POST['name']??'')); $email=strtolower(trim((string)($_POST['email']??''))); $password=(string)($_POST['password']??'');
-   if($name===''||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<12) throw new RuntimeException('Nhập tên, email hợp lệ và mật khẩu tối thiểu 12 ký tự.');
+   if($name===''||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<12) throw new RuntimeException(qltk_t('Nhập tên, email hợp lệ và mật khẩu tối thiểu 12 ký tự.'));
    $role=(string)($_POST['role_key']??'specialist');
-   if(!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException('Vai trò không hợp lệ.');
+   if(!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException(qltk_t('Vai trò không hợp lệ.'));
    $projectIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['project_ids']??[])),static function($v){return $v>0;})));
    $disciplineIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['discipline_ids']??[])),static function($v){return $v>0;})));
    if($role==='director'){
     $existingDirector=$db->query("SELECT user_id FROM project_user_roles WHERE role_key='director' AND active=1 LIMIT 1")->fetchColumn();
-    if($existingDirector) throw new RuntimeException('QLTK chỉ cấu hình một Giám đốc Ban. Hãy gán vai trò cho tài khoản Giám đốc hiện có.');
+    if($existingDirector) throw new RuntimeException(qltk_t('QLTK chỉ cấu hình một Giám đốc Ban. Hãy gán vai trò cho tài khoản Giám đốc hiện có.'));
     $assignments=[[null,null]];
    } elseif($role==='project_lead'){
-    if(!$projectIds) throw new RuntimeException('Chủ nhiệm phải được gán ít nhất một dự án.');
+    if(!$projectIds) throw new RuntimeException(qltk_t('Chủ nhiệm phải được gán ít nhất một dự án.'));
     $assignments=array_map(static function($pid){return [$pid,null];},$projectIds);
    } else {
-    if(!$projectIds||!$disciplineIds) throw new RuntimeException('Chuyên viên phải được gán ít nhất một dự án và bộ môn.');
+    if(!$projectIds||!$disciplineIds) throw new RuntimeException(qltk_t('Chuyên viên phải được gán ít nhất một dự án và bộ môn.'));
     $assignments=[];$check=$db->prepare('SELECT COUNT(*) FROM project_disciplines WHERE project_id=? AND discipline_id=?');
     foreach($projectIds as $pid)foreach($disciplineIds as $did){$check->execute([$pid,$did]);if((int)$check->fetchColumn())$assignments[]=[$pid,$did];}
-    if(!$assignments)throw new RuntimeException('Không có cặp dự án/bộ môn nào đang được kích hoạt.');
+    if(!$assignments)throw new RuntimeException(qltk_t('Không có cặp dự án/bộ môn nào đang được kích hoạt.'));
    }
    $q=$db->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'member',1)");
    $q->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT)]);
@@ -60,36 +60,36 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $userId=(int)($_POST['user_id']??0); $role=(string)($_POST['role_key']??'');
    $projectIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['project_ids']??[])),static function($v){return $v>0;})));
    $disciplineIds=array_values(array_unique(array_filter(array_map('intval',(array)($_POST['discipline_ids']??[])),static function($v){return $v>0;})));
-   if($userId<1||!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException('Thông tin gán vai trò không hợp lệ.');
+   if($userId<1||!in_array($role,['specialist','project_lead','director'],true)) throw new RuntimeException(qltk_t('Thông tin gán vai trò không hợp lệ.'));
    $systemUser=$db->prepare('SELECT role FROM users WHERE id=? AND active=1');$systemUser->execute([$userId]);$systemRole=$systemUser->fetchColumn();
-   if($systemRole===false)throw new RuntimeException('Không tìm thấy tài khoản đang hoạt động.');
-   if($systemRole==='admin')throw new RuntimeException('Tài khoản Admin hệ thống được giữ riêng, không gán làm Chủ nhiệm hoặc Giám đốc.');
+   if($systemRole===false)throw new RuntimeException(qltk_t('Không tìm thấy tài khoản đang hoạt động.'));
+   if($systemRole==='admin')throw new RuntimeException(qltk_t('Tài khoản Admin hệ thống được giữ riêng, không gán làm Chủ nhiệm hoặc Giám đốc.'));
    if($role==='director'){
     $existingDirector=$db->prepare("SELECT user_id FROM project_user_roles WHERE role_key='director' AND active=1 LIMIT 1");$existingDirector->execute();$directorUser=(int)$existingDirector->fetchColumn();
-    if($directorUser && $directorUser!==$userId) throw new RuntimeException('QLTK chỉ cấu hình một Giám đốc Ban.');
+    if($directorUser && $directorUser!==$userId) throw new RuntimeException(qltk_t('QLTK chỉ cấu hình một Giám đốc Ban.'));
     $assignments=[[null,null]];
    } elseif($role==='project_lead'){
-    if(!$projectIds)throw new RuntimeException('Chủ nhiệm phải được gán ít nhất một dự án.');
+    if(!$projectIds)throw new RuntimeException(qltk_t('Chủ nhiệm phải được gán ít nhất một dự án.'));
     $assignments=array_map(static function($pid){return [$pid,null];},$projectIds);
    } else {
-    if(!$projectIds||!$disciplineIds)throw new RuntimeException('Chuyên viên phải được gán ít nhất một dự án và bộ môn.');
+    if(!$projectIds||!$disciplineIds)throw new RuntimeException(qltk_t('Chuyên viên phải được gán ít nhất một dự án và bộ môn.'));
     $assignments=[];$check=$db->prepare('SELECT COUNT(*) FROM project_disciplines WHERE project_id=? AND discipline_id=?');
     foreach($projectIds as $pid)foreach($disciplineIds as $did){$check->execute([$pid,$did]);if((int)$check->fetchColumn())$assignments[]=[$pid,$did];}
-    if(!$assignments)throw new RuntimeException('Không có cặp dự án/bộ môn nào đang được kích hoạt.');
+    if(!$assignments)throw new RuntimeException(qltk_t('Không có cặp dự án/bộ môn nào đang được kích hoạt.'));
    }
    $exists=$db->prepare('SELECT id FROM project_user_roles WHERE user_id=? AND role_key=? AND IFNULL(project_id,0)=? AND IFNULL(discipline_id,0)=? AND active=1 LIMIT 1');
    $insert=$db->prepare('INSERT INTO project_user_roles(user_id,project_id,role_key,discipline_id) VALUES(?,?,?,?)');
    foreach($assignments as $assignment){$exists->execute([$userId,$role,(int)($assignment[0]??0),(int)($assignment[1]??0)]);if(!$exists->fetchColumn())$insert->execute([$userId,$assignment[0],$role,$assignment[1]]);}
    $notice='Đã cập nhật phân công vai trò.';
   } elseif($action==='delete_user'){
-   if(!$isSystemAdmin) throw new RuntimeException('Chỉ Admin hệ thống được xóa tài khoản.');
+   if(!$isSystemAdmin) throw new RuntimeException(qltk_t('Chỉ Admin hệ thống được xóa tài khoản.'));
    $userId=(int)($_POST['user_id']??0);$typedEmail=strtolower(trim((string)($_POST['confirm_email']??'')));
-   if($userId<1||$typedEmail==='')throw new RuntimeException('Bạn cần nhập lại email tài khoản để xác nhận.');
+   if($userId<1||$typedEmail==='')throw new RuntimeException(qltk_t('Bạn cần nhập lại email tài khoản để xác nhận.'));
    $userQ=$db->prepare('SELECT id,name,email,role FROM users WHERE id=? FOR UPDATE');$userQ->execute([$userId]);$target=$userQ->fetch();
-   if(!$target)throw new RuntimeException('Không tìm thấy tài khoản.');
-   if($target['role']==='admin')throw new RuntimeException('Không thể xóa tài khoản Admin hệ thống.');
-   if($userId===(int)$_SESSION['uid'])throw new RuntimeException('Không thể tự xóa tài khoản đang đăng nhập.');
-   if(!hash_equals(strtolower((string)$target['email']),$typedEmail))throw new RuntimeException('Email xác nhận không khớp. Chưa có dữ liệu nào bị xóa.');
+   if(!$target)throw new RuntimeException(qltk_t('Không tìm thấy tài khoản.'));
+   if($target['role']==='admin')throw new RuntimeException(qltk_t('Không thể xóa tài khoản Admin hệ thống.'));
+   if($userId===(int)$_SESSION['uid'])throw new RuntimeException(qltk_t('Không thể tự xóa tài khoản đang đăng nhập.'));
+   if(!hash_equals(strtolower((string)$target['email']),$typedEmail))throw new RuntimeException(qltk_t('Email xác nhận không khớp. Chưa có dữ liệu nào bị xóa.'));
    // Preserve audit history: if this account is referenced by business records,
    // disable sign-in and all assignments instead of deleting the identity.
    $referenceChecks=[
