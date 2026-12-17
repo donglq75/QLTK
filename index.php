@@ -35,10 +35,10 @@ function csrf(){if(empty($_SESSION['csrf']))$_SESSION['csrf']=bin2hex(random_byt
 function need_login(){if(empty($_SESSION['uid'])){header('Location: index.php');exit;}}
 $error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
- if(!hash_equals($_SESSION['csrf']??'',(string)($_POST['csrf']??''))){$error='Phiên biểu mẫu hết hạn; vui lòng thử lại.';}
- elseif(isset($_POST['login'])){$q=$db->prepare('SELECT * FROM users WHERE email=? AND active=1');$q->execute([trim($_POST['email']??'')]);$u=$q->fetch();if($u&&password_verify((string)($_POST['password']??''),$u['password_hash'])){$guestLanguage=(string)($_SESSION['ui_language']??'vi');$guestSelected=!empty($_SESSION['ui_language_guest_selected']);session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['name']=$u['name'];$_SESSION['role']=$u['role'];$savedLanguage=(string)($u['ui_language']??'vi');$loginLanguage=$guestSelected?$guestLanguage:$savedLanguage;if(!in_array($loginLanguage,['vi','en','zh'],true))$loginLanguage='vi';$_SESSION['ui_language']=$loginLanguage;unset($_SESSION['ui_language_guest_selected']);if($guestSelected){try{$langSave=$db->prepare('UPDATE users SET ui_language=? WHERE id=?');$langSave->execute([$loginLanguage,(int)$u['id']]);}catch(Throwable $ignore){}}header('Location: index.php');exit;}else $error='Email hoặc mật khẩu không đúng.';}
+ if(!hash_equals($_SESSION['csrf']??'',(string)($_POST['csrf']??''))){$error=qltk_t('Phiên biểu mẫu hết hạn; vui lòng thử lại.');}
+ elseif(isset($_POST['login'])){$q=$db->prepare('SELECT * FROM users WHERE email=? AND active=1');$q->execute([trim($_POST['email']??'')]);$u=$q->fetch();if($u&&password_verify((string)($_POST['password']??''),$u['password_hash'])){$guestLanguage=(string)($_SESSION['ui_language']??'vi');$guestSelected=!empty($_SESSION['ui_language_guest_selected']);session_regenerate_id(true);$_SESSION['uid']=$u['id'];$_SESSION['name']=$u['name'];$_SESSION['role']=$u['role'];$savedLanguage=(string)($u['ui_language']??'vi');$loginLanguage=$guestSelected?$guestLanguage:$savedLanguage;if(!in_array($loginLanguage,['vi','en','zh'],true))$loginLanguage='vi';$_SESSION['ui_language']=$loginLanguage;unset($_SESSION['ui_language_guest_selected']);if($guestSelected){try{$langSave=$db->prepare('UPDATE users SET ui_language=? WHERE id=?');$langSave->execute([$loginLanguage,(int)$u['id']]);}catch(Throwable $ignore){}}header('Location: index.php');exit;}else $error=qltk_t('Email hoặc mật khẩu không đúng.');}
  elseif(isset($_POST['logout'])){$_SESSION=[];if(ini_get('session.use_cookies')){$p=session_get_cookie_params();setcookie(session_name(),'',time()-42000,$p['path'],$p['domain'],$p['secure'],$p['httponly']);}session_destroy();header('Location: index.php?screen=login',true,303);exit;}
- else{need_login();if(($_SESSION['role']??'')!=='admin'){$error='Tài khoản hiện chỉ có quyền xem; cần quyền quản trị để thay đổi dữ liệu.';}else{$action=$_POST['action']??'';try{
+ else{need_login();if(($_SESSION['role']??'')!=='admin'){$error=qltk_t('Tài khoản hiện chỉ có quyền xem; cần quyền quản trị để thay đổi dữ liệu.');}else{$action=$_POST['action']??'';try{
   if($action==='onedrive_save'){
    $secret=trim((string)($_POST['client_secret']??''));
    $od=qltk_od_read();
@@ -48,7 +48,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    }
    if(empty($od['client_secret']))throw new RuntimeException(qltk_t('Bạn cần nhập Client Secret lần đầu.'));
    qltk_od_write($od);
-   $_SESSION['od_notice']='Đã lưu cấu hình bảo mật OneDrive trên hosting.';
+   $_SESSION['od_notice']=qltk_t('Đã lưu cấu hình bảo mật OneDrive trên hosting.');
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_storage_save'){
@@ -60,14 +60,14 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $od['storage_limit_gb']=$limit;
    $od['storage_alert_percent']=$threshold;
    qltk_od_write($od);
-   $_SESSION['od_notice']='Đã lưu giới hạn dung lượng QLTK và ngưỡng cảnh báo.';
+   $_SESSION['od_notice']=qltk_t('Đã lưu giới hạn dung lượng QLTK và ngưỡng cảnh báo.');
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_storage_refresh'){
    $od=qltk_od_read();
    if(empty($od['access_token']))throw new RuntimeException(qltk_t('Bạn cần kết nối OneDrive trước khi cập nhật dung lượng.'));
    $usage=qltk_od_storage_usage($od,true);
-   $_SESSION['od_notice']='Đã cập nhật dung lượng QLTK trên OneDrive.';
+   $_SESSION['od_notice']=qltk_t('Đã cập nhật dung lượng QLTK trên OneDrive.');
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_upload'){
@@ -77,7 +77,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if((int)$_FILES['od_file']['size']>4194304)throw new RuntimeException(qltk_t('Tệp thử nghiệm tối đa 4 MB.'));
    $uploaded=qltk_od_upload((string)$_FILES['od_file']['tmp_name'],(string)$_FILES['od_file']['name'],$od);
    $_SESSION['od_last_upload']=$uploaded;
-   $_SESSION['od_notice']='Tải tệp lên OneDrive thành công.';
+   $_SESSION['od_notice']=qltk_t('Tải tệp lên OneDrive thành công.');
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_create_tree'){
@@ -102,7 +102,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
      catch(Throwable $moveError){$errors[]=(string)$old['file_name'].': '.$moveError->getMessage();}
     }
    }
-   $_SESSION['od_notice']='Rà soát '.$project['code'].' hoàn tất: đã chuyển '.$moved.' phiên bản cũ vào ARCHIVE; bỏ qua '.$skipped.' mục. '.(count($errors)?'Có '.count($errors).' lỗi cần kiểm tra.':'Không có lỗi.');
+   $_SESSION['od_notice']=qltk_t('Rà soát').' '.$project['code'].' '.qltk_t('hoàn tất: đã chuyển').' '.$moved.' '.qltk_t('phiên bản cũ vào ARCHIVE; bỏ qua').' '.$skipped.' '.qltk_t('mục. ').(count($errors)?qltk_t('Có').' '.count($errors).' '.qltk_t('lỗi cần kiểm tra.'):qltk_t('Không có lỗi.'));
    if($errors)error_log('[QLTK_ARCHIVE_SWEEP] '.implode(' | ',$errors));
    header('Location: index.php?page=onedrive');exit;
   }
@@ -113,7 +113,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!$p)throw new RuntimeException(qltk_t('Không tìm thấy Project.'));
    if($p['archived_at']!==null)throw new RuntimeException(qltk_t('Project đã được lưu trữ trước đó.'));
    $db->prepare('UPDATE projects SET archived_at=NOW(),archived_by=? WHERE id=? AND archived_at IS NULL')->execute([$_SESSION['uid'],$pid]);
-   $_SESSION['project_archive_notice']='Đã lưu trữ '.$p['code'].' · '.$p['name'].'. Dữ liệu QLTK và OneDrive được giữ nguyên.';
+   $_SESSION['project_archive_notice']=qltk_t('Đã lưu trữ').' '.$p['code'].' · '.$p['name'].'. '.qltk_t('Dữ liệu QLTK và OneDrive được giữ nguyên.');
    header('Location: index.php?page=projects');exit;
   }
   elseif($action==='restore_project'){
@@ -122,7 +122,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $q=$db->prepare('SELECT id,code,name,archived_at FROM projects WHERE id=? FOR UPDATE');$q->execute([$pid]);$p=$q->fetch();
    if(!$p||$p['archived_at']===null)throw new RuntimeException(qltk_t('Không tìm thấy Project đang lưu trữ.'));
    $db->prepare('UPDATE projects SET archived_at=NULL,archived_by=NULL WHERE id=? AND archived_at IS NOT NULL')->execute([$pid]);
-   $_SESSION['project_archive_notice']='Đã khôi phục '.$p['code'].' · '.$p['name'].' về danh sách dự án đang thực hiện.';
+   $_SESSION['project_archive_notice']=qltk_t('Đã khôi phục').' '.$p['code'].' · '.$p['name'].' '.qltk_t('về danh sách dự án đang thực hiện.');
    header('Location: index.php?page=projects');exit;
   }
   elseif($action==='delete_project'){
@@ -134,7 +134,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!hash_equals((string)$projectToDelete['code'],$typedCode))throw new RuntimeException(qltk_t('Mã dự án xác nhận không khớp. Chưa có dữ liệu nào bị xóa.'));
    $del=$db->prepare('DELETE FROM projects WHERE id=?');$del->execute([$pid]);
    $db->commit();
-   $_SESSION['project_delete_notice']='Đã xóa dự án '.$projectToDelete['code'].' · '.$projectToDelete['name'].' và dữ liệu QLTK liên quan. Thư mục/tệp OneDrive vẫn được giữ nguyên.';
+   $_SESSION['project_delete_notice']=qltk_t('Đã xóa dự án').' '.$projectToDelete['code'].' · '.$projectToDelete['name'].' '.qltk_t('và dữ liệu QLTK liên quan. Thư mục/tệp OneDrive vẫn được giữ nguyên.');
    header('Location: index.php?page=projects');exit;
   }
   elseif($action==='project'){$q=$db->prepare('INSERT INTO projects(code,name,project_type,owner_company,description,created_by) VALUES(?,?,?,?,?,?)');$q->execute([trim($_POST['code']),trim($_POST['name']),trim($_POST['project_type']),trim($_POST['owner_company']),trim($_POST['description']),$_SESSION['uid']]);$newProjectId=(int)$db->lastInsertId();$core=$db->query('SELECT id FROM disciplines WHERE is_core=1 AND active=1')->fetchAll();$link=$db->prepare('INSERT IGNORE INTO project_disciplines(project_id,discipline_id) VALUES(?,?)');foreach($core as $item){$link->execute([$newProjectId,(int)$item['id']]);}$defaults=[['project','Mã dự án','project_code',10,1,1],['area','Khu vực','area_code',20,0,0],['building','Công trình','building_code',30,0,0],['discipline','Bộ môn','discipline_code',40,1,1],['stage','Giai đoạn','stage_text',50,1,1],['title','Tên bản vẽ','title_text',60,1,1],['revision','Phiên bản','revision_text',70,1,0]];$cq=$db->prepare('INSERT INTO project_code_components(project_id,component_key,label,source_type,sort_order,separator_after,enabled,required) VALUES(?,?,?,?,?,\'_\',1,?)');foreach($defaults as $c){$cq->execute([$newProjectId,$c[0],$c[1],$c[2],$c[3],$c[5]]);}}
@@ -179,7 +179,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $q=$db->prepare('INSERT INTO documents(project_id,project_area_id,project_building_id,project_stage_id,discipline_id,doc_code,title,stage,discipline,current_revision,consultant,onedrive_url,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
    $q->execute([$pid,$areaId?:null,$buildingId?:null,$stageId?:null,$disciplineId,$docCode,$docTitle,$docStage,$disciplineRow['name'],trim($_POST['revision']),trim($_POST['consultant']),trim($_POST['url']),trim($_POST['notes'])]);
    $newDocId=(int)$db->lastInsertId();$od=qltk_od_read();
-   if(!empty($od['access_token'])){try{$pq=$db->prepare('SELECT * FROM projects WHERE id=?');$pq->execute([$pid]);$projectRow=$pq->fetch();$sq=$db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$sq->execute([$pid]);$projectStages=$sq->fetchAll();$folder=qltk_od_create_document_folder($projectRow,$docStage,$disciplineRow,$docCode,$docTitle,$od,$projectStages,$areaRow,$buildingRow);if(!empty($folder['webUrl']))$db->prepare('UPDATE documents SET onedrive_folder_url=? WHERE id=?')->execute([$folder['webUrl'],$newDocId]);$_SESSION['doc_notice']='Đã lưu hồ sơ và tạo thư mục OneDrive riêng: '.$docCode.' · '.$docTitle.'.';}catch(Throwable $folderError){$_SESSION['doc_notice']='Hồ sơ đã lưu trong QLTK nhưng chưa tạo được thư mục OneDrive: '.$folderError->getMessage();}}
+   if(!empty($od['access_token'])){try{$pq=$db->prepare('SELECT * FROM projects WHERE id=?');$pq->execute([$pid]);$projectRow=$pq->fetch();$sq=$db->prepare('SELECT stage_code,stage_name FROM project_stages WHERE project_id=? AND active=1 ORDER BY sort_order,id');$sq->execute([$pid]);$projectStages=$sq->fetchAll();$folder=qltk_od_create_document_folder($projectRow,$docStage,$disciplineRow,$docCode,$docTitle,$od,$projectStages,$areaRow,$buildingRow);if(!empty($folder['webUrl']))$db->prepare('UPDATE documents SET onedrive_folder_url=? WHERE id=?')->execute([$folder['webUrl'],$newDocId]);$_SESSION['doc_notice']=qltk_t('Đã lưu hồ sơ và tạo thư mục OneDrive riêng:').' '.$docCode.' · '.$docTitle.'.';}catch(Throwable $folderError){$_SESSION['doc_notice']=qltk_t('Hồ sơ đã lưu trong QLTK nhưng chưa tạo được thư mục OneDrive: ').$folderError->getMessage();}}
   }
   elseif($action==='submission'){$did=(int)$_POST['document_id'];$rev=trim($_POST['revision']);$q=$db->prepare('INSERT INTO submissions(document_id,revision,submitted_at,status,onedrive_url,notes,created_by) VALUES(?,?,?,?,?,?,?)');$q->execute([$did,$rev,$_POST['submitted_at']?:null,trim($_POST['status']),trim($_POST['url']),trim($_POST['notes']),$_SESSION['uid']]);$db->prepare('UPDATE documents SET current_revision=?,current_status=? WHERE id=?')->execute([$rev,trim($_POST['status']),$did]);}
   elseif($action==='review'){$q=$db->prepare('INSERT INTO reviews(submission_id,discipline,criterion_text,reviewer,result,comments,due_date) VALUES(?,?,?,?,?,?,?)');$q->execute([(int)$_POST['submission_id'],trim($_POST['discipline']),trim($_POST['criterion_text']),trim($_POST['reviewer']),trim($_POST['result']),trim($_POST['comments']),$_POST['due_date']?:null]);}
@@ -189,7 +189,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   elseif($action==='payment'){$q=$db->prepare('INSERT INTO payments(package_id,stage,milestone,contract_percent,amount,product_status,request_date,status,notes) VALUES(?,?,?,?,?,?,?,?,?)');$q->execute([(int)$_POST['package_id'],trim($_POST['stage']),trim($_POST['milestone']),$_POST['contract_percent']!==''?$_POST['contract_percent']:null,$_POST['amount']!==''?$_POST['amount']:null,trim($_POST['product_status']),$_POST['request_date']?:null,trim($_POST['status']),trim($_POST['notes'])]);}
   elseif($action==='tender_score'){$q=$db->prepare('INSERT INTO tender_scores(project_id,bidder,criterion,max_score,score,comment,evaluated_by) VALUES(?,?,?,?,?,?,?)');$q->execute([(int)$_POST['project_id'],trim($_POST['bidder']),trim($_POST['criterion']),$_POST['max_score'],$_POST['score'],trim($_POST['comment']),$_SESSION['name']]);}
   header('Location: index.php?page='.rawurlencode($_POST['return_page']??'home'));exit;
- }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=(strpos((string)$action,'onedrive_')===0||$action==='delete_project')?$e->getMessage():'Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.';}}}
+ }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=(strpos((string)$action,'onedrive_')===0||$action==='delete_project')?$e->getMessage():qltk_t('Không lưu được. Kiểm tra dữ liệu nhập và mã dự án/hồ sơ.');}}}
 }
 $page=$_GET['page']??'home';
 if(in_array((string)$page,['disciplines','project_setup','project_definition'],true)){header('Location: project_structure.php');exit;}
@@ -236,8 +236,8 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <section class="card">
 <h2><?=qltk_t('Kết nối OneDrive')?></h2>
 <p class="muted"><?=qltk_t('QLTK chỉ sử dụng thư mục thử nghiệm')?> <b>QLTK_test</b><?=qltk_t('. Tệp được gửi trực tiếp từ trình duyệt qua hosting tới OneDrive; không lưu thành tệp hồ sơ trên hosting.')?></p>
-<?php if($odNotice):?><p class="notice"><?=h($odNotice)?></p><?php endif?>
-<?php if($error):?><p class="error"><?=h($error)?></p><?php endif?>
+<?php if($odNotice):?><p class="notice"><?=h(qltk_t($odNotice))?></p><?php endif?>
+<?php if($error):?><p class="error"><?=h(qltk_t($error))?></p><?php endif?>
 <p><?=qltk_t('Trạng thái:')?> <b><?= $odConnected ? qltk_t('Đã kết nối Microsoft') : qltk_t('Chưa kết nối') ?></b></p>
 <div class="cols">
 <div>
@@ -247,7 +247,7 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
 <input type="hidden" name="csrf" value="<?=h(csrf())?>">
 <input type="hidden" name="action" value="onedrive_save">
 <input type="hidden" name="return_page" value="onedrive">
-<label>Client Secret<input type="password" name="client_secret" autocomplete="new-password" placeholder="<?=!empty($odPageData['client_secret'])?'Đã lưu — chỉ nhập khi cần thay mới':'Dán Client Secret Value vào đây'?>"></label>
+<label>Client Secret<input type="password" name="client_secret" autocomplete="new-password" placeholder="<?=!empty($odPageData['client_secret'])?qltk_t('Đã lưu — chỉ nhập khi cần thay mới'):qltk_t('Dán Client Secret Value vào đây')?>"></label>
 <button type="submit"><?=qltk_t('Lưu cấu hình an toàn')?></button>
 </form>
 </div>
