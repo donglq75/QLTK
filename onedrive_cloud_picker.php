@@ -4,7 +4,7 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 require_once __DIR__.'/qltk_i18n.php';
-if(empty($_SESSION['uid'])){http_response_code(401);exit('Unauthenticated');}
+if(empty($_SESSION['uid'])){http_response_code(401);exit(qltk_t('Unauthenticated'));}
 require_once __DIR__.'/onedrive_lib.php';
 function odcp_json(array $data,int $status=200):void{http_response_code($status);header('Content-Type: application/json; charset=utf-8');echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;}
 $cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('QLTK chưa cấu hình'));}
@@ -12,7 +12,7 @@ $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');
 $rolesQ=$db->prepare("SELECT COUNT(*) FROM project_user_roles WHERE user_id=? AND active=1 AND role_key='specialist'");$rolesQ->execute([$userId]);
-if(!$isAdmin&&!(int)$rolesQ->fetchColumn()){http_response_code(403);exit('Forbidden');}
+if(!$isAdmin&&!(int)$rolesQ->fetchColumn()){http_response_code(403);exit(qltk_t('Forbidden'));}
 if($_SERVER['REQUEST_METHOD']!=='POST')odcp_json(['ok'=>false,'message'=>'Method not allowed'],405);
 if(empty($_SESSION['upload_compose_csrf'])||!hash_equals((string)$_SESSION['upload_compose_csrf'],(string)($_POST['csrf']??'')))odcp_json(['ok'=>false,'message'=>'Phiên làm việc hết hạn. Hãy tải lại trang.'],403);
 try{
@@ -58,7 +58,7 @@ try{
   // Return only a short-lived Microsoft pre-authenticated URL. PDF bytes must
   // travel from OneDrive directly to the user's browser, never through PHP.
   $itemId=trim((string)($_POST['item_id']??''));
-  if(!preg_match('/^[A-Za-z0-9!_.$-]{5,512}$/',$itemId))throw new RuntimeException('Mã tệp không hợp lệ.');
+  if(!preg_match('/^[A-Za-z0-9!_.$-]{5,512}$/',$itemId))throw new RuntimeException(qltk_t('Mã tệp không hợp lệ.'));
   $meta=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'?$select=id,name,size,file,parentReference,lastModifiedDateTime',['Authorization: Bearer '.$od['access_token']])['json'];
   $name=basename((string)($meta['name']??''));$size=(int)($meta['size']??0);
   if(empty($meta['file'])||strtolower(pathinfo($name,PATHINFO_EXTENSION))!=='pdf')throw new RuntimeException(qltk_t('Chỉ hỗ trợ PDF từ OneDrive.'));
