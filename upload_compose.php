@@ -9,7 +9,7 @@ ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');in
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/app_nav.php';require_once __DIR__.'/compose_draft_lib.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function uc_t(string $v):string{return qltk_t($v);}
@@ -336,14 +336,14 @@ if($_SERVER['REQUEST_METHOD']==='POST' && (string)($_POST['action']??'')==='uplo
     foreach($editableNames as $ei=>$editableOriginal){
      $editableError=(int)($_FILES['editable_files']['error'][$ei]??UPLOAD_ERR_NO_FILE);
      if($editableError===UPLOAD_ERR_NO_FILE)continue;
-     if($editableError!==UPLOAD_ERR_OK)throw new RuntimeException('Không nhận được file editable thứ '.($ei+1).'. Kiểm tra giới hạn upload của hosting.');
+     if($editableError!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('Không nhận được file editable thứ ').($ei+1).qltk_t('. Kiểm tra giới hạn upload của hosting.'));
      $editableTmp=(string)($_FILES['editable_files']['tmp_name'][$ei]??'');
      $editableSize=(int)($_FILES['editable_files']['size'][$ei]??0);
      $editableOriginal=basename((string)$editableOriginal);
      $editableExt=strtolower(pathinfo($editableOriginal,PATHINFO_EXTENSION));
-     if(!in_array($editableExt,$allowedEditable,true))throw new RuntimeException('Định dạng file editable không được hỗ trợ: '.$editableOriginal);
-     if($editableSize<1||$editableSize>500*1024*1024)throw new RuntimeException('File editable rỗng hoặc vượt giới hạn 500 MB: '.$editableOriginal);
-     if(!is_uploaded_file($editableTmp))throw new RuntimeException('File editable không hợp lệ: '.$editableOriginal);
+     if(!in_array($editableExt,$allowedEditable,true))throw new RuntimeException(qltk_t('Định dạng file editable không được hỗ trợ: ').$editableOriginal);
+     if($editableSize<1||$editableSize>500*1024*1024)throw new RuntimeException(qltk_t('File editable rỗng hoặc vượt giới hạn 500 MB: ').$editableOriginal);
+     if(!is_uploaded_file($editableTmp))throw new RuntimeException(qltk_t('File editable không hợp lệ: ').$editableOriginal);
      $editableSafe=preg_replace('/[^A-Za-z0-9._-]+/','_', $editableOriginal);
      $editableStored='SRC_'.$docCode.'_'.$revision.'_'.substr(hash('sha256',$editableOriginal.'|'.$editableSize.'|'.$editableCount),0,8).'_'.$editableSafe;
      $editableUploaded=qltk_od_upload_to_folder($editableTmp,$editableStored,$byTvtkFolder,$od);
