@@ -19,7 +19,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Lưu lựa chọn ngôn ngữ theo tài khoản | Đã triển khai mã | Cần xác nhận migration v51 trên môi trường chạy |
 | Menu và bộ chọn ngôn ngữ | Đã triển khai | Người dùng đã xác nhận hiển thị và thao tác được |
 | Dashboard, hồ sơ tài khoản, workspace | Đã bắt đầu | Cần rà soát toàn bộ nội dung động, bảng và trạng thái |
-| Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đang triển khai | Trung tâm thông báo đã dịch bộ lọc, nhãn sự kiện, nút thao tác và trạng thái rỗng; nội dung thông báo động vẫn giữ nguyên dữ liệu nghiệp vụ. Cần rà soát email và các chuỗi phát sinh từ workflow |
+| Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đang triển khai | Trung tâm thông báo đã dịch bộ lọc, nhãn sự kiện, nút thao tác và trạng thái rỗng; trang Chuyên viên nộp lại bản vẽ đã dịch nhãn trạng thái, biểu mẫu thay PDF và thông báo xử lý. Cần rà soát email workflow và nội dung động |
 | Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch cho tiêu đề, mô tả quy trình, nhãn, trạng thái và một số thao tác hàng loạt. Còn chuỗi JavaScript và nội dung động cần rà soát |
 | Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch thêm trang Sản phẩm phát hành và trang public_release; bổ sung bộ chọn VI/EN/ZH cho người mở link công khai. Các nội dung email, thông báo và một số chuỗi động phía máy chủ vẫn cần rà soát |
 
