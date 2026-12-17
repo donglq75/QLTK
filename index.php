@@ -16,18 +16,18 @@ session_start();
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Expires: 0');
-$cfgFile=__DIR__.'/config.php'; if(!file_exists($cfgFile)){http_response_code(503);exit('Chưa cấu hình. Làm theo README.md.');}
+$cfgFile=__DIR__.'/config.php'; if(!file_exists($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình. Làm theo README.md.'));}
 $cfg=require $cfgFile;
 require_once __DIR__ . '/onedrive_lib.php';
 if (isset($_GET['od_connect'])) {
- if (empty($_SESSION['uid']) || ($_SESSION['role'] ?? '') !== 'admin') { http_response_code(403); exit('Không có quyền.'); }
+ if (empty($_SESSION['uid']) || ($_SESSION['role'] ?? '') !== 'admin') { http_response_code(403); exit(qltk_t('Không có quyền.')); }
  $od=qltk_od_read();
  if (!qltk_od_ready($od)) { header('Location: index.php?page=onedrive'); exit; }
  $_SESSION['od_oauth_state']=bin2hex(random_bytes(24));
  $params=http_build_query(['client_id'=>QLTK_ONEDRIVE_CLIENT_ID,'response_type'=>'code','redirect_uri'=>QLTK_ONEDRIVE_REDIRECT_URI,'response_mode'=>'query','scope'=>'offline_access Files.ReadWrite User.Read','state'=>$_SESSION['od_oauth_state'],'prompt'=>'select_account']);
  header('Location: https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?'.$params); exit;
 }
-try{$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);}catch(Throwable $e){http_response_code(503);exit('Không kết nối được database. Kiểm tra cấu hình hosting.');}
+try{$db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);}catch(Throwable $e){http_response_code(503);exit(qltk_t('Không kết nối được database. Kiểm tra cấu hình hosting.'));}
 require_once __DIR__ . '/qltk_i18n.php';
 function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function safe_url($v){$u=trim((string)$v);$scheme=strtolower((string)parse_url($u,PHP_URL_SCHEME));return in_array($scheme,['http','https'],true)?h($u):'';}
@@ -43,10 +43,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $secret=trim((string)($_POST['client_secret']??''));
    $od=qltk_od_read();
    if($secret!==''){
-    if(strlen($secret)<20||strlen($secret)>500)throw new RuntimeException('Client Secret không hợp lệ.');
+    if(strlen($secret)<20||strlen($secret)>500)throw new RuntimeException(qltk_t('Client Secret không hợp lệ.'));
     $od['client_secret']=$secret;
    }
-   if(empty($od['client_secret']))throw new RuntimeException('Bạn cần nhập Client Secret lần đầu.');
+   if(empty($od['client_secret']))throw new RuntimeException(qltk_t('Bạn cần nhập Client Secret lần đầu.'));
    qltk_od_write($od);
    $_SESSION['od_notice']='Đã lưu cấu hình bảo mật OneDrive trên hosting.';
    header('Location: index.php?page=onedrive');exit;
@@ -55,8 +55,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $od=qltk_od_read();
    $limit=(float)($_POST['storage_limit_gb']??0);
    $threshold=(int)($_POST['storage_alert_percent']??95);
-   if($limit<1||$limit>100000)throw new RuntimeException('Giới hạn lưu trữ phải từ 1 đến 100.000 GB.');
-   if($threshold<50||$threshold>100)throw new RuntimeException('Ngưỡng cảnh báo phải từ 50% đến 100%.');
+   if($limit<1||$limit>100000)throw new RuntimeException(qltk_t('Giới hạn lưu trữ phải từ 1 đến 100.000 GB.'));
+   if($threshold<50||$threshold>100)throw new RuntimeException(qltk_t('Ngưỡng cảnh báo phải từ 50% đến 100%.'));
    $od['storage_limit_gb']=$limit;
    $od['storage_alert_percent']=$threshold;
    qltk_od_write($od);
@@ -65,29 +65,29 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   elseif($action==='onedrive_storage_refresh'){
    $od=qltk_od_read();
-   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi cập nhật dung lượng.');
+   if(empty($od['access_token']))throw new RuntimeException(qltk_t('Bạn cần kết nối OneDrive trước khi cập nhật dung lượng.'));
    $usage=qltk_od_storage_usage($od,true);
    $_SESSION['od_notice']='Đã cập nhật dung lượng QLTK trên OneDrive.';
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_upload'){
    $od=qltk_od_read();
-   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi tải tệp.');
-   if(empty($_FILES['od_file'])||($_FILES['od_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Chưa chọn được tệp hoặc tải tệp lên bị lỗi.');
-   if((int)$_FILES['od_file']['size']>4194304)throw new RuntimeException('Tệp thử nghiệm tối đa 4 MB.');
+   if(empty($od['access_token']))throw new RuntimeException(qltk_t('Bạn cần kết nối OneDrive trước khi tải tệp.'));
+   if(empty($_FILES['od_file'])||($_FILES['od_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('Chưa chọn được tệp hoặc tải tệp lên bị lỗi.'));
+   if((int)$_FILES['od_file']['size']>4194304)throw new RuntimeException(qltk_t('Tệp thử nghiệm tối đa 4 MB.'));
    $uploaded=qltk_od_upload((string)$_FILES['od_file']['tmp_name'],(string)$_FILES['od_file']['name'],$od);
    $_SESSION['od_last_upload']=$uploaded;
    $_SESSION['od_notice']='Tải tệp lên OneDrive thành công.';
    header('Location: index.php?page=onedrive');exit;
   }
   elseif($action==='onedrive_create_tree'){
-   throw new RuntimeException('Không còn cho phép đồng bộ trực tiếp. Hãy tạo đề xuất, chờ GĐB duyệt và thực hiện tại trang Đề xuất cấu trúc OneDrive.');
+   throw new RuntimeException(qltk_t('Không còn cho phép đồng bộ trực tiếp. Hãy tạo đề xuất, chờ GĐB duyệt và thực hiện tại trang Đề xuất cấu trúc OneDrive.'));
   }
   elseif($action==='onedrive_archive_old_versions'){
    $pid=(int)($_POST['project_id']??0);$od=qltk_od_read();
-   if(empty($od['access_token']))throw new RuntimeException('Bạn cần kết nối OneDrive trước khi rà soát ARCHIVE.');
+   if(empty($od['access_token']))throw new RuntimeException(qltk_t('Bạn cần kết nối OneDrive trước khi rà soát ARCHIVE.'));
    $pq=$db->prepare('SELECT id,code,name FROM projects WHERE id=?');$pq->execute([$pid]);$project=$pq->fetch();
-   if(!$project)throw new RuntimeException('Không tìm thấy dự án.');
+   if(!$project)throw new RuntimeException(qltk_t('Không tìm thấy dự án.'));
    $docsQ=$db->prepare('SELECT id FROM documents WHERE project_id=?');$docsQ->execute([$pid]);
    $currentQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND is_current=1 ORDER BY sequence_no DESC,id DESC LIMIT 1');
    $oldQ=$db->prepare('SELECT * FROM document_files WHERE document_id=? AND sequence_no<? ORDER BY sequence_no,id');
@@ -108,30 +108,30 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   elseif($action==='archive_project'){
    $pid=(int)($_POST['project_id']??0);
-   if($pid<1)throw new RuntimeException('Project không hợp lệ.');
+   if($pid<1)throw new RuntimeException(qltk_t('Project không hợp lệ.'));
    $q=$db->prepare('SELECT id,code,name,archived_at FROM projects WHERE id=? FOR UPDATE');$q->execute([$pid]);$p=$q->fetch();
-   if(!$p)throw new RuntimeException('Không tìm thấy Project.');
-   if($p['archived_at']!==null)throw new RuntimeException('Project đã được lưu trữ trước đó.');
+   if(!$p)throw new RuntimeException(qltk_t('Không tìm thấy Project.'));
+   if($p['archived_at']!==null)throw new RuntimeException(qltk_t('Project đã được lưu trữ trước đó.'));
    $db->prepare('UPDATE projects SET archived_at=NOW(),archived_by=? WHERE id=? AND archived_at IS NULL')->execute([$_SESSION['uid'],$pid]);
    $_SESSION['project_archive_notice']='Đã lưu trữ '.$p['code'].' · '.$p['name'].'. Dữ liệu QLTK và OneDrive được giữ nguyên.';
    header('Location: index.php?page=projects');exit;
   }
   elseif($action==='restore_project'){
    $pid=(int)($_POST['project_id']??0);
-   if($pid<1)throw new RuntimeException('Project không hợp lệ.');
+   if($pid<1)throw new RuntimeException(qltk_t('Project không hợp lệ.'));
    $q=$db->prepare('SELECT id,code,name,archived_at FROM projects WHERE id=? FOR UPDATE');$q->execute([$pid]);$p=$q->fetch();
-   if(!$p||$p['archived_at']===null)throw new RuntimeException('Không tìm thấy Project đang lưu trữ.');
+   if(!$p||$p['archived_at']===null)throw new RuntimeException(qltk_t('Không tìm thấy Project đang lưu trữ.'));
    $db->prepare('UPDATE projects SET archived_at=NULL,archived_by=NULL WHERE id=? AND archived_at IS NOT NULL')->execute([$pid]);
    $_SESSION['project_archive_notice']='Đã khôi phục '.$p['code'].' · '.$p['name'].' về danh sách dự án đang thực hiện.';
    header('Location: index.php?page=projects');exit;
   }
   elseif($action==='delete_project'){
    $pid=(int)($_POST['project_id']??0);$typedCode=trim((string)($_POST['confirm_project_code']??''));
-   if($pid<1||$typedCode==='')throw new RuntimeException('Bạn cần nhập lại chính xác mã dự án để xác nhận xóa.');
+   if($pid<1||$typedCode==='')throw new RuntimeException(qltk_t('Bạn cần nhập lại chính xác mã dự án để xác nhận xóa.'));
    $db->beginTransaction();
    $lock=$db->prepare('SELECT id,code,name FROM projects WHERE id=? FOR UPDATE');$lock->execute([$pid]);$projectToDelete=$lock->fetch();
-   if(!$projectToDelete)throw new RuntimeException('Dự án không còn tồn tại.');
-   if(!hash_equals((string)$projectToDelete['code'],$typedCode))throw new RuntimeException('Mã dự án xác nhận không khớp. Chưa có dữ liệu nào bị xóa.');
+   if(!$projectToDelete)throw new RuntimeException(qltk_t('Dự án không còn tồn tại.'));
+   if(!hash_equals((string)$projectToDelete['code'],$typedCode))throw new RuntimeException(qltk_t('Mã dự án xác nhận không khớp. Chưa có dữ liệu nào bị xóa.'));
    $del=$db->prepare('DELETE FROM projects WHERE id=?');$del->execute([$pid]);
    $db->commit();
    $_SESSION['project_delete_notice']='Đã xóa dự án '.$projectToDelete['code'].' · '.$projectToDelete['name'].' và dữ liệu QLTK liên quan. Thư mục/tệp OneDrive vẫn được giữ nguyên.';
@@ -142,12 +142,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $disciplineId=(int)($_POST['discipline_id']??0);
    $code=strtoupper(trim((string)($_POST['code']??'')));
    $name=trim((string)($_POST['name']??''));
-   if($disciplineId<1||$code===''||$name==='')throw new RuntimeException('Mã và tên bộ môn không được để trống.');
-   if(!preg_match('/^[A-Z0-9_]{2,20}$/',$code))throw new RuntimeException('Mã bộ môn chỉ gồm chữ in hoa, số và dấu gạch dưới; dài 2–20 ký tự.');
+   if($disciplineId<1||$code===''||$name==='')throw new RuntimeException(qltk_t('Mã và tên bộ môn không được để trống.'));
+   if(!preg_match('/^[A-Z0-9_]{2,20}$/',$code))throw new RuntimeException(qltk_t('Mã bộ môn chỉ gồm chữ in hoa, số và dấu gạch dưới; dài 2–20 ký tự.'));
    $check=$db->prepare('SELECT id FROM disciplines WHERE code=? AND id<>? LIMIT 1');$check->execute([$code,$disciplineId]);
-   if($check->fetchColumn())throw new RuntimeException('Mã bộ môn đã được sử dụng.');
+   if($check->fetchColumn())throw new RuntimeException(qltk_t('Mã bộ môn đã được sử dụng.'));
    $oldQ=$db->prepare('SELECT code,name FROM disciplines WHERE id=?');$oldQ->execute([$disciplineId]);$oldDiscipline=$oldQ->fetch();
-   if(!$oldDiscipline)throw new RuntimeException('Không tìm thấy bộ môn.');
+   if(!$oldDiscipline)throw new RuntimeException(qltk_t('Không tìm thấy bộ môn.'));
    $db->beginTransaction();
    try{
     $db->prepare('UPDATE disciplines SET code=?,name=? WHERE id=?')->execute([$code,$name,$disciplineId]);
@@ -158,23 +158,23 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $db->commit();
    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
   }
-  elseif($action==='project_area'){$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên khu vực.');$q=$db->prepare('INSERT INTO project_areas(project_id,code,name,sort_order) VALUES(?,?,?,?)');$q->execute([$pid,$code,$name,(int)($_POST['sort_order']??0)]);}
-  elseif($action==='project_area_update'){$id=(int)($_POST['area_id']??0);$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên khu vực.');$q=$db->prepare('UPDATE project_areas SET code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);if(!$q->rowCount()&&$q->errorCode()!=='00000')throw new RuntimeException('Không cập nhật được khu vực.');}
-  elseif($action==='project_building_update'){$id=(int)($_POST['building_id']??0);$pid=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên công trình.');if($areaId>0){$check=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$check->execute([$areaId,$pid]);if(!$check->fetchColumn())throw new RuntimeException('Khu vực không thuộc dự án.');}$q=$db->prepare('UPDATE project_buildings SET area_id=?,code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$areaId?:null,$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);}
-  elseif($action==='project_component_update'){$id=(int)($_POST['component_id']??0);$pid=(int)($_POST['project_id']??0);$label=trim($_POST['label']??'');if($id<1||$pid<1||$label==='')throw new RuntimeException('Tên thành phần không được để trống.');$q=$db->prepare('UPDATE project_code_components SET label=? WHERE id=? AND project_id=?');$q->execute([$label,$id,$pid]);}
-  elseif($action==='project_building'){$pid=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($pid<1||$code===''||$name==='')throw new RuntimeException('Thiếu mã hoặc tên công trình.');if($areaId>0){$check=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$check->execute([$areaId,$pid]);if(!$check->fetchColumn())throw new RuntimeException('Khu vực không thuộc dự án.');}$q=$db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order) VALUES(?,?,?,?,?)');$q->execute([$pid,$areaId?:null,$code,$name,(int)($_POST['sort_order']??0)]);}
+  elseif($action==='project_area'){$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($pid<1||$code===''||$name==='')throw new RuntimeException(qltk_t('Thiếu mã hoặc tên khu vực.'));$q=$db->prepare('INSERT INTO project_areas(project_id,code,name,sort_order) VALUES(?,?,?,?)');$q->execute([$pid,$code,$name,(int)($_POST['sort_order']??0)]);}
+  elseif($action==='project_area_update'){$id=(int)($_POST['area_id']??0);$pid=(int)($_POST['project_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException(qltk_t('Thiếu mã hoặc tên khu vực.'));$q=$db->prepare('UPDATE project_areas SET code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);if(!$q->rowCount()&&$q->errorCode()!=='00000')throw new RuntimeException(qltk_t('Không cập nhật được khu vực.'));}
+  elseif($action==='project_building_update'){$id=(int)($_POST['building_id']??0);$pid=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($id<1||$pid<1||$code===''||$name==='')throw new RuntimeException(qltk_t('Thiếu mã hoặc tên công trình.'));if($areaId>0){$check=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$check->execute([$areaId,$pid]);if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Khu vực không thuộc dự án.'));}$q=$db->prepare('UPDATE project_buildings SET area_id=?,code=?,name=?,sort_order=? WHERE id=? AND project_id=?');$q->execute([$areaId?:null,$code,$name,(int)($_POST['sort_order']??0),$id,$pid]);}
+  elseif($action==='project_component_update'){$id=(int)($_POST['component_id']??0);$pid=(int)($_POST['project_id']??0);$label=trim($_POST['label']??'');if($id<1||$pid<1||$label==='')throw new RuntimeException(qltk_t('Tên thành phần không được để trống.'));$q=$db->prepare('UPDATE project_code_components SET label=? WHERE id=? AND project_id=?');$q->execute([$label,$id,$pid]);}
+  elseif($action==='project_building'){$pid=(int)($_POST['project_id']??0);$areaId=(int)($_POST['area_id']??0);$code=trim($_POST['code']??'');$name=trim($_POST['name']??'');if($pid<1||$code===''||$name==='')throw new RuntimeException(qltk_t('Thiếu mã hoặc tên công trình.'));if($areaId>0){$check=$db->prepare('SELECT id FROM project_areas WHERE id=? AND project_id=?');$check->execute([$areaId,$pid]);if(!$check->fetchColumn())throw new RuntimeException(qltk_t('Khu vực không thuộc dự án.'));}$q=$db->prepare('INSERT INTO project_buildings(project_id,area_id,code,name,sort_order) VALUES(?,?,?,?,?)');$q->execute([$pid,$areaId?:null,$code,$name,(int)($_POST['sort_order']??0)]);}
   elseif($action==='project_code_config'){$pid=(int)($_POST['project_id']??0);$keys=(isset($_POST['component_keys'])&&is_array($_POST['component_keys']))?array_unique(array_map('strval',$_POST['component_keys'])):[];$orders=(isset($_POST['sort_order'])&&is_array($_POST['sort_order']))?$_POST['sort_order']:[];$required=(isset($_POST['required'])&&is_array($_POST['required']))?$_POST['required']:[];$labels=(isset($_POST['labels'])&&is_array($_POST['labels']))?$_POST['labels']:[];$db->beginTransaction();try{$q=$db->prepare('UPDATE project_code_components SET enabled=0 WHERE project_id=?');$q->execute([$pid]);$u=$db->prepare('UPDATE project_code_components SET enabled=1,sort_order=?,required=? WHERE project_id=? AND component_key=?');$lu=$db->prepare('UPDATE project_code_components SET label=? WHERE project_id=? AND component_key=?');foreach($labels as $key=>$label){$label=trim((string)$label);if($label!=='')$lu->execute([$label,$pid,(string)$key]);}foreach($keys as $key){$u->execute([(int)($orders[$key]??0),isset($required[$key])?1:0,$pid,$key]);}$db->commit();}catch(Throwable $e){$db->rollBack();throw $e;}}
-  elseif($action==='project_component_add'){$pid=(int)($_POST['project_id']??0);$label=trim($_POST['label']??'');if($pid<1||$label==='')throw new RuntimeException('Nhập tên thành phần mã.');$key='custom_'.bin2hex(random_bytes(4));$q=$db->prepare("INSERT INTO project_code_components(project_id,component_key,label,source_type,sort_order,enabled,required) VALUES(?,?,?,'manual',?,1,0)");$q->execute([$pid,$key,$label,(int)($_POST['sort_order']??80)]);}
+  elseif($action==='project_component_add'){$pid=(int)($_POST['project_id']??0);$label=trim($_POST['label']??'');if($pid<1||$label==='')throw new RuntimeException(qltk_t('Nhập tên thành phần mã.'));$key='custom_'.bin2hex(random_bytes(4));$q=$db->prepare("INSERT INTO project_code_components(project_id,component_key,label,source_type,sort_order,enabled,required) VALUES(?,?,?,'manual',?,1,0)");$q->execute([$pid,$key,$label,(int)($_POST['sort_order']??80)]);}
   elseif($action==='project_disciplines'){$pid=(int)($_POST['project_id']??0);$ids=(isset($_POST['discipline_ids'])&&is_array($_POST['discipline_ids']))?array_unique(array_map('intval',$_POST['discipline_ids'])):[];$coreIds=$db->query('SELECT id FROM disciplines WHERE is_core=1 AND active=1')->fetchAll(PDO::FETCH_COLUMN);$ids=array_values(array_unique(array_merge($ids,array_map('intval',$coreIds))));$db->beginTransaction();try{$db->prepare('DELETE FROM project_disciplines WHERE project_id=?')->execute([$pid]);$link=$db->prepare('INSERT INTO project_disciplines(project_id,discipline_id) SELECT ?,id FROM disciplines WHERE id=? AND active=1');foreach($ids as $did){if($did>0)$link->execute([$pid,$did]);}$db->commit();}catch(Throwable $e){$db->rollBack();throw $e;}}
   elseif($action==='document'){
    $pid=(int)($_POST['project_id']??0);$disciplineId=(int)($_POST['discipline_id']??0);
    $dq=$db->prepare('SELECT d.code,d.name FROM disciplines d JOIN project_disciplines pd ON pd.discipline_id=d.id WHERE pd.project_id=? AND d.id=? AND d.active=1');$dq->execute([$pid,$disciplineId]);$disciplineRow=$dq->fetch();
-   if(!$disciplineRow)throw new RuntimeException('Bộ môn không được kích hoạt cho dự án đã chọn.');
+   if(!$disciplineRow)throw new RuntimeException(qltk_t('Bộ môn không được kích hoạt cho dự án đã chọn.'));
    $areaId=(int)($_POST['project_area_id']??0);$buildingId=(int)($_POST['project_building_id']??0);$stageId=(int)($_POST['project_stage_id']??0);
    $areaRow=[];$buildingRow=[];$stageRow=[];
-   if($areaId){$aq=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$aq->execute([$areaId,$pid]);$areaRow=$aq->fetch();if(!$areaRow)throw new RuntimeException('Khu vực không thuộc dự án.');}
-   if($buildingId){$bq=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE id=? AND project_id=?');$bq->execute([$buildingId,$pid]);$buildingRow=$bq->fetch();if(!$buildingRow)throw new RuntimeException('Công trình không thuộc dự án.');if(!empty($buildingRow['area_id'])&&$areaId!==(int)$buildingRow['area_id'])throw new RuntimeException('Hãy chọn đúng khu vực cha của công trình.');}
-   if($stageId){$sq=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$sq->execute([$stageId,$pid]);$stageRow=$sq->fetch();if(!$stageRow)throw new RuntimeException('Giai đoạn không thuộc dự án.');}
+   if($areaId){$aq=$db->prepare('SELECT id,code,name FROM project_areas WHERE id=? AND project_id=?');$aq->execute([$areaId,$pid]);$areaRow=$aq->fetch();if(!$areaRow)throw new RuntimeException(qltk_t('Khu vực không thuộc dự án.'));}
+   if($buildingId){$bq=$db->prepare('SELECT id,area_id,code,name FROM project_buildings WHERE id=? AND project_id=?');$bq->execute([$buildingId,$pid]);$buildingRow=$bq->fetch();if(!$buildingRow)throw new RuntimeException(qltk_t('Công trình không thuộc dự án.'));if(!empty($buildingRow['area_id'])&&$areaId!==(int)$buildingRow['area_id'])throw new RuntimeException(qltk_t('Hãy chọn đúng khu vực cha của công trình.'));}
+   if($stageId){$sq=$db->prepare('SELECT id,stage_code,stage_name FROM project_stages WHERE id=? AND project_id=? AND active=1');$sq->execute([$stageId,$pid]);$stageRow=$sq->fetch();if(!$stageRow)throw new RuntimeException(qltk_t('Giai đoạn không thuộc dự án.'));}
    $docCode=trim($_POST['doc_code']);$docTitle=trim($_POST['title']);$docStage=$stageRow?(string)$stageRow['stage_code']:trim($_POST['stage']);
    $q=$db->prepare('INSERT INTO documents(project_id,project_area_id,project_building_id,project_stage_id,discipline_id,doc_code,title,stage,discipline,current_revision,consultant,onedrive_url,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
    $q->execute([$pid,$areaId?:null,$buildingId?:null,$stageId?:null,$disciplineId,$docCode,$docTitle,$docStage,$disciplineRow['name'],trim($_POST['revision']),trim($_POST['consultant']),trim($_POST['url']),trim($_POST['notes'])]);
@@ -198,10 +198,10 @@ $navRoles=qltk_nav_roles($db);
 if(empty($_SESSION['uid'])){ /* login form is rendered below */ }
 elseif(!$navRoles['admin']){
  if($navRoles['director']||$navRoles['project_lead']||$navRoles['specialist']){header('Location: dashboard.php');exit;}
- http_response_code(403);exit('Tài khoản chưa được phân công chức năng trong QLTK.');
+ http_response_code(403);exit(qltk_t('Tài khoản chưa được phân công chức năng trong QLTK.'));
 }
 $docNotice=$_SESSION['doc_notice']??'';unset($_SESSION['doc_notice']);
-if($page==='onedrive' && !$navRoles['admin']){http_response_code(403);exit('Chỉ Admin hệ thống được cấu hình OneDrive.');}
+if($page==='onedrive' && !$navRoles['admin']){http_response_code(403);exit(qltk_t('Chỉ Admin hệ thống được cấu hình OneDrive.'));}
 $odPageData=qltk_od_read();
 $odConnected=!empty($odPageData['access_token']);
 $odStorageUsage=null;$odStorageError='';
