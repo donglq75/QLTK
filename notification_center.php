@@ -33,7 +33,7 @@ function nc_translate_notification(string $value):string{
         if(preg_match('/^… và (\\d+) hồ sơ khác$/u',$line,$m))$line='… '.qltk_t('và').' '.$m[1].' '.qltk_t('hồ sơ khác');
     }
     unset($line);
-    return implode("\\n",$lines);
+    return implode("\n",$lines);
 }
 if(empty($_SESSION['notification_center_csrf']))$_SESSION['notification_center_csrf']=bin2hex(random_bytes(32));
 $csrf=(string)$_SESSION['notification_center_csrf'];$error='';
