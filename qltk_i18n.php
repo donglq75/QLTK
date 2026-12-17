@@ -1332,6 +1332,7 @@ function qltk_t(string $text): string {
         'Tổng số gói/bản vẽ cần đánh giá: ' => 'Total packages/drawings requiring assessment: ',
         'Gói: ' => 'Package: ',
         'Phần bộ môn đang chờ bạn: ' => 'Disciplines awaiting your action: ',
+      ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
         'Tạo & quản lý dự án'=>'创建与管理项目','Project được giao'=>'已分配项目',
