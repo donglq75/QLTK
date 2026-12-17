@@ -30,8 +30,8 @@ try{
    $selectedCompany=(int)$db->lastInsertId();
    $company=['company_code'=>$code,'company_name'=>$name];
    try{$od=qltk_od_read();if(!empty($od['access_token'])){$f=qltk_od_create_consultant_company_folder($company,$od);$db->prepare('UPDATE consultant_companies SET drive_folder_id=?,drive_folder_url=?,updated_at=NOW() WHERE id=?')->execute([$f['folder_id'],$f['folder_url'],$selectedCompany]);}}
-   catch(Throwable $folderError){$notice='Đã tạo hồ sơ TVTK. Chưa tạo được thư mục OneDrive: '.$folderError->getMessage();}
-   if($notice==='')$notice='Đã tạo hồ sơ TVTK dùng chung.';
+   catch(Throwable $folderError){$notice=qltk_t('Đã tạo hồ sơ TVTK. Chưa tạo được thư mục OneDrive: ').$folderError->getMessage();}
+   if($notice==='')$notice=qltk_t('Đã tạo hồ sơ TVTK dùng chung.');
   }elseif($action==='assign_project'){
    $companyId=(int)($_POST['company_id']??0);$projectId=(int)($_POST['project_id']??0);
    if($companyId<1||$projectId<1)throw new RuntimeException(qltk_t('Chọn TVTK và Project cần liên kết.'));
@@ -41,7 +41,7 @@ try{
    $q=$db->prepare('SELECT id FROM project_consultants WHERE project_id=? AND (company_id=? OR consultant_code=? OR consultant_name=?) ORDER BY (company_id IS NOT NULL) DESC,id ASC LIMIT 1');$q->execute([$projectId,$companyId,$company['company_code'],$company['company_name']]);$existingId=(int)$q->fetchColumn();
    if(!$existingId){$q=$db->prepare('INSERT INTO project_consultants(project_id,company_id,consultant_code,consultant_name,created_by) VALUES(?,?,?,?,?)');$q->execute([$projectId,$companyId,$company['company_code'],$company['company_name'],$userId]);}
    else{$db->prepare('UPDATE project_consultants SET company_id=?,consultant_code=?,consultant_name=?,active=1 WHERE id=?')->execute([$companyId,$company['company_code'],$company['company_name'],$existingId]);}
-   $selectedCompany=$companyId;$notice='Đã liên kết TVTK với Project. Chuyên viên của Project có thể chọn đơn vị này khi tiếp nhận hồ sơ.';
+   $selectedCompany=$companyId;$notice=qltk_t('Đã liên kết TVTK với Project. Chuyên viên của Project có thể chọn đơn vị này khi tiếp nhận hồ sơ.');
   }elseif($action==='upload_profile'){
    if(!$isAdmin)throw new RuntimeException(qltk_t('Chỉ Admin được cập nhật Company Profile dùng chung.'));
    $companyId=(int)($_POST['company_id']??0);$selectedCompany=$companyId;
@@ -59,11 +59,11 @@ try{
    if(empty($uploaded['id']))throw new RuntimeException(qltk_t('OneDrive chưa xác nhận file đã được lưu.'));
    $db->prepare('UPDATE consultant_companies SET drive_folder_id=?,drive_folder_url=?,updated_at=NOW() WHERE id=?')->execute([$folder['folder_id'],$folder['folder_url'],$companyId]);
    $db->prepare('INSERT INTO consultant_company_profiles(company_id,revision_no,original_filename,stored_filename,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute([$companyId,$revision,basename((string)$file['name']),$uploaded['name'],$size,'application/pdf',hash_file('sha256',(string)$file['tmp_name'])?:'',(string)$uploaded['id'],(string)($uploaded['webUrl']??''),$userId]);
-   $notice='Đã tải Company Profile phiên bản v'.$revision.' lên thư mục TVTK dùng chung.';
+   $notice=qltk_t('Đã tải Company Profile phiên bản').' v'.$revision.' '.qltk_t('lên thư mục TVTK dùng chung.');
   }else{throw new RuntimeException(qltk_t('Thao tác không hợp lệ.'));}
  }
 }catch(Throwable $e){$error=$e->getMessage();}
-if(isset($_GET['created']))$notice='Đã tạo hồ sơ TVTK dùng chung.';
+if(isset($_GET['created']))$notice=qltk_t('Đã tạo hồ sơ TVTK dùng chung.');
 if($isAdmin){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
 else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.role_key='project_lead' AND r.active=1 AND p.archived_at IS NULL ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
 $companies=$db->query('SELECT c.*, (SELECT COUNT(*) FROM project_consultants pc WHERE pc.company_id=c.id AND pc.active=1) project_count, (SELECT COUNT(*) FROM consultant_company_profiles cp WHERE cp.company_id=c.id) profile_count FROM consultant_companies c ORDER BY c.active DESC,c.company_name')->fetchAll();
