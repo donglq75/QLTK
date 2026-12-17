@@ -9,14 +9,14 @@ session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponl
 session_start();
 require_once __DIR__ . '/qltk_i18n.php';
 $cfgFile = __DIR__ . '/config.php';
-if (!file_exists($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+if (!file_exists($cfgFile)) { http_response_code(503); exit(qltk_t('Chưa cấu hình QLTK.')); }
 $cfg = require $cfgFile;
 try {
     $db = new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
     ]);
-} catch (Throwable $e) { http_response_code(503); exit('Không kết nối được database QLTK.'); }
+} catch (Throwable $e) { http_response_code(503); exit(qltk_t('Không kết nối được database QLTK.')); }
 function sh($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function schedule_csrf() {
     if (empty($_SESSION['schedule_csrf'])) $_SESSION['schedule_csrf'] = bin2hex(random_bytes(32));
@@ -28,7 +28,7 @@ function schedule_clone_version(PDO $db, int $sourceScheduleId, int $projectId, 
     $q = $db->prepare('SELECT * FROM project_schedules WHERE id=? AND project_id=? LIMIT 1');
     $q->execute([$sourceScheduleId, $projectId]);
     $source = $q->fetch();
-    if (!$source) throw new RuntimeException('Không tìm thấy phiên MPP cần cập nhật.');
+    if (!$source) throw new RuntimeException(qltk_t('Không tìm thấy phiên MPP cần cập nhật.'));
 
     $label = 'QLTK chỉnh sửa từ #' . $sourceScheduleId;
     $hash = sha1((string)$source['source_hash'] . '|' . microtime(true) . '|' . bin2hex(random_bytes(8)));
@@ -78,13 +78,13 @@ function schedule_resolve_dates(?string $startAt, ?string $finishAt, string $dur
     $days = null;
     if ($durationInput !== '') {
         if (!is_numeric($durationInput) || (float)$durationInput < 0 || (float)$durationInput > 36500) {
-            throw new RuntimeException('Thời lượng phải là số ngày lịch từ 0 đến 36.500.');
+            throw new RuntimeException(qltk_t('Thời lượng phải là số ngày lịch từ 0 đến 36.500.'));
         }
         $days = (float)$durationInput;
     }
     if ($startAt && $finishAt) {
         $seconds = strtotime($finishAt) - strtotime($startAt);
-        if ($seconds < 0) throw new RuntimeException('Ngày kết thúc không được trước ngày bắt đầu.');
+        if ($seconds < 0) throw new RuntimeException(qltk_t('Ngày kết thúc không được trước ngày bắt đầu.'));
         $days = $seconds / 86400;
     } elseif ($startAt && $days !== null) {
         $finishAt = date('Y-m-d H:i:s', strtotime($startAt) + (int)round($days * 86400));
@@ -128,24 +128,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($action === 'create_native_schedule') {
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 if ($projectId < 1 || !in_array($projectId, $leadProjectIds, true)) {
-                    throw new RuntimeException('Chỉ CNDA được phân công dự án mới được tạo tiến độ.');
+                    throw new RuntimeException(qltk_t('Chỉ CNDA được phân công dự án mới được tạo tiến độ.'));
                 }
                 $title = trim((string)($_POST['schedule_title'] ?? ''));
                 if ($title === '' || mb_strlen($title, 'UTF-8') > 255) {
-                    throw new RuntimeException('Tên tiến độ không được để trống và tối đa 255 ký tự.');
+                    throw new RuntimeException(qltk_t('Tên tiến độ không được để trống và tối đa 255 ký tự.'));
                 }
                 $startRaw = trim((string)($_POST['source_start'] ?? ''));
                 $finishRaw = trim((string)($_POST['source_finish'] ?? ''));
                 $parseDate = static function(string $value): ?string {
                     if ($value === '') return null;
                     $date = DateTime::createFromFormat('!Y-m-d', $value);
-                    if (!$date || $date->format('Y-m-d') !== $value) throw new RuntimeException('Ngày bắt đầu/kết thúc không hợp lệ.');
+                    if (!$date || $date->format('Y-m-d') !== $value) throw new RuntimeException(qltk_t('Ngày bắt đầu/kết thúc không hợp lệ.'));
                     return $date->format('Y-m-d 00:00:00');
                 };
                 $startAt = $parseDate($startRaw);
                 $finishAt = $parseDate($finishRaw);
                 if ($startAt && $finishAt && strtotime($finishAt) < strtotime($startAt)) {
-                    throw new RuntimeException('Ngày kết thúc dự án không được trước ngày bắt đầu.');
+                    throw new RuntimeException(qltk_t('Ngày kết thúc dự án không được trước ngày bắt đầu.'));
                 }
                 $hash = sha1('QLTK-NATIVE|' . $projectId . '|' . $title . '|' . microtime(true) . '|' . bin2hex(random_bytes(8)));
                 $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,0,0,?)')
@@ -188,15 +188,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');
                 $projectCheck->execute([$projectId]);
-                if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
-                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý tiến độ Project này.');
-                if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('Chưa chọn được file XML tiến độ.');
-                if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
+                if (!$projectCheck->fetchColumn()) throw new RuntimeException(qltk_t('Hãy chọn dự án hợp lệ.'));
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được quản lý tiến độ Project này.'));
+                if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException(qltk_t('Chưa chọn được file XML tiến độ.'));
+                if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException(qltk_t('File XML tối đa 10 MB.'));
                 $filename = (string)$_FILES['schedule_xml']['name'];
-                if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'xml') throw new RuntimeException('Microsoft Project cần được xuất thành XML trước khi nhập.');
+                if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'xml') throw new RuntimeException(qltk_t('Microsoft Project cần được xuất thành XML trước khi nhập.'));
                 $diagStage = 'before_xml_parse';
                 $diagLog($diagStage, ['filename' => basename($filename), 'upload_size' => (int)$_FILES['schedule_xml']['size']]);
-                if (!function_exists('simplexml_load_file')) throw new RuntimeException('Hosting chưa bật PHP SimpleXML. Hãy bật extension SimpleXML trong DirectAdmin.');
+                if (!function_exists('simplexml_load_file')) throw new RuntimeException(qltk_t('Hosting chưa bật PHP SimpleXML. Hãy bật extension SimpleXML trong DirectAdmin.'));
                 libxml_use_internal_errors(true);
                 $xml = @simplexml_load_file((string)$_FILES['schedule_xml']['tmp_name'], 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOBLANKS);
                 if (!$xml) {
@@ -205,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $xmlErrors[] = ['code' => $xmlError->code, 'line' => $xmlError->line, 'message' => trim($xmlError->message)];
                     }
                     $diagLog('xml_parse_failed', ['xml_errors' => json_encode($xmlErrors, JSON_UNESCAPED_UNICODE)]);
-                    throw new RuntimeException('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.');
+                    throw new RuntimeException(qltk_t('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.'));
                 }
                 libxml_clear_errors();
                 $diagStage = 'xml_parsed';
@@ -213,7 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ns = 'http://schemas.microsoft.com/project';
                 $xml->registerXPathNamespace('m', $ns);
                 $taskNodes = $xml->xpath('/m:Project/m:Tasks/m:Task');
-                if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException('XML không có danh sách công việc Microsoft Project.');
+                if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException(qltk_t('XML không có danh sách công việc Microsoft Project.'));
                 $diagStage = 'tasks_detected';
                 $diagLog($diagStage, ['task_nodes' => count($taskNodes)]);
                 $read = function($node, $field) use ($ns) {                    $children = $node->children($ns);
@@ -325,11 +325,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
                 $scopeQ->execute([$scheduleId,$projectId]);
-                if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
-                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Chỉ CNDA được phân công mới được chỉnh sửa MPP của dự án này.');
+                if (!$scopeQ->fetchColumn()) throw new RuntimeException(qltk_t('Phiên MPP không thuộc dự án đã chọn.'));
+                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được chỉnh sửa MPP của dự án này.'));
                 $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
                 $latestQ->execute([$projectId]);
-                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất. Hãy chọn phiên mới nhất trước.');
+                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException(qltk_t('Chỉ được chỉnh sửa phiên MPP mới nhất. Hãy chọn phiên mới nhất trước.'));
 
                 $sourceTask = null;
                 $sourceParentUid = '';
@@ -337,12 +337,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sourceTaskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                     $sourceTaskQ->execute([(int)($_POST['task_id'] ?? 0),$scheduleId]);
                     $sourceTask = $sourceTaskQ->fetch();
-                    if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần thao tác trong phiên MPP đã chọn.');
+                    if (!$sourceTask) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần thao tác trong phiên MPP đã chọn.'));
                 } elseif ($action === 'add_task' && (int)($_POST['parent_task_id'] ?? 0) > 0) {
                     $sourceParentQ = $db->prepare('SELECT external_uid FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                     $sourceParentQ->execute([(int)$_POST['parent_task_id'],$scheduleId]);
                     $sourceParentUid = (string)$sourceParentQ->fetchColumn();
-                    if ($sourceParentUid === '') throw new RuntimeException('WBS cha không hợp lệ hoặc không thuộc phiên MPP mới nhất.');
+                    if ($sourceParentUid === '') throw new RuntimeException(qltk_t('WBS cha không hợp lệ hoặc không thuộc phiên MPP mới nhất.'));
                 }
 
                 $db->beginTransaction();
@@ -350,7 +350,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $toDateTime = function($value) {
                     if ($value === '') return null;
                     $dt = DateTime::createFromFormat('Y-m-d\TH:i',$value);
-                    if (!$dt) throw new RuntimeException('Ngày giờ không hợp lệ.');
+                    if (!$dt) throw new RuntimeException(qltk_t('Ngày giờ không hợp lệ.'));
                     return $dt->format('Y-m-d H:i:s');
                 };
 
@@ -358,12 +358,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                     $q->execute([$sourceTask['external_uid'],$newScheduleId]);
                     $task = $q->fetch();
-                    if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần sửa.');
+                    if (!$task) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần sửa.'));
                     $name = trim((string)($_POST['task_name'] ?? ''));
                     $durationInput = trim((string)($_POST['duration_days'] ?? ''));
                     $percent = filter_var($_POST['percent_complete'] ?? null,FILTER_VALIDATE_FLOAT);
-                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
-                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
+                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException(qltk_t('Tên đầu việc không được để trống và tối đa 500 ký tự.'));
+                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException(qltk_t('MPP (%) phải nằm trong khoảng 0–100.'));
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
                     if ($durationInput === '' && (!$startAt || !$finishAt)) {
@@ -372,7 +372,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
                     }
                     $reason = trim((string)($_POST['change_reason'] ?? ''));
-                    if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do điều chỉnh (tối đa 2.000 ký tự).');
+                    if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException(qltk_t('Hãy ghi lý do điều chỉnh (tối đa 2.000 ký tự).'));
                     $before = ['task_name'=>$task['task_name'],'start_at'=>$task['start_at'],'finish_at'=>$task['finish_at'],'duration_text'=>$task['duration_text'],'percent_complete'=>(float)$task['percent_complete']];
                     $after = ['task_name'=>$name,'start_at'=>$startAt,'finish_at'=>$finishAt,'duration_text'=>$duration,'percent_complete'=>(float)$percent];
                     $db->prepare('UPDATE project_schedule_tasks SET task_name=?,start_at=?,finish_at=?,duration_text=?,percent_complete=? WHERE id=? AND schedule_id=?')
@@ -385,8 +385,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $parentId = (int)($_POST['parent_task_id'] ?? 0);
                     $durationInput = trim((string)($_POST['duration_days'] ?? ''));
                     $percent = filter_var($_POST['percent_complete'] ?? '0',FILTER_VALIDATE_FLOAT);
-                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
-                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
+                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException(qltk_t('Tên đầu việc không được để trống và tối đa 500 ký tự.'));
+                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException(qltk_t('MPP (%) phải nằm trong khoảng 0–100.'));
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
                     [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
@@ -395,14 +395,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pq = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                         $pq->execute([$sourceParentUid,$newScheduleId]);
                         $parent = $pq->fetch();
-                        if (!$parent) throw new RuntimeException('Không tìm thấy WBS cha trong phiên MPP mới.');
+                        if (!$parent) throw new RuntimeException(qltk_t('Không tìm thấy WBS cha trong phiên MPP mới.'));
                         if ((int)$parent['is_summary'] !== 1) {
                             $packageCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_packages WHERE schedule_task_id=?');
                             $packageCheck->execute([(int)$parent['id']]);
-                            if ((int)$packageCheck->fetchColumn() > 0 || !empty($parent['document_id'])) throw new RuntimeException('Không thể chuyển đầu việc đã gắn hồ sơ hoặc gói phát hành thành WBS cha. Hãy chọn đầu việc khác.');
+                            if ((int)$packageCheck->fetchColumn() > 0 || !empty($parent['document_id'])) throw new RuntimeException(qltk_t('Không thể chuyển đầu việc đã gắn hồ sơ hoặc gói phát hành thành WBS cha. Hãy chọn đầu việc khác.'));
                             $docCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_documents WHERE schedule_task_id=?');
                             $docCheck->execute([(int)$parent['id']]);
-                            if ((int)$docCheck->fetchColumn() > 0) throw new RuntimeException('Không thể chuyển đầu việc đã liên kết hồ sơ thành WBS cha. Hãy chọn đầu việc khác.');
+                            if ((int)$docCheck->fetchColumn() > 0) throw new RuntimeException(qltk_t('Không thể chuyển đầu việc đã liên kết hồ sơ thành WBS cha. Hãy chọn đầu việc khác.'));
                             $db->prepare('UPDATE project_schedule_tasks SET is_summary=1 WHERE id=? AND schedule_id=?')->execute([(int)$parent['id'],$newScheduleId]);
                             $parent['is_summary'] = 1;
                         }
@@ -445,13 +445,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                     $q->execute([$sourceTask['external_uid'],$newScheduleId]);
                     $task = $q->fetch();
-                    if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần xóa.');
+                    if (!$task) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần xóa.'));
                     $q = $db->prepare('SELECT COUNT(*) FROM project_schedule_tasks WHERE schedule_id=? AND outline_level>? AND outline_number LIKE ?');
                     $q->execute([$newScheduleId,(int)$task['outline_level'],(string)$task['outline_number'].'.%']);
-                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException('Không thể xóa dòng nhóm còn đầu việc con. Hãy xử lý các đầu việc con trước.');
+                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException(qltk_t('Không thể xóa dòng nhóm còn đầu việc con. Hãy xử lý các đầu việc con trước.'));
                     $q = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_packages WHERE schedule_task_id=?');
                     $q->execute([(int)$task['id']]);
-                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException('Đầu việc đang liên kết gói phát hành. Hãy gỡ liên kết gói trước khi xóa để tránh mất dấu vết hồ sơ.');
+                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException(qltk_t('Đầu việc đang liên kết gói phát hành. Hãy gỡ liên kết gói trước khi xóa để tránh mất dấu vết hồ sơ.'));
                     $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND (predecessor_uid=? OR successor_uid=?)')
                         ->execute([$newScheduleId,$task['external_uid'],$task['external_uid']]);
                     $db->prepare('DELETE FROM project_schedule_tasks WHERE id=? AND schedule_id=?')->execute([(int)$task['id'],$newScheduleId]);
@@ -467,17 +467,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $taskId = (int)($_POST['task_id'] ?? 0);
                 $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
                 $scopeQ->execute([$scheduleId,$projectId]);
-                if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
-                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Chỉ CNDA được phân công mới được cập nhật MPP của dự án này.');
+                if (!$scopeQ->fetchColumn()) throw new RuntimeException(qltk_t('Phiên MPP không thuộc dự án đã chọn.'));
+                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được cập nhật MPP của dự án này.'));
                 $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
                 $latestQ->execute([$projectId]);
-                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất.');
+                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException(qltk_t('Chỉ được chỉnh sửa phiên MPP mới nhất.'));
                 $sourceTaskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                 $sourceTaskQ->execute([$taskId,$scheduleId]);
                 $sourceTask = $sourceTaskQ->fetch();
-                if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần cập nhật.');
+                if (!$sourceTask) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần cập nhật.'));
                 $reason = trim((string)($_POST['change_reason'] ?? ''));
-                if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do cập nhật (tối đa 2.000 ký tự).');
+                if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException(qltk_t('Hãy ghi lý do cập nhật (tối đa 2.000 ký tự).'));
 
                 $db->beginTransaction();
                 $newScheduleId = schedule_clone_version($db,$scheduleId,$projectId,(int)$_SESSION['uid']);
@@ -485,14 +485,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $taskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE schedule_id=? AND external_uid=?');
                 $taskQ->execute([$newScheduleId,$uid]);
                 $task = $taskQ->fetch();
-                if (!$task) throw new RuntimeException('Không tìm thấy đầu việc trong phiên MPP mới.');
+                if (!$task) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc trong phiên MPP mới.'));
 
                 if ($action === 'update_actual_progress') {
                     $actual = filter_var($_POST['actual_percent_complete'] ?? null,FILTER_VALIDATE_FLOAT);
                     $asOfRaw = trim((string)($_POST['actual_progress_at'] ?? ''));
                     $asOf = DateTime::createFromFormat('!Y-m-d',$asOfRaw);
-                    if ($actual === false || $actual < 0 || $actual > 100) throw new RuntimeException('Tiến độ thực tế phải nằm trong khoảng 0–100%.');
-                    if (!$asOf || $asOf->format('Y-m-d') !== $asOfRaw) throw new RuntimeException('Ngày chốt tiến độ thực tế không hợp lệ.');
+                    if ($actual === false || $actual < 0 || $actual > 100) throw new RuntimeException(qltk_t('Tiến độ thực tế phải nằm trong khoảng 0–100%.'));
+                    if (!$asOf || $asOf->format('Y-m-d') !== $asOfRaw) throw new RuntimeException(qltk_t('Ngày chốt tiến độ thực tế không hợp lệ.'));
                     $before = ['actual_percent_complete'=>$task['actual_percent_complete'] === null ? null : (float)$task['actual_percent_complete'],'actual_progress_at'=>$task['actual_progress_at']];
                     $after = ['actual_percent_complete'=>(float)$actual,'actual_progress_at'=>$asOfRaw];
                     $db->prepare('UPDATE project_schedule_tasks SET actual_percent_complete=?,actual_progress_at=? WHERE id=? AND schedule_id=?')
@@ -501,17 +501,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ->execute([$projectId,$newScheduleId,$scheduleId,$uid,(string)$task['task_name'],(int)$_SESSION['uid'],$reason,json_encode($before,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($after,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
                     $notice = 'Đã cập nhật tiến độ thực tế và lưu lịch sử; % hoàn thành trong dữ liệu MPP gốc không bị ghi đè.';
                 } else {
-                    if ((int)$task['is_summary'] === 1) throw new RuntimeException('Chỉ khai báo quan hệ cho đầu việc chi tiết, không dùng dòng nhóm WBS.');
+                    if ((int)$task['is_summary'] === 1) throw new RuntimeException(qltk_t('Chỉ khai báo quan hệ cho đầu việc chi tiết, không dùng dòng nhóm WBS.'));
                     $predUid = trim((string)($_POST['predecessor_uid'] ?? ''));
                     $type = strtoupper(trim((string)($_POST['link_type'] ?? 'FS')));
                     if ($action === 'add_predecessor') {
-                        if ($predUid === '' || $predUid === $uid) throw new RuntimeException('Hãy chọn một công việc tiền nhiệm khác công việc hiện tại.');
-                        if (!in_array($type,['FS','SS','FF','SF'],true)) throw new RuntimeException('Loại quan hệ không hợp lệ.');
+                        if ($predUid === '' || $predUid === $uid) throw new RuntimeException(qltk_t('Hãy chọn một công việc tiền nhiệm khác công việc hiện tại.'));
+                        if (!in_array($type,['FS','SS','FF','SF'],true)) throw new RuntimeException(qltk_t('Loại quan hệ không hợp lệ.'));
                         $predQ = $db->prepare('SELECT is_summary FROM project_schedule_tasks WHERE schedule_id=? AND external_uid=?');
                         $predQ->execute([$newScheduleId,$predUid]);
                         $predSummary = $predQ->fetchColumn();
-                        if ($predSummary === false) throw new RuntimeException('Công việc tiền nhiệm không thuộc phiên MPP này.');
-                        if ((int)$predSummary === 1) throw new RuntimeException('Không chọn dòng nhóm WBS làm công việc tiền nhiệm.');
+                        if ($predSummary === false) throw new RuntimeException(qltk_t('Công việc tiền nhiệm không thuộc phiên MPP này.'));
+                        if ((int)$predSummary === 1) throw new RuntimeException(qltk_t('Không chọn dòng nhóm WBS làm công việc tiền nhiệm.'));
                         // A new edge predecessor -> successor is invalid if successor already reaches predecessor.
                         $edgeQ = $db->prepare('SELECT predecessor_uid,successor_uid FROM project_schedule_links WHERE schedule_id=?');
                         $edgeQ->execute([$newScheduleId]);
@@ -520,7 +520,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $queue = [$uid]; $seen = [];
                         while ($queue) {
                             $current = array_shift($queue);
-                            if ($current === $predUid) throw new RuntimeException('Quan hệ này tạo vòng lặp predecessor. Hãy chọn công việc khác.');
+                            if ($current === $predUid) throw new RuntimeException(qltk_t('Quan hệ này tạo vòng lặp predecessor. Hãy chọn công việc khác.'));
                             if (isset($seen[$current])) continue;
                             $seen[$current] = true;
                             foreach (($adj[$current] ?? []) as $nextUid) if (!isset($seen[$nextUid])) $queue[] = $nextUid;
@@ -539,12 +539,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
                         $notice = 'Đã cập nhật quan hệ trước–sau trong phiên MPP mới. Ngày kế hoạch không tự dịch chuyển.';
                     } else {
-                        if ($predUid === '') throw new RuntimeException('Thiếu công việc tiền nhiệm cần gỡ.');
+                        if ($predUid === '') throw new RuntimeException(qltk_t('Thiếu công việc tiền nhiệm cần gỡ.'));
                         $beforeQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
                         $beforeQ->execute([$newScheduleId,$uid]); $before = $beforeQ->fetchAll();
                         $del = $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND predecessor_uid=? AND successor_uid=?');
                         $del->execute([$newScheduleId,$predUid,$uid]);
-                        if ($del->rowCount() < 1) throw new RuntimeException('Quan hệ predecessor cần gỡ không còn tồn tại.');
+                        if ($del->rowCount() < 1) throw new RuntimeException(qltk_t('Quan hệ predecessor cần gỡ không còn tồn tại.'));
                         $afterQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
                         $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
                         $notice = 'Đã gỡ quan hệ trước–sau trong phiên MPP mới.';
@@ -564,15 +564,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $q = $db->prepare('SELECT s.project_id,t.is_summary,t.schedule_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=?');
                 $q->execute([$taskId]);
                 $taskScope = $q->fetch();
-                if (!$taskScope) throw new RuntimeException('Không tìm thấy đầu việc MPP.');
+                if (!$taskScope) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc MPP.'));
                 $projectId = (int)$taskScope['project_id'];
-                if ((int)$taskScope['is_summary'] === 1) throw new RuntimeException('Chỉ liên kết gói với đầu việc chi tiết, không liên kết vào dòng nhóm WBS.');
-                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý Project này.');
+                if ((int)$taskScope['is_summary'] === 1) throw new RuntimeException(qltk_t('Chỉ liên kết gói với đầu việc chi tiết, không liên kết vào dòng nhóm WBS.'));
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được quản lý Project này.'));
                 if ($packageIds) {
                     $marks = implode(',', array_fill(0, count($packageIds), '?'));
                     $check = $db->prepare('SELECT COUNT(*) FROM design_release_packages WHERE project_id=? AND id IN ('.$marks.')');
                     $check->execute(array_merge([$projectId], $packageIds));
-                    if ((int)$check->fetchColumn() !== count($packageIds)) throw new RuntimeException('Tất cả gói liên kết phải thuộc cùng dự án với tiến độ MPP.');
+                    if ((int)$check->fetchColumn() !== count($packageIds)) throw new RuntimeException(qltk_t('Tất cả gói liên kết phải thuộc cùng dự án với tiến độ MPP.'));
                 }
                 $db->beginTransaction();
                 $db->prepare('DELETE FROM project_schedule_task_packages WHERE schedule_task_id=?')->execute([$taskId]);
