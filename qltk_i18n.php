@@ -3192,6 +3192,10 @@ function qltk_t(string $text): string {
         'Hồ sơ chờ duyệt' => '待审批文件',
         'Quy trình: Chuyên viên tải lên → Chủ nhiệm dự án → Giám đốc Ban. Chỉ khi Giám đốc duyệt, tệp mới thành bản chính thức; phiên bản chính thức trước đó được chuyển vào ARCHIVE.' => '流程：专业工程师上传 → 项目负责人 → 管理层。只有管理层批准后，文件才成为正式版本；此前的正式版本将转入ARCHIVE。',
         'Thao tác hàng loạt với các bản vẽ đã chọn' => '对所选图纸执行批量操作',
+        '). Hãy chọn lại tệp để lấy liên kết mới.' => '）。请重新选择文件以获取新链接。',
+        ' trực tiếp từ OneDrive về trình duyệt. Khi lưu nháp, trình duyệt sẽ upload trực tiếp lên OneDrive QLTK.' => ' 已从OneDrive直接下载到浏览器。保存草稿时，浏览器将直接上传到QLTK OneDrive。',
+        '. Chọn PDF nguồn tại khu vực Bản nháp đang soạn để khôi phục thumbnail hoặc bổ sung trang còn thiếu.' => '。请在“正在编辑的草稿”区域选择源PDF，以恢复缩略图或补充缺失页面。',
+        '. Các trang đã gửi thành công vẫn được giữ nguyên; bạn có thể gửi lại các trang còn lỗi.' => '。已成功提交的页面将予以保留；您可以重新提交其余失败页面。',
       ]
     ];
     $lang=qltk_language();
