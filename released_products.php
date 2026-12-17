@@ -157,8 +157,8 @@ if ($projectId) {
                             VALUES(?,?,NOW())");
                         $readInsert->execute([$packageId, $userId]);
                         if ($readInsert->rowCount() > 0) {
-                            $readerName = (string)($_SESSION['name'] ?? 'Chuyên viên');
-                            $eventDetails = $readerName.' · '.$recipientDisciplineName.' đã mở gói phối hợp lần đầu.';
+                            $readerName = (string)($_SESSION['name'] ?? qltk_t('Chuyên viên'));
+                            $eventDetails = $readerName.' · '.$recipientDisciplineName.' '.qltk_t('đã mở gói phối hợp lần đầu.');
                             $eventInsert = $db->prepare("INSERT INTO design_release_package_events
                                 (package_id,event_key,from_status,to_status,actor_id,details)
                                 VALUES(?,'recipient_opened','released','released',?,?)");
@@ -176,8 +176,8 @@ if ($projectId) {
                                 $db,
                                 $projectId,
                                 'coordination_release',
-                                'Đã tiếp nhận gói phối hợp: '.$product['package_code'],
-                                $eventDetails.' Gói '.$product['package_code'].' · '.$product['title'].'.',
+                                qltk_t('Đã tiếp nhận gói phối hợp: ').$product['package_code'],
+                                $eventDetails.' '.qltk_t('Gói').' '.$product['package_code'].' · '.$product['title'].'.',
                                 'released_products.php?project_id='.$projectId.'&package_id='.$packageId,
                                 $originUsers,
                                 'release_package_recipient_read',
