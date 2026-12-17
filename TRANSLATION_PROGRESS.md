@@ -50,6 +50,8 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - `document_library.php`: hoàn thiện bản dịch trang lịch sử hồ sơ, trạng thái, lỗi thu hồi và thông báo sau thao tác.
 - `forgot_password.php`: dịch thông báo đặt lại mật khẩu và nội dung email reset theo ngôn ngữ giao diện.
 
+- Hoàn thiện thêm email đặt lại mật khẩu bằng ngôn ngữ giao diện; phần lịch sử hồ sơ cũng dịch nội dung thông báo gửi CNDA khi chuyên viên thu hồi hồ sơ.
+
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
