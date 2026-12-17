@@ -67,7 +67,7 @@ try{
   $downloadUrl='';$ch=curl_init('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId).'/content');
   curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$od['access_token']],CURLOPT_CONNECTTIMEOUT=>20,CURLOPT_TIMEOUT=>30,CURLOPT_HEADERFUNCTION=>static function($curl,$line)use(&$downloadUrl){if(stripos($line,'Location:')===0)$downloadUrl=trim(substr($line,9));return strlen($line);}]);
   $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$err=curl_error($ch);curl_close($ch);
-  if($body===false||$status!==302||$downloadUrl===''||stripos($downloadUrl,'https://')!==0)throw new RuntimeException('Microsoft không cấp URL tải PDF trực tiếp (HTTP '.$status.'). '.($err?:''));
+  if($body===false||$status!==302||$downloadUrl===''||stripos($downloadUrl,'https://')!==0)throw new RuntimeException(qltk_t('Microsoft không cấp URL tải PDF trực tiếp (HTTP ').$status.'). '.($err?:''));
   if(!isset($_SESSION['qltk_cloud_selections'])||!is_array($_SESSION['qltk_cloud_selections']))$_SESSION['qltk_cloud_selections']=[];
   foreach($_SESSION['qltk_cloud_selections'] as $oldToken=>$oldSelection){if(!is_array($oldSelection)||((int)($oldSelection['created_epoch']??0)<time()-3600))unset($_SESSION['qltk_cloud_selections'][$oldToken]);}
   $selectionToken=bin2hex(random_bytes(32));
