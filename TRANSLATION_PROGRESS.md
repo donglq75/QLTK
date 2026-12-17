@@ -32,7 +32,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Tài khoản và phân quyền | Đang triển khai | Đã dịch biểu mẫu tạo tài khoản, gán vai trò, bảng phân công và xác nhận khóa/xóa tài khoản. Thông báo xử lý phía máy chủ còn cần rà soát |
 | Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
 | Link phát hành công khai | Đang triển khai | Đã bổ sung lựa chọn VI/EN/中文 trên trang public_release; lựa chọn ngôn ngữ được giữ trong session khi mở link. Cần kiểm tra thực tế với link đã phát hành và link bị thu hồi |
-| Cấu hình SMTP và kiểm tra email | Đã dịch giao diện chính | Đã dịch trang cấu hình SMTP, thông tin tài khoản gửi/nhận, trạng thái cấu hình, hướng dẫn bảo mật App Password, lựa chọn CN thử nghiệm và thông báo lỗi. Email workflow gửi ra ngoài vẫn cần rà soát ngôn ngữ theo người nhận |
+| Cấu hình SMTP và kiểm tra email | Đã dịch giao diện chính | Đã dịch trang cấu hình SMTP; email workflow nội bộ được chọn ngôn ngữ theo ui_language của người nhận, dịch tiêu đề, nhãn dữ liệu và nút mở hồ sơ/QLTK. Email public gửi Ban/đơn vị ngoài vẫn dùng tiếng Việt vì Project Directory chưa có thiết lập ngôn ngữ cho từng đầu mối; trang public đã có bộ chọn ngôn ngữ |
 | Trang cài đặt ban đầu | Đã dịch giao diện chính | Đã bổ sung chọn VI/EN/中文 cho trang cài đặt lần đầu và dịch nhãn, hướng dẫn, lỗi xác thực/cấu hình. Logic khóa cài đặt và bảo mật giữ nguyên |
 | Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Cần chạy lại PHP lint trên commit hiện tại và kiểm tra giao diện thực tế |
 
@@ -40,7 +40,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
 
 ## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check cho toàn bộ các trang mới bổ sung trong lượt này; CI đang chạy trên commit mới nhất.
+- [ ] PHP syntax check và kiểm tra JavaScript nhúng cho toàn bộ các trang mới bổ sung; CI đang chạy trên commit mới nhất.
 - [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
 - [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
 - [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
