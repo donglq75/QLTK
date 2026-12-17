@@ -1340,6 +1340,7 @@ function qltk_t(string $text): string {
         'Gói cần hoàn thiện: ' => 'Package to complete: ',
         'và' => 'and',
         'hồ sơ khác' => 'other documents',
+        'Phát hành gốc' => 'Original release',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -2665,6 +2666,7 @@ function qltk_t(string $text): string {
         'Gói cần hoàn thiện: ' => '待完善文件包：',
         'và' => '和',
         'hồ sơ khác' => '份其他文件',
+        'Phát hành gốc' => '原始发布',
       ]
     ];
     $lang=qltk_language();
