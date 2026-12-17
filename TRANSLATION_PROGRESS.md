@@ -1,51 +1,52 @@
 # QLTK Multilingual UI — Progress
 
 ## Mục tiêu
-Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简体）. QLTK vẫn phục vụ quy trình quản lý thiết kế của doanh nghiệp Việt Nam; English và Chinese là ngôn ngữ hỗ trợ nhân sự nước ngoài làm việc tại công ty.
+Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简体）. QLTK vẫn phục vụ quy trình quản lý thiết kế của doanh nghiệp Việt Nam; English và Chinese là ngôn ngữ hỗ trợ nhân sự nước ngoài.
 
 ## Nguyên tắc
 - Tiếng Việt là ngôn ngữ gốc và mặc định.
-- Dịch theo ngữ cảnh nghiệp vụ thiết kế, xây dựng và quản lý dự án; không thay đổi quy trình hoặc vai trò nghiệp vụ.
-- Giữ nguyên dữ liệu do người dùng nhập: tên dự án/công trình, mã bộ môn, mã bản vẽ, tiêu đề hồ sơ...
-- Chuẩn hóa thuật ngữ và cách diễn đạt giữa các trang, thông báo, biểu mẫu, bảng và thông báo xác nhận.
-- Tên vai trò/viết tắt nội bộ cần có cách diễn đạt rõ nghĩa, nhất quán cho người dùng nước ngoài.
+- Dịch theo ngữ cảnh thiết kế, xây dựng và quản lý dự án; không thay đổi quy trình hoặc vai trò nghiệp vụ.
+- Giữ nguyên dữ liệu người dùng nhập: tên dự án/công trình, mã bộ môn, mã bản vẽ, tiêu đề hồ sơ và tên file.
+- Dịch giao diện, bảng, biểu mẫu, trạng thái, xác nhận, thông báo và các chuỗi JavaScript hiển thị cho người dùng.
 
 ## Theo dõi phạm vi
 
 | Hạng mục | Trạng thái | Ghi chú |
 |---|---|---|
-| Bộ máy i18n và từ điển VI/EN/ZH | Đã có nền tảng | qltk_i18n.php; tiếp tục rà soát độ phủ và chất lượng thuật ngữ |
-| Chọn ngôn ngữ tại trang đăng nhập | Đã triển khai | Lựa chọn khách được giữ trong session và lưu theo tài khoản sau đăng nhập |
-| Lưu lựa chọn ngôn ngữ theo tài khoản | Đã triển khai mã | Cần xác nhận migration v51 trên môi trường chạy |
-| Menu và bộ chọn ngôn ngữ | Đã triển khai | Người dùng đã xác nhận hiển thị và thao tác được |
-| Dashboard, hồ sơ tài khoản, workspace | Đã bắt đầu | Cần rà soát toàn bộ nội dung động, bảng và trạng thái |
-| Thư viện hồ sơ, thông báo, quên/đặt lại mật khẩu | Đang triển khai | Trung tâm thông báo đã dịch bộ lọc, nhãn sự kiện, nút thao tác và trạng thái rỗng; trang Chuyên viên nộp lại bản vẽ đã dịch nhãn trạng thái, biểu mẫu thay PDF và thông báo xử lý. Cần rà soát email workflow và nội dung động |
-| Trang duyệt hồ sơ và thao tác hàng loạt | Đang triển khai | Đã nối bộ dịch cho tiêu đề, mô tả quy trình, nhãn, trạng thái và một số thao tác hàng loạt. Còn chuỗi JavaScript và nội dung động cần rà soát |
-| Bản vẽ CURRENT và theo dõi ảnh hưởng gói phát hành | Đã dịch giao diện chính | Đã dịch bộ lọc Project/khu vực/công trình/bộ môn/giai đoạn, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng, đề xuất cập nhật và bước CNDA/GĐB phê duyệt |
-| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính | Đã dịch phạm vi hồ sơ, loại thiết kế/Shop Drawing, bộ lọc, chọn PDF/OneDrive, lưu và khôi phục bản nháp, file nguồn editable, trạng thái xử lý/tải lên, xác nhận xóa và thu hồi bản trình. Dữ liệu Project, mã hồ sơ và tên file mẫu được giữ nguyên |
-| Phối hợp bản vẽ | Đã dịch giao diện chính | Đã dịch ma trận quan hệ, lựa chọn bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát, biểu mẫu và cảnh báo. Chức năng cũ vẫn giữ nguyên trạng thái hạn chế quyền hiện tại |
-| Gói phát hành và sản phẩm phát hành | Đang triển khai | Đã dịch thêm trang Sản phẩm phát hành và trang public_release; bổ sung bộ chọn VI/EN/ZH cho người mở link công khai. Các nội dung email, thông báo và một số chuỗi động phía máy chủ vẫn cần rà soát |
+| Bộ máy i18n VI/EN/ZH | Đã có nền tảng | Từ điển tập trung trong `qltk_i18n.php`; tiếp tục rà soát thuật ngữ và độ phủ |
+| Đăng nhập, chọn ngôn ngữ, menu | Đã triển khai mã | Menu và bộ chọn ngôn ngữ đã được người dùng xác nhận hoạt động |
+| Lưu ngôn ngữ theo tài khoản | Đã triển khai mã | Phụ thuộc migration v51; chưa xác nhận đã chạy trên hosting |
+| Dashboard, profile, workspace, quên/đặt lại mật khẩu | Đã dịch giao diện chính | Cần kiểm tra trực quan ở cả EN/ZH |
+| Thư viện hồ sơ | Đã dịch giao diện chính | Bảng, bộ lọc, trạng thái và các thao tác chính đã nối bộ dịch |
+| Duyệt hồ sơ và thao tác hàng loạt | Đã dịch giao diện chính | Đã dịch nhãn, trạng thái, xác nhận, prompt JavaScript và kết quả xử lý hàng loạt |
+| Thông báo nội bộ | Đã dịch giao diện chính | Đã dịch bộ lọc, nhãn sự kiện, tiêu đề/nội dung động phổ biến; giữ nguyên tên dự án và hồ sơ |
+| Email workflow nội bộ | Đã dịch phần chuẩn | Ngôn ngữ lấy theo `users.ui_language`; dịch tiêu đề, nhãn dữ liệu và CTA. Các câu nghiệp vụ mới phát sinh vẫn cần bổ sung từ điển |
+| Bản vẽ CURRENT và đánh giá ảnh hưởng gói | Đã dịch giao diện chính | Bộ lọc, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng và bước CNDA/GĐB phê duyệt |
+| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính | Phạm vi, loại hồ sơ, chọn PDF/OneDrive, lưu/khôi phục nháp, file editable, trạng thái upload, xác nhận xóa và thu hồi bản trình |
+| Phối hợp bản vẽ | Đã dịch giao diện chính | Ma trận, bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát và biểu mẫu; quyền hiện tại không thay đổi |
+| Phát hành gói | Đã dịch giao diện chính | Đã dịch danh sách gói, nhận Ban/Phòng, trạng thái, hủy/duyệt hủy, snapshot, tham chiếu, cập nhật bộ môn, link public và phần lớn thông báo xác thực |
+| Sản phẩm phát hành và trang public | Đã dịch giao diện chính | Trang public có bộ chọn VI/EN/中文; dữ liệu hồ sơ và tên dự án được giữ nguyên |
+| MPP/WBS và cấu trúc Project | Đã dịch giao diện chính | Đã dịch các nhãn ánh xạ, bộ môn, giai đoạn, nhà thầu/TVTK và một số trạng thái; cần rà soát sâu các cảnh báo động |
+| Danh bạ TVTK / Project Directory | Đã dịch giao diện chính | Biểu mẫu, bảng, liên hệ và cấu hình nhận thông báo; dữ liệu tên/mã TVTK và Project giữ nguyên |
+| Tài khoản và phân quyền | Đã dịch giao diện chính | Tạo tài khoản, vai trò, phân công, bảng và xác nhận khóa/xóa |
+| Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính | Quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận |
+| API bộ chọn OneDrive | Đã dịch thông báo người dùng | Lỗi phiên, mã thư mục/tệp, định dạng và giới hạn dung lượng |
+| Cấu hình SMTP | Đã dịch giao diện chính | Hướng dẫn App Password, tài khoản gửi/nhận, lựa chọn CN thử nghiệm và thông báo |
+| Email public gửi Ban/đơn vị ngoài | Còn tiếng Việt | Project Directory chưa có lựa chọn ngôn ngữ cho từng đầu mối; trang public có thể tự chọn ngôn ngữ khi mở link |
+| Trang cài đặt ban đầu | Đã dịch giao diện chính | Có chọn VI/EN/中文; giữ nguyên khóa cài đặt và logic bảo mật |
+| Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
 
-| MPP/WBS và cấu trúc Project | Đang triển khai | Đã nối bộ dịch cho trang Tiến độ MPP và trang Ánh xạ WBS/cấu trúc Project; bổ sung 152 mục từ điển EN/ZH. Còn cảnh báo, lỗi xử lý, chuỗi JavaScript và dữ liệu trạng thái cần rà soát |
-| Danh bạ TVTK dùng chung | Đang triển khai | Đã dịch tiêu đề, mô tả, biểu mẫu tạo TVTK, Company Profile, liên kết Project và bảng phiên bản; dữ liệu tên/mã TVTK và Project được giữ nguyên |
-| Project Directory | Đang triển khai | Đã dịch phần đầu mối nội bộ/bên ngoài, bảng liên hệ, biểu mẫu cập nhật và cấu hình nhận thông báo. Một số nội dung động và lỗi máy chủ vẫn cần rà soát |
-| Tài khoản và phân quyền | Đang triển khai | Đã dịch biểu mẫu tạo tài khoản, gán vai trò, bảng phân công và xác nhận khóa/xóa tài khoản. Thông báo xử lý phía máy chủ còn cần rà soát |
-| Đề xuất cấu trúc OneDrive | Đang triển khai | Đã dịch quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận thao tác. Một số thông báo lỗi phía máy chủ còn cần rà soát |
-| Link phát hành công khai | Đang triển khai | Đã bổ sung lựa chọn VI/EN/中文 trên trang public_release; lựa chọn ngôn ngữ được giữ trong session khi mở link. Cần kiểm tra thực tế với link đã phát hành và link bị thu hồi |
-| Cấu hình SMTP và kiểm tra email | Đã dịch giao diện chính | Đã dịch trang cấu hình SMTP; email workflow nội bộ được chọn ngôn ngữ theo ui_language của người nhận, dịch tiêu đề, nhãn dữ liệu và nút mở hồ sơ/QLTK. Email public gửi Ban/đơn vị ngoài vẫn dùng tiếng Việt vì Project Directory chưa có thiết lập ngôn ngữ cho từng đầu mối; trang public đã có bộ chọn ngôn ngữ |
-| Trang cài đặt ban đầu | Đã dịch giao diện chính | Đã bổ sung chọn VI/EN/中文 cho trang cài đặt lần đầu và dịch nhãn, hướng dẫn, lỗi xác thực/cấu hình. Logic khóa cài đặt và bảo mật giữ nguyên |
-| Kiểm thử VI/EN/ZH trên desktop và Android WebView | Chưa thực hiện đầy đủ | Cần chạy lại PHP lint trên commit hiện tại và kiểm tra giao diện thực tế |
+## Kiểm tra kỹ thuật
+- PHP lint và các workflow kiểm tra PR đã thành công trên commit đã kiểm tra gần nhất.
+- Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
+- Các chuỗi JavaScript hàng loạt trong `document_review.php` đã được nối bộ dịch và rà soát thủ công; chưa có test tự động riêng.
+- Audit từ điển cho các trang mới rà soát không còn khóa `qltk_t()` thiếu bản EN/ZH.
 
-## Tiến độ
-Đây là bảng theo dõi tiến độ thực tế, không phải tuyên bố đã hoàn tất bản dịch. Các mục đang triển khai vẫn còn nội dung động, thông báo và JavaScript cần rà soát.
-
-## Kiểm tra trước khi phát hành
-- [ ] PHP syntax check và kiểm tra JavaScript nhúng cho toàn bộ các trang mới bổ sung; CI đang chạy trên commit mới nhất.
-- [ ] Rà soát chuỗi còn sót tiếng Việt ở chế độ EN/ZH (không tính dữ liệu người dùng và mã nghiệp vụ).
-- [ ] Kiểm tra chuỗi dịch thiếu, lỗi escape HTML/JavaScript và thông báo xác nhận.
-- [ ] Kiểm thử đăng nhập, đổi ngôn ngữ, đăng xuất/đăng nhập lại.
-- [ ] Kiểm thử các vai trò Chuyên viên, Chủ nhiệm dự án và Giám đốc Ban.
-- [ ] Kiểm tra hiển thị trên điện thoại/Android WebView.
+## Việc còn lại
+1. Tiếp tục rà soát các trang/chuỗi động còn sót, nhất là thông báo nghiệp vụ mới và email.
+2. Kiểm tra chất lượng thuật ngữ EN/ZH trong ngữ cảnh thực tế.
+3. Kiểm thử trực quan với các vai trò Chuyên viên, Chủ nhiệm dự án và Giám đốc Ban.
+4. Sau khi phạm vi dịch đủ rộng mới đóng gói một lượt SQL/FTP để người dùng cập nhật.
 
 ## Phụ thuộc triển khai
-Nhánh này được tạo từ feat/bulk-review-and-recall-v1 để kế thừa nền mã hiện tại. PR này chỉ chứa phần công việc bổ sung cho đa ngôn ngữ; PR #24 vẫn là PR nền và chưa được tự động gộp hay thay đổi trạng thái.
+Nhánh `feat/qltk-multilingual-ui` được tạo từ `feat/bulk-review-and-recall-v1` để kế thừa nền mã hiện tại. PR #25 vẫn là Draft và chưa merge; chưa có triển khai FTP/SQL trên hosting. Không tự ý merge hoặc triển khai khi chưa có xác nhận của người dùng.
