@@ -67,6 +67,9 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - Bộ máy `qltk_t()` hỗ trợ dịch tiền tố cố định và giữ nguyên phần dữ liệu động (mã/tên dự án, gói, hồ sơ); email đặt lại mật khẩu dùng ngôn ngữ đã lưu của người nhận.
 - Audit các khóa `qltk_t()` theo cặp EN/ZH cho các trang nghiệp vụ chính; không còn khóa thiếu trong các trang đã rà soát ở lượt này.
 
+- Rà soát thêm trang `Gói phát hành`: dịch mục đích phát hành, thông báo thao tác và chi tiết lịch sử; dịch tiêu đề/nội dung thông báo động theo tiền tố để giữ nguyên mã gói và dữ liệu nghiệp vụ.
+- Hoàn thiện các nhãn cấu trúc WBS như loại nhánh, trạng thái ánh xạ, phân loại bộ môn và các nhãn trợ năng trên thanh điều hướng.
+
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `2a68ba3927c5cff3a4f015af424dee1804891e95`; các lượt kiểm tra CI gần nhất cho PR #25 đều báo success.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
