@@ -11,7 +11,7 @@ require_once __DIR__.'/qltk_i18n.php';
 
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
 $cfgFile = __DIR__ . '/config.php';
-if (!is_file($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+if (!is_file($cfgFile)) { http_response_code(503); exit(qltk_t('Chưa cấu hình QLTK.')); }
 $cfg = require $cfgFile;
 $db = new PDO(
     'mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',
@@ -52,7 +52,7 @@ if (!$isAdmin && !$isDirector && !$isLead && $isSpecialist) {
 
 if (!$isAdmin && !$isDirector && !in_array('project_lead', $roles, true) && !in_array('specialist', $roles, true)) {
     http_response_code(403);
-    exit('Tài khoản chưa được phân công quyền xem sản phẩm phát hành.');
+    exit(qltk_t('Tài khoản chưa được phân công quyền xem sản phẩm phát hành.'));
 }
 
 $projectId = (int)($_GET['project_id'] ?? 0);
@@ -72,7 +72,7 @@ if (!$projectId && $projects) $projectId = (int)$projects[0]['id'];
 $allowedProjectIds = array_map(static function($p){ return (int)$p['id']; }, $projects);
 if ($projectId && !in_array($projectId, $allowedProjectIds, true)) {
     http_response_code(403);
-    exit('Project không thuộc phạm vi phân công của tài khoản.');
+    exit(qltk_t('Project không thuộc phạm vi phân công của tài khoản.'));
 }
 
 $selectedProject = null;
