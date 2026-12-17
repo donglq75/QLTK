@@ -16,32 +16,32 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Bộ máy i18n VI/EN/ZH | Đã có nền tảng | Từ điển tập trung trong `qltk_i18n.php`; tiếp tục rà soát thuật ngữ và độ phủ |
 | Đăng nhập, chọn ngôn ngữ, menu | Đã triển khai mã | Menu và bộ chọn ngôn ngữ đã được người dùng xác nhận hoạt động |
 | Lưu ngôn ngữ theo tài khoản | Đã triển khai mã | Phụ thuộc migration v51; chưa xác nhận đã chạy trên hosting |
-| Dashboard, profile, workspace, quên/đặt lại mật khẩu | Đã dịch giao diện chính; bổ sung thẻ công việc và trạng thái dashboard | Đã nối EN/ZH cho nhãn vai trò, số liệu gói/hồ sơ, mô tả công việc và trạng thái duyệt trên dashboard |
+| Dashboard, profile, workspace, quên/đặt lại mật khẩu | Đã dịch giao diện chính; bổ sung thông báo profile và thẻ công việc | Đã nối EN/ZH cho nhãn vai trò, số liệu gói/hồ sơ, mô tả công việc, trạng thái duyệt dashboard, đổi mật khẩu và ảnh đại diện |
 | Thư viện hồ sơ | Đã dịch giao diện chính | Bảng, bộ lọc, trạng thái và các thao tác chính đã nối bộ dịch |
 | Duyệt hồ sơ và thao tác hàng loạt | Đã dịch giao diện chính; bổ sung thông báo kết quả và nội dung digest | Đã nối EN/ZH cho xác nhận thu hồi, kết quả duyệt/trả lại, thu hồi cấp Chủ nhiệm/GĐB, tiêu đề và phần tóm tắt thông báo; giữ nguyên nội dung do người dùng nhập |
 | Thông báo nội bộ | Đã dịch giao diện chính | Đã dịch bộ lọc, nhãn sự kiện, tiêu đề/nội dung động phổ biến; giữ nguyên tên dự án và hồ sơ |
 | Email workflow nội bộ | Đã dịch phần chuẩn | Ngôn ngữ lấy theo `users.ui_language`; đã bổ sung bản dịch EN/ZH cho tiêu đề email, nhãn dữ liệu, CTA và các thông báo thao tác thường gặp. Cần kiểm thử email thực tế theo tài khoản EN/ZH |
 | Bản vẽ CURRENT và đánh giá ảnh hưởng gói | Đã dịch giao diện chính | Bộ lọc, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng và bước CNDA/GĐB phê duyệt |
-| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính; bổ sung lỗi file editable | Phạm vi, loại hồ sơ, chọn PDF/OneDrive, lưu/khôi phục nháp, trạng thái upload, xác nhận xóa/thu hồi và lỗi định dạng, dung lượng, tiếp nhận file editable |
+| Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính; bổ sung lỗi file editable và nộp lại | Phạm vi, loại hồ sơ, chọn PDF/OneDrive, lưu/khôi phục nháp, trạng thái upload, xác nhận xóa/thu hồi, lỗi định dạng/dung lượng và thông báo nộp lại hồ sơ |
 | Phối hợp bản vẽ | Đã dịch giao diện chính | Ma trận, bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát và biểu mẫu; quyền hiện tại không thay đổi |
 | Phát hành gói | Đã dịch giao diện chính; bổ sung hộp xác nhận JavaScript | Đã dịch danh sách gói, nhận Ban/Phòng, trạng thái, hủy/duyệt hủy, snapshot, tham chiếu, cập nhật bộ môn, link public; bổ sung EN/ZH cho các hộp xác nhận tạo/thu hồi link, hủy gói, bỏ tham chiếu/hồ sơ và xác nhận hoàn thành bộ môn |
 | Sản phẩm phát hành và trang public | Đã dịch giao diện chính | Trang public có bộ chọn VI/EN/中文; dữ liệu hồ sơ và tên dự án được giữ nguyên |
 | MPP/WBS và cấu trúc Project | Đã dịch giao diện chính; tiếp tục hoàn thiện nhãn và xác nhận | Đã nối EN/ZH cho lỗi tạo/nhập MPP XML, ngày tháng, thời lượng, quyền CNDA, WBS cha, predecessor, cập nhật tiến độ thực tế, liên kết gói phát hành, nhãn loại quan hệ, hộp xác nhận xóa/gỡ đầu việc, báo cáo cảnh báo tiến độ, so sánh phiên bản và phần tóm tắt MPP |
-| Danh bạ TVTK / Project Directory | Đã dịch giao diện chính; bổ sung lỗi truy cập/tải tệp | Biểu mẫu, bảng, liên hệ, cấu hình nhận thông báo và lỗi phân quyền Project Directory, upload hồ sơ TVTK; dữ liệu tên/mã TVTK và Project giữ nguyên |
+| Danh bạ TVTK / Project Directory | Đã dịch giao diện chính; bổ sung thông báo thao tác | Biểu mẫu, bảng, liên hệ, cấu hình nhận thông báo, tạo/liên kết TVTK, Company Profile, cập nhật điện thoại, ngừng sử dụng cán bộ/Ban/Phòng và lỗi lưu; dữ liệu tên/mã TVTK và Project giữ nguyên |
 | Tài khoản và phân quyền | Đã dịch giao diện chính; bổ sung thông báo thao tác | Đã nối EN/ZH cho tạo tài khoản, cập nhật phân công, vô hiệu hóa/xóa tài khoản, ngừng phân công và lỗi lưu; giữ nguyên tên/email người dùng |
 | Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính; bổ sung thông báo và nội dung notification | Đã nối EN/ZH cho gửi đề xuất, duyệt/từ chối, chờ System Admin thực hiện, thông báo lý do và kết quả tạo/cập nhật thư mục; không thay đổi dữ liệu cấu trúc |
 | API bộ chọn OneDrive | Đã dịch thông báo người dùng | Lỗi phiên, mã thư mục/tệp, định dạng và giới hạn dung lượng |
 | Cấu hình SMTP | Đã dịch giao diện chính | Hướng dẫn App Password, tài khoản gửi/nhận, lựa chọn CN thử nghiệm và thông báo |
 | Email public gửi Ban/đơn vị ngoài | Chưa có tùy chọn ngôn ngữ riêng | Nội dung email phát hành hiện vẫn theo mẫu tiếng Việt vì Project Directory chưa lưu ngôn ngữ của từng đầu mối; trang public có thể tự chọn VI/EN/中文 khi mở link |
 | Trang cài đặt ban đầu | Đã dịch giao diện chính | Có chọn VI/EN/中文; giữ nguyên khóa cài đặt và logic bảo mật |
-| Màn hình quản trị legacy trong index.php | Đã dịch giao diện chính | Đã dịch cấu hình OneDrive thử nghiệm, dung lượng, dự án, lưu trữ/xóa dự án, danh mục bộ môn, cấu trúc mã hồ sơ, danh mục/tiếp nhận/rà soát hồ sơ, phát hành và các biểu mẫu TVTK/thanh toán. Giữ nguyên tên thư mục OneDrive thực tế và mã dữ liệu |
+| Màn hình quản trị legacy trong index.php | Đã dịch giao diện chính; bổ sung thông báo thao tác | Đã dịch thông báo đăng nhập, cấu hình bảo mật OneDrive, dung lượng, tải tệp, rà soát ARCHIVE, lưu trữ/khôi phục/xóa Project và tạo hồ sơ OneDrive; giữ nguyên tên thư mục OneDrive thực tế và mã dữ liệu |
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
 
 ## Kiểm tra kỹ thuật
-- PHP lint đã thành công ở commit `da3fc6c` (các cập nhật mới nhất cần chờ CI chạy lại trước khi đóng gói).
+- PHP lint đã thành công ở commit `da3fc6c`; các cập nhật mới nhất trong lượt rà soát này đang chờ CI chạy lại.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
 - Các chuỗi JavaScript hàng loạt trong `document_review.php` đã được nối bộ dịch và rà soát thủ công; chưa có test tự động riêng.
-- Audit từ điển cho dashboard, duyệt hồ sơ, quản trị tài khoản, cài đặt, đề xuất cấu trúc OneDrive, API OneDrive, CURRENT, MPP và phát hành gói không còn khóa `qltk_t()` thiếu bản EN/ZH; các chuỗi UI hiển thị trực tiếp tại nhóm trang này cũng đã được rà soát.
+- Audit từ điển cho dashboard, duyệt hồ sơ, quản trị tài khoản, cài đặt, đề xuất cấu trúc OneDrive, API OneDrive, CURRENT, MPP, phát hành gói, profile, nộp lại hồ sơ, danh bạ TVTK, Project Directory và legacy admin không còn khóa `qltk_t()` thiếu bản EN/ZH trong các trang đã kiểm tra; các chuỗi UI hiển thị trực tiếp tại nhóm trang này cũng đã được rà soát.
 
 ## Việc còn lại
 1. Tiếp tục rà soát các chuỗi xuất trực tiếp chưa đi qua `qltk_t()`, nhất là nhãn/confirm JavaScript, thông báo nghiệp vụ và email; hoàn thiện đồng thời EN và ZH.
