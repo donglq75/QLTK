@@ -137,7 +137,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     $roleLabels = array_map('qltk_t', $roleLabels);
     $roleText = $roleLabels ? implode(' · ', $roleLabels) : qltk_t('Thành viên');
     $avatarHtml = (strpos($avatarPath, 'uploads/avatars/') === 0)
-        ? '<img class="qltk-avatar" src="' . htmlspecialchars($avatarPath, ENT_QUOTES, 'UTF-8') . '" alt="Ảnh đại diện">'
+        ? '<img class="qltk-avatar" src="' . htmlspecialchars($avatarPath, ENT_QUOTES, 'UTF-8') . '" alt="'.htmlspecialchars(qltk_t('Ảnh đại diện'),ENT_QUOTES,'UTF-8').'">'
         : '<span class="qltk-avatar qltk-avatar-fallback">'.$initial.'</span>';
     $safeApp = htmlspecialchars($appName, ENT_QUOTES, 'UTF-8');
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -178,14 +178,14 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
     echo '<header class="qltk-topbar"><button class="qltk-menu-button" type="button" aria-label="'.htmlspecialchars(qltk_t('Mở menu'),ENT_QUOTES,'UTF-8').'" aria-expanded="false" onclick="qltkToggleMenu()">☰</button>';
     echo '<a class="qltk-brand" href="' . ($roles['admin'] ? 'index.php' : 'dashboard.php') . '">' . $safeApp . '</a>';
     echo '<div class="qltk-top-actions">';
-    echo '<a class="qltk-bell" href="notification_center.php" aria-label="Thông báo'.($unreadNotifications>0?', '.$unreadNotifications.' thông báo chưa đọc':'').'" title="Thông báo">';
+    echo '<a class="qltk-bell" href="notification_center.php" aria-label="'.htmlspecialchars(qltk_t('Thông báo').($unreadNotifications>0?', '.$unreadNotifications.' '.qltk_t('thông báo chưa đọc'):''),ENT_QUOTES,'UTF-8').'" title="'.htmlspecialchars(qltk_t('Thông báo'),ENT_QUOTES,'UTF-8').'">';
     echo '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>';
     if($unreadNotifications>0)echo '<span class="qltk-bell-count">'.($unreadNotifications>99?'99+':$unreadNotifications).'</span>';
     echo '</a>';
     $currentLanguage=qltk_language();
     $returnTo=(string)($_SERVER['REQUEST_URI']??'dashboard.php');
     if($returnTo===''||preg_match('~^(?:https?:)?//|^[a-z][a-z0-9+.-]*:|[\\r\\n]~i',$returnTo)||strpos($returnTo,'\\\\')!==false)$returnTo='dashboard.php';
-    echo '<form class="qltk-language" method="post" action="set_language.php" title="Language / 语言"><input type="hidden" name="csrf" value="'.$logoutToken.'"><input type="hidden" name="return_to" value="'.htmlspecialchars($returnTo,ENT_QUOTES,'UTF-8').'"><select name="ui_language" aria-label="Language" onchange="this.form.submit()"><option value="vi"'.($currentLanguage==='vi'?' selected':'').'>🇻🇳 VI</option><option value="en"'.($currentLanguage==='en'?' selected':'').'>🇬🇧 EN</option><option value="zh"'.($currentLanguage==='zh'?' selected':'').'>🇨🇳 中文</option></select></form>';
+    echo '<form class="qltk-language" method="post" action="set_language.php" title="'.htmlspecialchars(qltk_t('Chọn ngôn ngữ'),ENT_QUOTES,'UTF-8').'"><input type="hidden" name="csrf" value="'.$logoutToken.'"><input type="hidden" name="return_to" value="'.htmlspecialchars($returnTo,ENT_QUOTES,'UTF-8').'"><select name="ui_language" aria-label="'.htmlspecialchars(qltk_t('Chọn ngôn ngữ'),ENT_QUOTES,'UTF-8').'" onchange="this.form.submit()"><option value="vi"'.($currentLanguage==='vi'?' selected':'').'>🇻🇳 VI</option><option value="en"'.($currentLanguage==='en'?' selected':'').'>🇬🇧 EN</option><option value="zh"'.($currentLanguage==='zh'?' selected':'').'>🇨🇳 中文</option></select></form>';
     echo '<details class="qltk-account"><summary aria-label="'.htmlspecialchars(qltk_t('Tài khoản'),ENT_QUOTES,'UTF-8').'">'.$avatarHtml.'<span class="qltk-account-chevron">⌄</span></summary><div class="qltk-account-menu"><div class="qltk-account-head"><div class="qltk-account-name">'.$userName.'</div><div class="qltk-account-role">'.htmlspecialchars($roleText,ENT_QUOTES,'UTF-8').'</div></div>';
     echo '<a class="qltk-account-link" href="profile.php">'.htmlspecialchars(qltk_t('Tài khoản của tôi'),ENT_QUOTES,'UTF-8').'</a>';
     echo '<form method="post" action="index.php" style="margin:0"><input type="hidden" name="csrf" value="'.$logoutToken.'"><button class="qltk-account-logout" type="submit" name="logout" value="1">'.htmlspecialchars(qltk_t('Đăng xuất'),ENT_QUOTES,'UTF-8').'</button></form></div></details>';
@@ -261,7 +261,7 @@ function qltk_render_app_nav(PDO $db, string $active = '', string $appName = 'QL
             (function(th,index){
               var label=textOf(th);
               if(!label||/^(thao tác|thao tac|hành động|hanh dong|tác vụ|tac vu|chọn|chon)$/i.test(label)||th.querySelector("a,button,input,select"))return;
-              th.classList.add("qltk-sortable-th");th.setAttribute("role","button");th.setAttribute("tabindex","0");th.setAttribute("aria-label",label+"; bấm để sắp xếp");
+              th.classList.add("qltk-sortable-th");th.setAttribute("role","button");th.setAttribute("tabindex","0");th.setAttribute("aria-label",label+"; "+<?=json_encode(qltk_t('bấm để sắp xếp'),JSON_UNESCAPED_UNICODE)?>);
               var arrow=document.createElement("span");arrow.className="qltk-sort-arrow";arrow.setAttribute("aria-hidden","true");th.appendChild(arrow);
               function run(){
                 if(activeHeader===th)activeDirection=activeDirection===1?-1:1;else{activeHeader=th;activeDirection=1;}
