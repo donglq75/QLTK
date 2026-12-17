@@ -347,7 +347,7 @@ function area($label,$name){echo '<label>'.h($label).'<textarea name="'.h($name)
   disciplineSelect.innerHTML='';
   var first=document.createElement('option');
   first.value='';
-  first.textContent=list.length?'-- Chọn bộ môn --':'-- Dự án chưa có bộ môn được kích hoạt --';
+  first.textContent=list.length?<?=json_encode(qltk_t('-- Chọn bộ môn --'),JSON_UNESCAPED_UNICODE)?>:<?=json_encode(qltk_t('-- Dự án chưa có bộ môn được kích hoạt --'),JSON_UNESCAPED_UNICODE)?>;
   disciplineSelect.appendChild(first);
   list.forEach(function(item){
    var option=document.createElement('option');
