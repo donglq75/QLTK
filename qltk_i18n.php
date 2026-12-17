@@ -717,6 +717,8 @@ function qltk_t(string $text): string {
         'Loại cấu trúc và thông tin xác nhận' => 'Structure type and confirmed information',
         'Trạng thái' => 'Status',
         'Cấp' => 'Level',
+        'Nhóm' => 'Summary',
+        'Task' => 'Task',
         'Nhóm' => 'Group',
         'Task' => 'Task',
         'Loại nhánh' => 'Branch type',
