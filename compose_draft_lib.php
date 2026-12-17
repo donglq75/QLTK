@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__.'/qltk_i18n.php';
 declare(strict_types=1);
+require_once __DIR__.'/qltk_i18n.php';
 
 /* Compose draft persistence. Draft files live in OneDrive and never enter review folders. */
 
