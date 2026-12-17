@@ -903,7 +903,7 @@ function qltk_t(string $text): string {
         'Phiên làm việc hết hạn. Tải lại trang.' => '会话已过期，请重新加载页面。',
         'Chọn một tài khoản Chủ nhiệm có email hợp lệ.' => '请选择具有有效邮箱地址的项目负责人账户。',
         'App Password phải gồm đúng 16 ký tự. Nhập lại, bỏ khoảng trắng nếu có.' => '应用专用密码必须正好包含16个字符。请重新输入并删除空格。',
-        'Bạn cần nhập App Password lần đầu.' => '首次配置时必须输入应用专用密码。',,
+        'Bạn cần nhập App Password lần đầu.' => '首次配置时必须输入应用专用密码。',
         'Đăng nhập' => '登录',
         'Đăng nhập để quản lý hồ sơ dự án.' => '登录以管理项目文件。',
         'Email' => '电子邮箱',
