@@ -4627,7 +4627,7 @@ function qltk_t(string $text): string {
         'Ngừng sử dụng Ban/Phòng: ' => '停用部门/单位：',
         'đã mở gói phối hợp lần đầu.' => '首次打开了协作发布包。',
         'Đã tiếp nhận gói phối hợp: ' => '已接收协作发布包：',
-        'Gói' => '发布包'',
+        'Gói' => '发布包',
         'Thông tin phần tải lên không hợp lệ.' => '上传分段信息无效。',
         'Không nhận được phần dữ liệu PDF. Hãy thử lưu nháp lại.' => '未收到PDF数据分段。请重新保存草稿。',
         'Mỗi phần tải lên phải có dung lượng từ 1 đến 10 MB.' => '每个上传分段必须为1至10 MB。',
