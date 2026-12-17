@@ -2042,6 +2042,7 @@ function qltk_t(string $text): string {
         'File editable rỗng hoặc vượt giới hạn 500 MB: ' => 'The editable file is empty or exceeds the 500 MB limit: ',
         '. Kiểm tra giới hạn upload của hosting.' => '. Check the hosting upload limits.',
         'Hồ sơ thiết kế' => 'Design documents',
+        'Microsoft không cấp URL tải PDF trực tiếp (HTTP ' => 'Microsoft did not provide a direct PDF download URL (HTTP ',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4023,6 +4024,7 @@ function qltk_t(string $text): string {
         'File editable rỗng hoặc vượt giới hạn 500 MB: ' => '可编辑文件为空或超过500 MB限制：',
         '. Kiểm tra giới hạn upload của hosting.' => '。请检查主机上传限制。',
         'Hồ sơ thiết kế' => '设计文件',
+        'Microsoft không cấp URL tải PDF trực tiếp (HTTP ' => 'Microsoft未提供PDF直接下载URL（HTTP ',
       ]
     ];
     $lang=qltk_language();
