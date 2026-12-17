@@ -74,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($leadIds) {
                 try {
                     qltk_notify_project_event($db,(int)$file['project_id'],'action_required',$leadIds,qltk_t('Chuyên viên đã thu hồi hồ sơ trình duyệt'),
-                        "Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nLý do: ".$reason."\nHồ sơ đã được rút khỏi hàng chờ Chủ nhiệm duyệt.",'document_review.php');
+                        qltk_t("Dự án: ").$file['project_code']." · ".$file['project_name']."\n".qltk_t("Hồ sơ: ").$file['doc_code']." · ".$file['title']."\n".qltk_t("Phiên bản: ").$file['revision']."\n".qltk_t("Lý do: ").$reason."\n".qltk_t("Hồ sơ đã được rút khỏi hàng chờ Chủ nhiệm duyệt."),'document_review.php');
                 } catch (Throwable $notifyError) { error_log('QLTK withdrawal notification: '.$notifyError->getMessage()); }
             }
             $_SESSION['document_library_notice'] = qltk_t('Đã thu hồi phiên bản ').$file['revision'].qltk_t(' khỏi hàng chờ Chủ nhiệm. Tệp và lịch sử vẫn được giữ nguyên; bạn có thể chỉnh sửa rồi trình lại.');
