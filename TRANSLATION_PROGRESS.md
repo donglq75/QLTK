@@ -32,7 +32,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính; bổ sung thông báo và nội dung notification | Đã nối EN/ZH cho gửi đề xuất, duyệt/từ chối, chờ System Admin thực hiện, thông báo lý do và kết quả tạo/cập nhật thư mục; không thay đổi dữ liệu cấu trúc |
 | API bộ chọn OneDrive | Đã dịch thông báo người dùng | Lỗi phiên, mã thư mục/tệp, định dạng và giới hạn dung lượng |
 | Cấu hình SMTP | Đã dịch giao diện chính | Hướng dẫn App Password, tài khoản gửi/nhận, lựa chọn CN thử nghiệm và thông báo |
-| Email public gửi Ban/đơn vị ngoài | Chưa có tùy chọn ngôn ngữ riêng | Nội dung email phát hành hiện vẫn theo mẫu tiếng Việt vì Project Directory chưa lưu ngôn ngữ của từng đầu mối; trang public có thể tự chọn VI/EN/中文 khi mở link |
+| Email public gửi Ban/đơn vị ngoài | Đã dịch theo ngôn ngữ người phát hành; chưa có tùy chọn riêng theo người nhận | Email phát hành link public dùng EN/ZH theo ngôn ngữ giao diện của người phát hành; dữ liệu động và URL giữ nguyên. Project Directory chưa lưu ngôn ngữ riêng cho từng đầu mối nhận. |
 | Trang cài đặt ban đầu | Đã dịch giao diện chính | Có chọn VI/EN/中文; giữ nguyên khóa cài đặt và logic bảo mật |
 | Màn hình quản trị legacy trong index.php | Đã dịch giao diện chính; bổ sung thông báo thao tác | Đã dịch thông báo đăng nhập, cấu hình bảo mật OneDrive, dung lượng, tải tệp, rà soát ARCHIVE, lưu trữ/khôi phục/xóa Project và tạo hồ sơ OneDrive; giữ nguyên tên thư mục OneDrive thực tế và mã dữ liệu |
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
@@ -58,8 +58,15 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - `onedrive_callback.php`: hoàn thiện màn hình callback OAuth Microsoft bằng ngôn ngữ hiện tại, gồm lỗi xác thực và kết quả kết nối.
 - Bổ sung EN/ZH cho các thông báo còn thiếu được phát hiện khi audit lại trang lịch sử, Project Directory, reset mật khẩu, màn hình quản trị và trang sản phẩm phát hành.
 
+## Rà soát bổ sung ngày 17/12/2026
+- Bổ sung nhật ký thao tác Project Directory và thông báo tiếp nhận gói phối hợp.
+- Hoàn thiện dịch vụ lưu nháp/tải PDF theo từng phần: 101 thông báo lỗi/kiểm tra của `compose_draft_lib.php` đã nối bộ dịch EN/ZH; không thay đổi quy tắc upload, OneDrive hay lưu trữ.
+- Hoàn thiện `document_library.php`, email đặt lại mật khẩu, màn hình đặt lại mật khẩu, lưu ngôn ngữ và nội dung email/thông báo nộp lại bản vẽ.
+- Dịch callback OAuth OneDrive và bổ sung các khóa EN/ZH còn thiếu tại danh bạ TVTK, profile, trang nộp lại và trung tâm thông báo.
+- Audit các khóa `qltk_t()` theo cặp EN/ZH cho các trang nghiệp vụ chính; không còn khóa thiếu trong các trang đã rà soát ở lượt này.
+
 ## Kiểm tra kỹ thuật
-- PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
+- PHP lint đã thành công ở commit `900f7083ea542b6515b2cf5b27430661097b204f` (các workflow kiểm tra PHP cho PR #25 đều báo success).
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
 - Các chuỗi JavaScript hàng loạt trong `document_review.php` đã được nối bộ dịch và rà soát thủ công; chưa có test tự động riêng.
 - Audit từ điển cho dashboard, duyệt hồ sơ, quản trị tài khoản, cài đặt, đề xuất cấu trúc OneDrive, API OneDrive, CURRENT, MPP, phát hành gói, profile, nộp lại hồ sơ, danh bạ TVTK, Project Directory và legacy admin không còn khóa `qltk_t()` thiếu bản EN/ZH trong các trang đã kiểm tra; các chuỗi UI hiển thị trực tiếp tại nhóm trang này cũng đã được rà soát.
