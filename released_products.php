@@ -7,10 +7,11 @@ ini_set('session.cookie_httponly', '1');
 ini_set('session.cookie_samesite', 'Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);
 session_start();
+require_once __DIR__.'/qltk_i18n.php';
 
 if (empty($_SESSION['uid'])) { header('Location: index.php'); exit; }
 $cfgFile = __DIR__ . '/config.php';
-if (!is_file($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+if (!is_file($cfgFile)) { http_response_code(503); exit(qltk_t('Chưa cấu hình QLTK.')); }
 $cfg = require $cfgFile;
 $db = new PDO(
     'mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',
@@ -51,7 +52,7 @@ if (!$isAdmin && !$isDirector && !$isLead && $isSpecialist) {
 
 if (!$isAdmin && !$isDirector && !in_array('project_lead', $roles, true) && !in_array('specialist', $roles, true)) {
     http_response_code(403);
-    exit('Tài khoản chưa được phân công quyền xem sản phẩm phát hành.');
+    exit(qltk_t('Tài khoản chưa được phân công quyền xem sản phẩm phát hành.'));
 }
 
 $projectId = (int)($_GET['project_id'] ?? 0);
@@ -71,7 +72,7 @@ if (!$projectId && $projects) $projectId = (int)$projects[0]['id'];
 $allowedProjectIds = array_map(static function($p){ return (int)$p['id']; }, $projects);
 if ($projectId && !in_array($projectId, $allowedProjectIds, true)) {
     http_response_code(403);
-    exit('Project không thuộc phạm vi phân công của tài khoản.');
+    exit(qltk_t('Project không thuộc phạm vi phân công của tài khoản.'));
 }
 
 $selectedProject = null;
@@ -156,8 +157,8 @@ if ($projectId) {
                             VALUES(?,?,NOW())");
                         $readInsert->execute([$packageId, $userId]);
                         if ($readInsert->rowCount() > 0) {
-                            $readerName = (string)($_SESSION['name'] ?? 'Chuyên viên');
-                            $eventDetails = $readerName.' · '.$recipientDisciplineName.' đã mở gói phối hợp lần đầu.';
+                            $readerName = (string)($_SESSION['name'] ?? qltk_t('Chuyên viên'));
+                            $eventDetails = $readerName.' · '.$recipientDisciplineName.' '.qltk_t('đã mở gói phối hợp lần đầu.');
                             $eventInsert = $db->prepare("INSERT INTO design_release_package_events
                                 (package_id,event_key,from_status,to_status,actor_id,details)
                                 VALUES(?,'recipient_opened','released','released',?,?)");
@@ -175,8 +176,8 @@ if ($projectId) {
                                 $db,
                                 $projectId,
                                 'coordination_release',
-                                'Đã tiếp nhận gói phối hợp: '.$product['package_code'],
-                                $eventDetails.' Gói '.$product['package_code'].' · '.$product['title'].'.',
+                                qltk_t('Đã tiếp nhận gói phối hợp: ').$product['package_code'],
+                                $eventDetails.' '.qltk_t('Gói').' '.$product['package_code'].' · '.$product['title'].'.',
                                 'released_products.php?project_id='.$projectId.'&package_id='.$packageId,
                                 $originUsers,
                                 'release_package_recipient_read',
@@ -204,25 +205,25 @@ if ($projectId) {
 }
 
 $purposeLabels = [
-    'coordination_internal'=>'Phối hợp giữa các bộ môn trong Ban',
-    'coordination_external'=>'Phối hợp với Ban/đơn vị khác',
-    'tender'=>'Phục vụ chào thầu',
-    'legal'=>'Phục vụ thủ tục pháp lý',
-    'construction'=>'Phát hành thi công'
+    'coordination_internal'=>qltk_t('Phối hợp giữa các bộ môn trong Ban'),
+    'coordination_external'=>qltk_t('Phối hợp với Ban/đơn vị khác'),
+    'tender'=>qltk_t('Phục vụ chào thầu'),
+    'legal'=>qltk_t('Phục vụ thủ tục pháp lý'),
+    'construction'=>qltk_t('Phát hành thi công')
 ];
 $implementationLabels = [
-    'not_issued'=>'Chưa triển khai',
-    'tendering'=>'Đang mời thầu',
-    'tendered'=>'Đã đấu thầu',
-    'contracted'=>'Đã ký hợp đồng',
-    'under_construction'=>'Đang thi công',
-    'completed'=>'Đã hoàn thành'
+    'not_issued'=>qltk_t('Chưa triển khai'),
+    'tendering'=>qltk_t('Đang mời thầu'),
+    'tendered'=>qltk_t('Đã đấu thầu'),
+    'contracted'=>qltk_t('Đã ký hợp đồng'),
+    'under_construction'=>qltk_t('Đang thi công'),
+    'completed'=>qltk_t('Đã hoàn thành')
 ];
 ?><!doctype html>
-<html lang="vi">
+<html lang="<?=rphx(qltk_language())?>">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sản phẩm phát hành · QLTK</title>
+<title><?=qltk_t('Sản phẩm phát hành · QLTK')?></title>
 <style>
 :root{--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb;--blue:#1556a2}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:var(--ink)}
@@ -249,77 +250,77 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <?php qltk_render_app_nav($db,'products',(string)($cfg['app_name']??'QLTK')); ?>
 <?php qltk_render_release_tabs('products'); ?>
 <main>
-<h1>Sản phẩm phát hành</h1>
-<p class="muted">Danh mục gồm các gói đã phát hành: gói phối hợp nội bộ do CN phê duyệt và gói phát hành cho đơn vị bên ngoài do GĐB phê duyệt. Nội dung sản phẩm được xem ở chế độ chỉ đọc; trạng thái triển khai thực tế vẫn được theo dõi riêng trong hồ sơ gói.</p>
-<form class="card" method="get"><div class="row"><div class="grow"><label for="project_id">Project</label><select id="project_id" name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=rphx($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=rphx($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button class="btn secondary" type="submit">Mở Project</button></div></form>
+<h1><?=qltk_t('Sản phẩm phát hành')?></h1>
+<p class="muted"><?=qltk_t('Danh mục gồm các gói đã phát hành: gói phối hợp nội bộ do CN phê duyệt và gói phát hành cho đơn vị bên ngoài do GĐB phê duyệt. Nội dung sản phẩm được xem ở chế độ chỉ đọc; trạng thái triển khai thực tế vẫn được theo dõi riêng trong hồ sơ gói.')?></p>
+<form class="card" method="get"><div class="row"><div class="grow"><label for="project_id">Project</label><select id="project_id" name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=rphx($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=rphx($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button class="btn secondary" type="submit"> <?=qltk_t('Mở Project')?></button></div></form>
 
 <?php if(!$projects):?>
-<div class="empty">Tài khoản chưa được phân công vào Project nào.</div>
+<div class="empty"><?=qltk_t('Tài khoản chưa được phân công vào Project nào.')?></div>
 <?php elseif(!$selectedProject):?>
-<div class="empty">Không tìm thấy Project trong phạm vi được phân công.</div>
+<div class="empty"><?=qltk_t('Không tìm thấy Project trong phạm vi được phân công.')?></div>
 <?php else:?>
 <div class="layout">
 <aside class="card">
-<h2>Sản phẩm đã phát hành</h2>
+<h2><?=qltk_t('Sản phẩm đã phát hành')?></h2>
 <?php foreach($products as $p):?>
 <a class="product-link <?=$packageId===(int)$p['id']?'active':''?>" href="released_products.php?project_id=<?=$projectId?>&package_id=<?=$p['id']?>">
 <span class="code"><?=rphx($p['package_code'])?></span>
 <div><b><?=rphx($p['title'])?></b></div>
-<div class="small muted"><?=rphx($p['issuing_discipline'])?> · <?=rphx($p['design_stage']?:'Chưa khai báo giai đoạn')?></div>
-<div class="small muted">Phát hành: <?=rphx($p['released_at']?:'')?></div>
+<div class="small muted"><?=rphx($p['issuing_discipline'])?> · <?=rphx($p['design_stage']?:qltk_t('Chưa khai báo giai đoạn'))?></div>
+<div class="small muted"><?=qltk_t('Phát hành:')?> <?=rphx($p['released_at']?:'')?></div>
 </a>
 <?php endforeach?>
-<?php if(!$products):?><p class="muted">Project chưa có sản phẩm phát hành chính thức.</p><?php endif?>
+<?php if(!$products):?><p class="muted"><?=qltk_t('Project chưa có sản phẩm phát hành chính thức.')?></p><?php endif?>
 </aside>
 
 <section>
 <?php if(!$product):?>
-<div class="card"><h2>Chọn một sản phẩm</h2><p class="muted">Các gói đang lập hoặc đang chờ duyệt không xuất hiện tại đây. Bạn có thể tiếp tục theo dõi chúng trong mục Gói phát hành.</p><a class="btn secondary" href="release_packages.php?project_id=<?=$projectId?>">Mở Gói phát hành</a></div>
+<div class="card"><h2><?=qltk_t('Chọn một sản phẩm')?></h2><p class="muted"><?=qltk_t('Các gói đang lập hoặc đang chờ duyệt không xuất hiện tại đây. Bạn có thể tiếp tục theo dõi chúng trong mục Gói phát hành.')?></p><a class="btn secondary" href="release_packages.php?project_id=<?=$projectId?>"> <?=qltk_t('Mở Gói phát hành')?></a></div>
 <?php else:?>
 <div class="card">
-<div class="row"><div class="grow"><span class="tag">ĐÃ PHÁT HÀNH · CHỈ ĐỌC</span><h2 style="margin:10px 0 4px"><?=rphx($product['package_code'].' · '.$product['title'])?></h2><div class="small muted"><?=rphx($product['project_code'].' · '.$product['project_name'])?></div></div><a class="btn secondary" href="release_packages.php?project_id=<?=$projectId?>&package_id=<?=$packageId?>">Xem hồ sơ xử lý</a></div>
+<div class="row"><div class="grow"><span class="tag"> <?=qltk_t('ĐÃ PHÁT HÀNH · CHỈ ĐỌC')?></span><h2 style="margin:10px 0 4px"><?=rphx($product['package_code'].' · '.$product['title'])?></h2><div class="small muted"><?=rphx($product['project_code'].' · '.$product['project_name'])?></div></div><a class="btn secondary" href="release_packages.php?project_id=<?=$projectId?>&package_id=<?=$packageId?>"> <?=qltk_t('Xem hồ sơ xử lý')?></a></div>
 <div class="meta">
-<div><span>Bộ môn phát hành</span><b><?=rphx($product['issuing_discipline'])?></b></div>
-<div><span>Mục đích</span><b><?=rphx($purposeLabels[$product['purpose']]??$product['purpose'])?></b></div>
-<div><span>Giai đoạn thiết kế</span><b><?=rphx($product['design_stage']?:'Chưa khai báo')?></b></div>
-<div><span>Ngày phát hành</span><b><?=rphx($product['released_at']?:'')?></b></div>
-<div><span>Người duyệt cuối / phát hành</span><b><?=rphx($product['released_by_name']?:'')?></b></div>
-<div><span>Trạng thái triển khai (theo dõi riêng)</span><b><?=rphx($implementationLabels[$product['implementation_status']]??$product['implementation_status'])?></b></div>
-<div><span>Khu vực</span><b><?=rphx($product['area_label']?:'Toàn Project')?></b></div>
-<div><span>Công trình</span><b><?=rphx($product['building_label']?:'Không giới hạn')?></b></div>
-<div><span>Mốc WBS</span><b><?=rphx($product['wbs_stage_label']?:'Không giới hạn')?></b></div>
-<div><span>Đơn vị nhận khai báo khi lập gói</span><b><?=rphx($product['recipient_name']?:'Theo danh sách người nhận')?></b></div>
+<div><span><?=qltk_t('Bộ môn phát hành')?></span><b><?=rphx($product['issuing_discipline'])?></b></div>
+<div><span><?=qltk_t('Mục đích')?></span><b><?=rphx($purposeLabels[$product['purpose']]??$product['purpose'])?></b></div>
+<div><span><?=qltk_t('Giai đoạn thiết kế')?></span><b><?=rphx($product['design_stage']?:qltk_t('Chưa khai báo'))?></b></div>
+<div><span><?=qltk_t('Ngày phát hành')?></span><b><?=rphx($product['released_at']?:'')?></b></div>
+<div><span><?=qltk_t('Người duyệt cuối / phát hành')?></span><b><?=rphx($product['released_by_name']?:'')?></b></div>
+<div><span><?=qltk_t('Trạng thái triển khai (theo dõi riêng)')?></span><b><?=rphx($implementationLabels[$product['implementation_status']]??$product['implementation_status'])?></b></div>
+<div><span><?=qltk_t('Khu vực')?></span><b><?=rphx($product['area_label']?:qltk_t('Toàn Project'))?></b></div>
+<div><span><?=qltk_t('Công trình')?></span><b><?=rphx($product['building_label']?:qltk_t('Không giới hạn'))?></b></div>
+<div><span><?=qltk_t('Mốc WBS')?></span><b><?=rphx($product['wbs_stage_label']?:'Không giới hạn')?></b></div>
+<div><span><?=qltk_t('Đơn vị nhận khai báo khi lập gói')?></span><b><?=rphx($product['recipient_name']?:qltk_t('Theo danh sách người nhận'))?></b></div>
 </div>
-<p><b>Phạm vi:</b><br><?=nl2br(rphx($product['scope_description']?:'Chưa khai báo'))?></p>
-<p><b>Cơ sở thiết kế:</b><br><?=nl2br(rphx($product['basis_notes']?:'Chưa khai báo'))?></p>
-<?php if($product['purpose_detail']):?><p><b>Ghi chú mục đích:</b> <?=rphx($product['purpose_detail'])?></p><?php endif?>
-<?php if($product['release_note']):?><p><b>Ý kiến khi phát hành:</b><br><?=nl2br(rphx($product['release_note']))?></p><?php endif?>
+<p><b><?=qltk_t('Phạm vi:')?></b><br><?=nl2br(rphx($product['scope_description']?:'Chưa khai báo'))?></p>
+<p><b><?=qltk_t('Cơ sở thiết kế:')?></b><br><?=nl2br(rphx($product['basis_notes']?:'Chưa khai báo'))?></p>
+<?php if($product['purpose_detail']):?><p><b><?=qltk_t('Ghi chú mục đích:')?></b> <?=rphx($product['purpose_detail'])?></p><?php endif?>
+<?php if($product['release_note']):?><p><b><?=qltk_t('Ý kiến khi phát hành:')?></b><br><?=nl2br(rphx($product['release_note']))?></p><?php endif?>
 </div>
 
 <div class="card">
-<h3 style="margin-top:0">Danh mục hồ sơ thuộc sản phẩm (<?=count($items)?>)</h3>
+<h3 style="margin-top:0"><?=qltk_t('Danh mục hồ sơ thuộc sản phẩm')?> (<?=count($items)?>)</h3>
 <?php foreach($items as $it):?>
 <div class="item">
 <div class="row"><b><?=rphx($it['snapshot_doc_code'].' · '.$it['snapshot_title'])?></b><span class="tag"><?=rphx($it['snapshot_revision'])?></span></div>
 <div class="small muted"><?=rphx($it['snapshot_discipline'])?> · <?=rphx($it['snapshot_stage'])?> · <?=rphx($it['snapshot_file_name'])?></div>
 <?php if($it['item_note']):?><p class="small"><?=nl2br(rphx($it['item_note']))?></p><?php endif?>
-<?php $fileListQ=$db->prepare('SELECT file_role,snapshot_file_name,snapshot_onedrive_url FROM design_release_package_item_files WHERE package_item_id=? ORDER BY FIELD(file_role,\'pdf\',\'cad\',\'other\'),id');$fileListQ->execute([(int)$it['id']]);$linkedFiles=$fileListQ->fetchAll();if(!$linkedFiles):?><span class="small muted">Chưa có liên kết tệp.</span><?php else:?><div class="small" style="margin-top:8px"><b>Tệp thuộc bản vẽ này:</b><?php foreach($linkedFiles as $lf):?><div>↳ <?=rphx(strtoupper($lf['file_role']).' · '.$lf['snapshot_file_name'])?> <?php if($lf['snapshot_onedrive_url']):?><a href="<?=rphx($lf['snapshot_onedrive_url'])?>" target="_blank" rel="noopener">Mở / tải</a><?php endif?></div><?php endforeach?></div><?php endif?>
+<?php $fileListQ=$db->prepare('SELECT file_role,snapshot_file_name,snapshot_onedrive_url FROM design_release_package_item_files WHERE package_item_id=? ORDER BY FIELD(file_role,\'pdf\',\'cad\',\'other\'),id');$fileListQ->execute([(int)$it['id']]);$linkedFiles=$fileListQ->fetchAll();if(!$linkedFiles):?><span class="small muted"><?=qltk_t('Chưa có liên kết tệp.')?></span><?php else:?><div class="small" style="margin-top:8px"><b><?=qltk_t('Tệp thuộc bản vẽ này:')?></b><?php foreach($linkedFiles as $lf):?><div>↳ <?=rphx(strtoupper($lf['file_role']).' · '.$lf['snapshot_file_name'])?> <?php if($lf['snapshot_onedrive_url']):?><a href="<?=rphx($lf['snapshot_onedrive_url'])?>" target="_blank" rel="noopener"> <?=qltk_t('Mở / tải')?></a><?php endif?></div><?php endforeach?></div><?php endif?>
 </div>
 <?php endforeach?>
-<?php if(!$items):?><p class="muted">Sản phẩm chưa có hồ sơ thành phần.</p><?php endif?>
+<?php if(!$items):?><p class="muted"><?=qltk_t('Sản phẩm chưa có hồ sơ thành phần.')?></p><?php endif?>
 </div>
 
-<?php if($recipients):?><div class="card"><h3 style="margin-top:0">Đơn vị/bộ môn nhận theo hồ sơ phát hành</h3><?php foreach($recipients as $r):?><div class="item"><b><?=rphx($r['discipline_name']?:$r['organization_name']?:'Chưa xác định')?></b><?php if($r['recipient_note']):?><div class="small muted"><?=rphx($r['recipient_note'])?></div><?php endif?></div><?php endforeach?></div><?php endif?>
+<?php if($recipients):?><div class="card"><h3 style="margin-top:0"><?=qltk_t('Đơn vị/bộ môn nhận theo hồ sơ phát hành')?></h3><?php foreach($recipients as $r):?><div class="item"><b><?=rphx($r['discipline_name']?:$r['organization_name']?:qltk_t('Chưa xác định'))?></b><?php if($r['recipient_note']):?><div class="small muted"><?=rphx($r['recipient_note'])?></div><?php endif?></div><?php endforeach?></div><?php endif?>
 
-<?php if($references):?><div class="card"><h3 style="margin-top:0">Các sản phẩm phát hành được viện dẫn</h3><?php foreach($references as $r):?><div class="item"><b><?=rphx($r['snapshot_package_code'].' · '.$r['snapshot_title'])?></b><div class="small muted"><?=rphx($r['snapshot_discipline'])?> · <?=rphx($r['snapshot_design_stage'])?> · <?=rphx($r['snapshot_released_at'])?></div><?php if($r['relationship_note']):?><div class="small"><?=rphx($r['relationship_note'])?></div><?php endif?></div><?php endforeach?></div><?php endif?>
+<?php if($references):?><div class="card"><h3 style="margin-top:0"><?=qltk_t('Các sản phẩm phát hành được viện dẫn')?></h3><?php foreach($references as $r):?><div class="item"><b><?=rphx($r['snapshot_package_code'].' · '.$r['snapshot_title'])?></b><div class="small muted"><?=rphx($r['snapshot_discipline'])?> · <?=rphx($r['snapshot_design_stage'])?> · <?=rphx($r['snapshot_released_at'])?></div><?php if($r['relationship_note']):?><div class="small"><?=rphx($r['relationship_note'])?></div><?php endif?></div><?php endforeach?></div><?php endif?>
 
 <div class="card">
-<h3 style="margin-top:0">Lịch sử sản phẩm</h3>
-<table class="table"><thead><tr><th>Thời điểm</th><th>Sự kiện</th><th>Người thực hiện</th><th>Chi tiết</th></tr></thead><tbody>
-<?php $eventLabels=['recipient_opened'=>'Bộ môn nhận đã tiếp nhận']; foreach($events as $ev):?><tr><td class="small"><?=rphx($ev['created_at'])?></td><td><?=rphx($eventLabels[$ev['event_key']]??$ev['event_key'])?></td><td><?=rphx($ev['actor_name']?:'')?></td><td><?=nl2br(rphx($ev['details']?:''))?></td></tr><?php endforeach?>
+<h3 style="margin-top:0"><?=qltk_t('Lịch sử sản phẩm')?></h3>
+<table class="table"><thead><tr><th><?=qltk_t('Thời điểm')?></th><th><?=qltk_t('Sự kiện')?></th><th><?=qltk_t('Người thực hiện')?></th><th><?=qltk_t('Chi tiết')?></th></tr></thead><tbody>
+<?php $eventLabels=['recipient_opened'=>qltk_t('Bộ môn nhận đã tiếp nhận')]; foreach($events as $ev):?><tr><td class="small"><?=rphx($ev['created_at'])?></td><td><?=rphx($eventLabels[$ev['event_key']]??$ev['event_key'])?></td><td><?=rphx($ev['actor_name']?:'')?></td><td><?=nl2br(rphx($ev['details']?:''))?></td></tr><?php endforeach?>
 </tbody></table>
 </div>
-<div class="notice"><b>Lưu ý về tính toàn vẹn:</b> Trang này chỉ đọc snapshot hồ sơ đã được duyệt. Các file PDF và file nguồn được nhóm theo từng bản vẽ. Khi cần chia sẻ cho người ngoài Ban, Chủ nhiệm/GĐB có thể cấp link công khai tại mục Gói phát hành; hệ thống tạo link OneDrive ẩn danh cho từng tệp. Bản sao lưu trữ độc lập và mã băm SHA-256 cho gói phát hành vẫn là hạng mục nâng cấp riêng.</div>
+<div class="notice"><b><?=qltk_t('Lưu ý về tính toàn vẹn:')?></b> This page displays a read-only snapshot of approved documents. PDF and source files are grouped by drawing. To share with external recipients, the Project Lead or Board can create a public link under Release Packages; QLTK generates anonymous OneDrive links for individual files. Independent archival copies and SHA-256 package hashes remain a separate planned enhancement.</div>
 <?php endif?>
 </section>
 </div>

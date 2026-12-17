@@ -1,12 +1,40 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/smtp_mailer_lib.php';
+require_once __DIR__.'/qltk_i18n.php';
 /** Fail-closed email pilot: only the single CN selected by Admin can receive automated mail. */
+function qltk_notify_translate_for_language(string $text,string $language):string {
+    $previous=$_SESSION['ui_language']??null;
+    $_SESSION['ui_language']=in_array($language,['vi','en','zh'],true)?$language:'vi';
+    $translated=qltk_t($text);
+    if($previous===null)unset($_SESSION['ui_language']);else $_SESSION['ui_language']=$previous;
+    return $translated;
+}
+function qltk_notify_localize_body(string $body,string $language):string {
+    $labels=['Dự án: ','Hồ sơ: ','Phiên bản: ','Mở hồ sơ cần duyệt: ','Mở QLTK để xem chi tiết: ','Tổng số hồ sơ đang chờ: ','Tổng số gói/bản vẽ cần đánh giá: ','Gói: ','Phần bộ môn đang chờ bạn: '];
+    foreach($labels as $label){$translated=qltk_notify_translate_for_language($label,$language);$body=str_replace($label,$translated,$body);}
+    $lines=preg_split('/(\\r\\n|\\n)/',$body);
+    foreach($lines as &$line){$trim=trim($line);if($trim!=='')$line=str_replace($trim,qltk_notify_translate_for_language($trim,$language),$line);}
+    unset($line);
+    return implode("\n",$lines);
+}
 function qltk_notify_user(PDO $db, int $userId, string $subject, string $body, ?string $htmlBody = null): bool {
     $smtp=qltk_smtp_read_config();
     if($userId<1 || empty($smtp['email_enabled']) || empty($smtp['app_password']) || (int)($smtp['test_recipient_user_id']??0)!==$userId) return false;
-    $q=$db->prepare('SELECT id,email,name FROM users WHERE id=? AND active=1 LIMIT 1');$q->execute([$userId]);$user=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$db->prepare("SELECT id,email,name,COALESCE(ui_language,'vi') ui_language FROM users WHERE id=? AND active=1 LIMIT 1");$q->execute([$userId]);$user=$q->fetch(PDO::FETCH_ASSOC);
     if(!$user || !filter_var($user['email'],FILTER_VALIDATE_EMAIL))return false;
+    $language=(string)($user['ui_language']??'vi');
+    $subject=qltk_notify_translate_for_language($subject,$language);
+    if(strpos($subject,'QLTK: ')===0)$subject='QLTK: '.qltk_notify_translate_for_language(substr($subject,6),$language);
+    $body=qltk_notify_localize_body($body,$language);
+    if($htmlBody!==null){
+        $href='';
+        if(preg_match('/href="([^"]+)"/',$htmlBody,$match))$href=$match[1];
+        $cta=qltk_notify_translate_for_language('Mở chi tiết trên QLTK',$language);
+        if(strpos($href,'document_review.php')!==false)$cta=qltk_notify_translate_for_language('Mở hồ sơ cần duyệt',$language);
+        $htmlBody='<p>'.nl2br(htmlspecialchars($body,ENT_QUOTES,'UTF-8')).'</p>';
+        if($href!=='')$htmlBody.='<p><a href="'.htmlspecialchars($href,ENT_QUOTES,'UTF-8').'" style="display:inline-block;padding:12px 18px;background:#1556a2;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold">'.htmlspecialchars($cta,ENT_QUOTES,'UTF-8').'</a></p>';
+    }
     $subject=function_exists('mb_substr')?mb_substr($subject,0,220,'UTF-8'):substr($subject,0,220);
     $status='failed';$error='';
     try{qltk_smtp_send_email($smtp,(string)$user['email'],$subject,$body,$htmlBody);$status='sent';}

@@ -7,7 +7,7 @@ ini_set('session.cookie_samesite', 'Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);
 session_start();
 $cfgFile = __DIR__ . '/config.php';
-if (!is_file($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+if (!is_file($cfgFile)) { http_response_code(503); exit(qltk_t('Chưa cấu hình QLTK.')); }
 $cfg = require $cfgFile;
 require_once __DIR__.'/qltk_i18n.php';
 require_once __DIR__ . '/onedrive_lib.php';
@@ -16,7 +16,7 @@ try {
     $db = new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC
     ]);
-} catch (Throwable $e) { http_response_code(503); exit('Không kết nối được database QLTK.'); }
+} catch (Throwable $e) { http_response_code(503); exit(qltk_t('Không kết nối được database QLTK.')); }
 function dh($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function dcsrf(): string {
     if (empty($_SESSION['document_library_csrf'])) $_SESSION['document_library_csrf'] = bin2hex(random_bytes(32));
@@ -28,41 +28,41 @@ $roleCheck = $db->prepare("SELECT role_key FROM project_user_roles WHERE user_id
 $roleCheck->execute([(int)$_SESSION['uid']]);
 $userRoleKeys = $roleCheck->fetchAll(PDO::FETCH_COLUMN);
 $isDirector = in_array('director',$userRoleKeys,true);
-$statusLabels = ['legacy_approved'=>'Bản cũ / đã có','pending_lead'=>'Chờ Chủ nhiệm','pending_director'=>'Chờ Giám đốc','approved'=>'Đã duyệt','rejected_lead'=>'Bị trả lại ở cấp Chủ nhiệm','rejected_director'=>'Bị trả lại ở cấp Giám đốc','withdrawn_specialist'=>'Đã thu hồi bởi Chuyên viên'];
-if (!$isSystemAdmin && !$userRoleKeys) { http_response_code(403); exit('Tài khoản chưa được phân công vào dự án.'); }
+$statusLabels = ['legacy_approved'=>qltk_t('Bản cũ / đã có'),'pending_lead'=>qltk_t('Chờ Chủ nhiệm'),'pending_director'=>qltk_t('Chờ Giám đốc'),'approved'=>qltk_t('Đã duyệt'),'rejected_lead'=>qltk_t('Bị trả lại ở cấp Chủ nhiệm'),'rejected_director'=>qltk_t('Bị trả lại ở cấp Giám đốc'),'withdrawn_specialist'=>qltk_t('Đã thu hồi bởi Chuyên viên')];
+if (!$isSystemAdmin && !$userRoleKeys) { http_response_code(403); exit(qltk_t('Tài khoản chưa được phân công vào dự án.')); }
 $error = '';
 $notice = $_SESSION['document_library_notice'] ?? '';
 unset($_SESSION['document_library_notice']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!hash_equals((string)($_SESSION['document_library_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) {
-            throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+            throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
         }
         $action = (string)($_POST['action'] ?? '');
         if ($action === 'withdraw_submission') {
             $fileId = (int)($_POST['file_id'] ?? 0);
             $reason = trim((string)($_POST['withdraw_reason'] ?? ''));
-            if ($fileId < 1 || $reason === '') throw new RuntimeException('Hãy nhập lý do thu hồi hồ sơ.');
-            if (mb_strlen($reason, 'UTF-8') > 1000) throw new RuntimeException('Lý do thu hồi tối đa 1.000 ký tự.');
+            if ($fileId < 1 || $reason === '') throw new RuntimeException(qltk_t('Hãy nhập lý do thu hồi hồ sơ.'));
+            if (mb_strlen($reason, 'UTF-8') > 1000) throw new RuntimeException(qltk_t('Lý do thu hồi tối đa 1.000 ký tự.'));
 
             $db->beginTransaction();
             $lookup = $db->prepare('SELECT document_id FROM document_files WHERE id=?');
             $lookup->execute([$fileId]);
             $withdrawDocumentId = (int)$lookup->fetchColumn();
-            if ($withdrawDocumentId < 1) throw new RuntimeException('Không tìm thấy phiên bản hồ sơ cần thu hồi.');
+            if ($withdrawDocumentId < 1) throw new RuntimeException(qltk_t('Không tìm thấy phiên bản hồ sơ cần thu hồi.'));
             $lockDoc = $db->prepare('SELECT id FROM documents WHERE id=? FOR UPDATE');
             $lockDoc->execute([$withdrawDocumentId]);
             $lockFile = $db->prepare('SELECT f.*,d.project_id,d.discipline_id,d.doc_code,d.title,p.code project_code,p.name project_name FROM document_files f JOIN documents d ON d.id=f.document_id JOIN projects p ON p.id=d.project_id WHERE f.id=? AND p.archived_at IS NULL FOR UPDATE');
             $lockFile->execute([$fileId]);
             $file = $lockFile->fetch();
-            if (!$file) throw new RuntimeException('Không tìm thấy phiên bản hồ sơ.');
-            if ((int)$file['uploaded_by'] !== (int)$_SESSION['uid']) throw new RuntimeException('Chỉ Chuyên viên đã trình hồ sơ này mới được thu hồi.');
+            if (!$file) throw new RuntimeException(qltk_t('Không tìm thấy phiên bản hồ sơ.'));
+            if ((int)$file['uploaded_by'] !== (int)$_SESSION['uid']) throw new RuntimeException(qltk_t('Chỉ Chuyên viên đã trình hồ sơ này mới được thu hồi.'));
             if (!$isSystemAdmin) {
                 $permission = $db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND discipline_id=? AND active=1 LIMIT 1");
                 $permission->execute([(int)$_SESSION['uid'],(int)$file['project_id'],(int)$file['discipline_id']]);
-                if (!$permission->fetchColumn()) throw new RuntimeException('Bạn không còn được phân công vào dự án/bộ môn của hồ sơ này.');
+                if (!$permission->fetchColumn()) throw new RuntimeException(qltk_t('Bạn không còn được phân công vào dự án/bộ môn của hồ sơ này.'));
             }
-            if ((string)$file['review_status'] !== 'pending_lead') throw new RuntimeException('Chỉ hồ sơ đang Chờ Chủ nhiệm duyệt mới được thu hồi. Hồ sơ đã chuyển cấp hoặc đã có quyết định không thể thu hồi.');
+            if ((string)$file['review_status'] !== 'pending_lead') throw new RuntimeException(qltk_t('Chỉ hồ sơ đang Chờ Chủ nhiệm duyệt mới được thu hồi. Hồ sơ đã chuyển cấp hoặc đã có quyết định không thể thu hồi.'));
             $db->prepare("UPDATE document_files SET review_status='withdrawn_specialist',review_note=? WHERE id=? AND review_status='pending_lead'")->execute([$reason,$fileId]);
             $db->prepare("INSERT INTO document_file_events(document_file_id,event_key,from_status,to_status,actor_id,details) VALUES(?,'withdrawn_by_specialist','pending_lead','withdrawn_specialist',?,?)")
                 ->execute([$fileId,(int)$_SESSION['uid'],$reason]);
@@ -73,15 +73,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $leadIds = array_map('intval',$leadQ->fetchAll(PDO::FETCH_COLUMN));
             if ($leadIds) {
                 try {
-                    qltk_notify_project_event($db,(int)$file['project_id'],'action_required',$leadIds,'Chuyên viên đã thu hồi hồ sơ trình duyệt',
-                        "Dự án: ".$file['project_code']." · ".$file['project_name']."\nHồ sơ: ".$file['doc_code']." · ".$file['title']."\nPhiên bản: ".$file['revision']."\nLý do: ".$reason."\nHồ sơ đã được rút khỏi hàng chờ Chủ nhiệm duyệt.",'document_review.php');
+                    qltk_notify_project_event($db,(int)$file['project_id'],'action_required',$leadIds,qltk_t('Chuyên viên đã thu hồi hồ sơ trình duyệt'),
+                        qltk_t("Dự án: ").$file['project_code']." · ".$file['project_name']."\n".qltk_t("Hồ sơ: ").$file['doc_code']." · ".$file['title']."\n".qltk_t("Phiên bản: ").$file['revision']."\n".qltk_t("Lý do: ").$reason."\n".qltk_t("Hồ sơ đã được rút khỏi hàng chờ Chủ nhiệm duyệt."),'document_review.php');
                 } catch (Throwable $notifyError) { error_log('QLTK withdrawal notification: '.$notifyError->getMessage()); }
             }
-            $_SESSION['document_library_notice'] = 'Đã thu hồi phiên bản '.$file['revision'].' khỏi hàng chờ Chủ nhiệm. Tệp và lịch sử vẫn được giữ nguyên; bạn có thể chỉnh sửa rồi trình lại.';
+            $_SESSION['document_library_notice'] = qltk_t('Đã thu hồi phiên bản ').$file['revision'].qltk_t(' khỏi hàng chờ Chủ nhiệm. Tệp và lịch sử vẫn được giữ nguyên; bạn có thể chỉnh sửa rồi trình lại.');
             header('Location: document_library.php'); exit;
         }
 
-        throw new RuntimeException('Đường tải phiên bản cũ đã ngừng sử dụng. Hãy vào Tiếp nhận & quản lý hồ sơ để nộp bản vẽ.');
+        throw new RuntimeException(qltk_t('Đường tải phiên bản cũ đã ngừng sử dụng. Hãy vào Tiếp nhận & quản lý hồ sơ để nộp bản vẽ.'));
     } catch (Throwable $e) {
         if (isset($db) && $db->inTransaction()) $db->rollBack();
         $error = $e->getMessage();

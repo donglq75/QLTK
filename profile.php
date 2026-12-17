@@ -13,39 +13,39 @@ $q=$db->prepare('SELECT id,name,email,avatar_path,password_hash FROM users WHERE
 if(!$user){session_destroy();header('Location: index.php');exit;}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals($_SESSION['profile_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!hash_equals($_SESSION['profile_csrf'],(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
   $action=(string)($_POST['action']??'');
   if($action==='change_password'){
    $old=(string)($_POST['old_password']??'');$new=(string)($_POST['new_password']??'');$confirm=(string)($_POST['confirm_password']??'');
-   if(!password_verify($old,$user['password_hash']))throw new RuntimeException('Mật khẩu hiện tại không đúng.');
-   if(strlen($new)<12)throw new RuntimeException('Mật khẩu mới phải có ít nhất 12 ký tự.');
-   if($new!==$confirm)throw new RuntimeException('Mật khẩu xác nhận không khớp.');
+   if(!password_verify($old,$user['password_hash']))throw new RuntimeException(qltk_t('Mật khẩu hiện tại không đúng.'));
+   if(strlen($new)<12)throw new RuntimeException(qltk_t('Mật khẩu mới phải có ít nhất 12 ký tự.'));
+   if($new!==$confirm)throw new RuntimeException(qltk_t('Mật khẩu xác nhận không khớp.'));
    $db->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),(int)$user['id']]);
-   session_regenerate_id(true);$notice='Đã đổi mật khẩu thành công.';
+   session_regenerate_id(true);$notice=qltk_t('Đã đổi mật khẩu thành công.');
   }elseif($action==='upload_avatar'){
-   if(empty($_FILES['avatar'])||($_FILES['avatar']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Bạn chưa chọn ảnh hoặc tải ảnh lên bị lỗi.');
-   $file=$_FILES['avatar'];if((int)$file['size']>2*1024*1024)throw new RuntimeException('Ảnh đại diện tối đa 2 MB.');
-   $info=@getimagesize($file['tmp_name']);if(!$info)throw new RuntimeException('Tệp tải lên không phải ảnh hợp lệ.');
+   if(empty($_FILES['avatar'])||($_FILES['avatar']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('Bạn chưa chọn ảnh hoặc tải ảnh lên bị lỗi.'));
+   $file=$_FILES['avatar'];if((int)$file['size']>2*1024*1024)throw new RuntimeException(qltk_t('Ảnh đại diện tối đa 2 MB.'));
+   $info=@getimagesize($file['tmp_name']);if(!$info)throw new RuntimeException(qltk_t('Tệp tải lên không phải ảnh hợp lệ.'));
    $mime=(string)($info['mime']??'');$ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime]??'';
-   if($ext==='')throw new RuntimeException('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.');
-   $dir=__DIR__.'/uploads/avatars';if(!is_dir($dir)&&!mkdir($dir,0755,true)&&!is_dir($dir))throw new RuntimeException('Không tạo được thư mục lưu ảnh.');
-   if(!is_writable($dir))throw new RuntimeException('Thư mục ảnh đại diện không có quyền ghi.');
+   if($ext==='')throw new RuntimeException(qltk_t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'));
+   $dir=__DIR__.'/uploads/avatars';if(!is_dir($dir)&&!mkdir($dir,0755,true)&&!is_dir($dir))throw new RuntimeException(qltk_t('Không tạo được thư mục lưu ảnh.'));
+   if(!is_writable($dir))throw new RuntimeException(qltk_t('Thư mục ảnh đại diện không có quyền ghi.'));
    $name='u'.(int)$user['id'].'_'.bin2hex(random_bytes(12)).'.'.$ext;$dest=$dir.'/'.$name;
-   if(!move_uploaded_file($file['tmp_name'],$dest))throw new RuntimeException('Không lưu được ảnh đại diện.');
+   if(!move_uploaded_file($file['tmp_name'],$dest))throw new RuntimeException(qltk_t('Không lưu được ảnh đại diện.'));
    $relative='uploads/avatars/'.$name;
    $db->prepare('UPDATE users SET avatar_path=? WHERE id=?')->execute([$relative,(int)$user['id']]);
    $old=(string)($user['avatar_path']??'');if(strpos($old,'uploads/avatars/')===0){$oldFile=__DIR__.'/'.$old;if(is_file($oldFile))@unlink($oldFile);}
-   $notice='Đã cập nhật ảnh đại diện.';
+   $notice=qltk_t('Đã cập nhật ảnh đại diện.');
   }elseif($action==='remove_avatar'){
    $old=(string)($user['avatar_path']??'');$db->prepare('UPDATE users SET avatar_path=NULL WHERE id=?')->execute([(int)$user['id']]);
    if(strpos($old,'uploads/avatars/')===0){$oldFile=__DIR__.'/'.$old;if(is_file($oldFile))@unlink($oldFile);}
-   $notice='Đã gỡ ảnh đại diện.';
+   $notice=qltk_t('Đã gỡ ảnh đại diện.');
   }
   $q=$db->prepare('SELECT id,name,email,avatar_path,password_hash FROM users WHERE id=?');$q->execute([(int)$_SESSION['uid']]);$user=$q->fetch();
- }catch(Throwable $e){$error=$e instanceof PDOException?'Không lưu được thay đổi. Hãy kiểm tra migration v17 đã chạy chưa.':$e->getMessage();}
+ }catch(Throwable $e){$error=$e instanceof PDOException?qltk_t('Không lưu được thay đổi. Hãy kiểm tra migration v17 đã chạy chưa.'):$e->getMessage();}
 }
 require_once __DIR__.'/app_nav.php';
-?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tài khoản của tôi · QLTK</title>
+?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=qltk_t('Tài khoản của tôi · QLTK')?></title>
 <style>body{margin:0;background:#f3f6fb;color:#18304e;font:15px Arial}.main{max-width:900px;margin:24px auto;padding:0 16px}.card{background:#fff;border:1px solid #dce4ee;border-radius:14px;padding:20px;margin:14px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}label{display:block;font-weight:bold;margin:12px 0}input{box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;margin-top:6px}button{background:#1556a2;color:white;border:0;padding:11px 16px;border-radius:8px;font-weight:bold;cursor:pointer}.secondary{background:#edf3fa;color:#1556a2}.avatar{width:116px;height:116px;border-radius:50%;object-fit:cover;background:#e8eef6;border:1px solid #dce4ee}.notice,.error{padding:12px;border-radius:9px}.notice{background:#edf7ef;color:#225b31}.error{background:#fff0f0;color:#922}.muted{color:#64758b;font-size:13px}@media(max-width:650px){.grid{grid-template-columns:1fr}}</style>
 <?php qltk_render_app_nav($db,'profile',(string)($cfg['app_name']??'QLTK'));?><main class="main"><h1><?= ph(qltk_t('Tài khoản của tôi')) ?></h1><p class="muted"><?= ph(qltk_t('Quản lý thông tin cá nhân, ảnh đại diện và mật khẩu đăng nhập.')) ?></p>
 <?php if($notice):?><p class="notice"><?=ph($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=ph($error)?></p><?php endif?>

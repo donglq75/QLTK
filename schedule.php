@@ -7,15 +7,16 @@ ini_set('session.cookie_httponly', '1');
 ini_set('session.cookie_samesite', 'Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);
 session_start();
+require_once __DIR__ . '/qltk_i18n.php';
 $cfgFile = __DIR__ . '/config.php';
-if (!file_exists($cfgFile)) { http_response_code(503); exit('Chưa cấu hình QLTK.'); }
+if (!file_exists($cfgFile)) { http_response_code(503); exit(qltk_t('Chưa cấu hình QLTK.')); }
 $cfg = require $cfgFile;
 try {
     $db = new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4', $cfg['db_user'], $cfg['db_pass'], [
         PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
     ]);
-} catch (Throwable $e) { http_response_code(503); exit('Không kết nối được database QLTK.'); }
+} catch (Throwable $e) { http_response_code(503); exit(qltk_t('Không kết nối được database QLTK.')); }
 function sh($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function schedule_csrf() {
     if (empty($_SESSION['schedule_csrf'])) $_SESSION['schedule_csrf'] = bin2hex(random_bytes(32));
@@ -27,7 +28,7 @@ function schedule_clone_version(PDO $db, int $sourceScheduleId, int $projectId, 
     $q = $db->prepare('SELECT * FROM project_schedules WHERE id=? AND project_id=? LIMIT 1');
     $q->execute([$sourceScheduleId, $projectId]);
     $source = $q->fetch();
-    if (!$source) throw new RuntimeException('Không tìm thấy phiên MPP cần cập nhật.');
+    if (!$source) throw new RuntimeException(qltk_t('Không tìm thấy phiên MPP cần cập nhật.'));
 
     $label = 'QLTK chỉnh sửa từ #' . $sourceScheduleId;
     $hash = sha1((string)$source['source_hash'] . '|' . microtime(true) . '|' . bin2hex(random_bytes(8)));
@@ -77,13 +78,13 @@ function schedule_resolve_dates(?string $startAt, ?string $finishAt, string $dur
     $days = null;
     if ($durationInput !== '') {
         if (!is_numeric($durationInput) || (float)$durationInput < 0 || (float)$durationInput > 36500) {
-            throw new RuntimeException('Thời lượng phải là số ngày lịch từ 0 đến 36.500.');
+            throw new RuntimeException(qltk_t('Thời lượng phải là số ngày lịch từ 0 đến 36.500.'));
         }
         $days = (float)$durationInput;
     }
     if ($startAt && $finishAt) {
         $seconds = strtotime($finishAt) - strtotime($startAt);
-        if ($seconds < 0) throw new RuntimeException('Ngày kết thúc không được trước ngày bắt đầu.');
+        if ($seconds < 0) throw new RuntimeException(qltk_t('Ngày kết thúc không được trước ngày bắt đầu.'));
         $days = $seconds / 86400;
     } elseif ($startAt && $days !== null) {
         $finishAt = date('Y-m-d H:i:s', strtotime($startAt) + (int)round($days * 86400));
@@ -127,24 +128,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($action === 'create_native_schedule') {
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 if ($projectId < 1 || !in_array($projectId, $leadProjectIds, true)) {
-                    throw new RuntimeException('Chỉ CNDA được phân công dự án mới được tạo tiến độ.');
+                    throw new RuntimeException(qltk_t('Chỉ CNDA được phân công dự án mới được tạo tiến độ.'));
                 }
                 $title = trim((string)($_POST['schedule_title'] ?? ''));
                 if ($title === '' || mb_strlen($title, 'UTF-8') > 255) {
-                    throw new RuntimeException('Tên tiến độ không được để trống và tối đa 255 ký tự.');
+                    throw new RuntimeException(qltk_t('Tên tiến độ không được để trống và tối đa 255 ký tự.'));
                 }
                 $startRaw = trim((string)($_POST['source_start'] ?? ''));
                 $finishRaw = trim((string)($_POST['source_finish'] ?? ''));
                 $parseDate = static function(string $value): ?string {
                     if ($value === '') return null;
                     $date = DateTime::createFromFormat('!Y-m-d', $value);
-                    if (!$date || $date->format('Y-m-d') !== $value) throw new RuntimeException('Ngày bắt đầu/kết thúc không hợp lệ.');
+                    if (!$date || $date->format('Y-m-d') !== $value) throw new RuntimeException(qltk_t('Ngày bắt đầu/kết thúc không hợp lệ.'));
                     return $date->format('Y-m-d 00:00:00');
                 };
                 $startAt = $parseDate($startRaw);
                 $finishAt = $parseDate($finishRaw);
                 if ($startAt && $finishAt && strtotime($finishAt) < strtotime($startAt)) {
-                    throw new RuntimeException('Ngày kết thúc dự án không được trước ngày bắt đầu.');
+                    throw new RuntimeException(qltk_t('Ngày kết thúc dự án không được trước ngày bắt đầu.'));
                 }
                 $hash = sha1('QLTK-NATIVE|' . $projectId . '|' . $title . '|' . microtime(true) . '|' . bin2hex(random_bytes(8)));
                 $db->prepare('INSERT INTO project_schedules(project_id,source_filename,source_title,source_hash,source_start,source_finish,task_count,link_count,imported_by) VALUES(?,?,?,?,?,?,0,0,?)')
@@ -187,15 +188,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 $projectCheck = $db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');
                 $projectCheck->execute([$projectId]);
-                if (!$projectCheck->fetchColumn()) throw new RuntimeException('Hãy chọn dự án hợp lệ.');
-                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý tiến độ Project này.');
-                if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException('Chưa chọn được file XML tiến độ.');
-                if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException('File XML tối đa 10 MB.');
+                if (!$projectCheck->fetchColumn()) throw new RuntimeException(qltk_t('Hãy chọn dự án hợp lệ.'));
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được quản lý tiến độ Project này.'));
+                if (empty($_FILES['schedule_xml']) || ($_FILES['schedule_xml']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new RuntimeException(qltk_t('Chưa chọn được file XML tiến độ.'));
+                if ((int)$_FILES['schedule_xml']['size'] > 10485760) throw new RuntimeException(qltk_t('File XML tối đa 10 MB.'));
                 $filename = (string)$_FILES['schedule_xml']['name'];
-                if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'xml') throw new RuntimeException('Microsoft Project cần được xuất thành XML trước khi nhập.');
+                if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'xml') throw new RuntimeException(qltk_t('Microsoft Project cần được xuất thành XML trước khi nhập.'));
                 $diagStage = 'before_xml_parse';
                 $diagLog($diagStage, ['filename' => basename($filename), 'upload_size' => (int)$_FILES['schedule_xml']['size']]);
-                if (!function_exists('simplexml_load_file')) throw new RuntimeException('Hosting chưa bật PHP SimpleXML. Hãy bật extension SimpleXML trong DirectAdmin.');
+                if (!function_exists('simplexml_load_file')) throw new RuntimeException(qltk_t('Hosting chưa bật PHP SimpleXML. Hãy bật extension SimpleXML trong DirectAdmin.'));
                 libxml_use_internal_errors(true);
                 $xml = @simplexml_load_file((string)$_FILES['schedule_xml']['tmp_name'], 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOBLANKS);
                 if (!$xml) {
@@ -204,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $xmlErrors[] = ['code' => $xmlError->code, 'line' => $xmlError->line, 'message' => trim($xmlError->message)];
                     }
                     $diagLog('xml_parse_failed', ['xml_errors' => json_encode($xmlErrors, JSON_UNESCAPED_UNICODE)]);
-                    throw new RuntimeException('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.');
+                    throw new RuntimeException(qltk_t('Không đọc được XML. Hãy xuất lại từ Microsoft Project bằng định dạng XML.'));
                 }
                 libxml_clear_errors();
                 $diagStage = 'xml_parsed';
@@ -212,7 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ns = 'http://schemas.microsoft.com/project';
                 $xml->registerXPathNamespace('m', $ns);
                 $taskNodes = $xml->xpath('/m:Project/m:Tasks/m:Task');
-                if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException('XML không có danh sách công việc Microsoft Project.');
+                if (!$taskNodes || count($taskNodes) < 1) throw new RuntimeException(qltk_t('XML không có danh sách công việc Microsoft Project.'));
                 $diagStage = 'tasks_detected';
                 $diagLog($diagStage, ['task_nodes' => count($taskNodes)]);
                 $read = function($node, $field) use ($ns) {                    $children = $node->children($ns);
@@ -324,11 +325,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $projectId = (int)($_POST['project_id'] ?? 0);
                 $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
                 $scopeQ->execute([$scheduleId,$projectId]);
-                if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
-                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Chỉ CNDA được phân công mới được chỉnh sửa MPP của dự án này.');
+                if (!$scopeQ->fetchColumn()) throw new RuntimeException(qltk_t('Phiên MPP không thuộc dự án đã chọn.'));
+                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được chỉnh sửa MPP của dự án này.'));
                 $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
                 $latestQ->execute([$projectId]);
-                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất. Hãy chọn phiên mới nhất trước.');
+                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException(qltk_t('Chỉ được chỉnh sửa phiên MPP mới nhất. Hãy chọn phiên mới nhất trước.'));
 
                 $sourceTask = null;
                 $sourceParentUid = '';
@@ -336,12 +337,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sourceTaskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                     $sourceTaskQ->execute([(int)($_POST['task_id'] ?? 0),$scheduleId]);
                     $sourceTask = $sourceTaskQ->fetch();
-                    if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần thao tác trong phiên MPP đã chọn.');
+                    if (!$sourceTask) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần thao tác trong phiên MPP đã chọn.'));
                 } elseif ($action === 'add_task' && (int)($_POST['parent_task_id'] ?? 0) > 0) {
                     $sourceParentQ = $db->prepare('SELECT external_uid FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                     $sourceParentQ->execute([(int)$_POST['parent_task_id'],$scheduleId]);
                     $sourceParentUid = (string)$sourceParentQ->fetchColumn();
-                    if ($sourceParentUid === '') throw new RuntimeException('WBS cha không hợp lệ hoặc không thuộc phiên MPP mới nhất.');
+                    if ($sourceParentUid === '') throw new RuntimeException(qltk_t('WBS cha không hợp lệ hoặc không thuộc phiên MPP mới nhất.'));
                 }
 
                 $db->beginTransaction();
@@ -349,7 +350,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $toDateTime = function($value) {
                     if ($value === '') return null;
                     $dt = DateTime::createFromFormat('Y-m-d\TH:i',$value);
-                    if (!$dt) throw new RuntimeException('Ngày giờ không hợp lệ.');
+                    if (!$dt) throw new RuntimeException(qltk_t('Ngày giờ không hợp lệ.'));
                     return $dt->format('Y-m-d H:i:s');
                 };
 
@@ -357,12 +358,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                     $q->execute([$sourceTask['external_uid'],$newScheduleId]);
                     $task = $q->fetch();
-                    if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần sửa.');
+                    if (!$task) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần sửa.'));
                     $name = trim((string)($_POST['task_name'] ?? ''));
                     $durationInput = trim((string)($_POST['duration_days'] ?? ''));
                     $percent = filter_var($_POST['percent_complete'] ?? null,FILTER_VALIDATE_FLOAT);
-                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
-                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
+                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException(qltk_t('Tên đầu việc không được để trống và tối đa 500 ký tự.'));
+                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException(qltk_t('MPP (%) phải nằm trong khoảng 0–100.'));
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
                     if ($durationInput === '' && (!$startAt || !$finishAt)) {
@@ -371,7 +372,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
                     }
                     $reason = trim((string)($_POST['change_reason'] ?? ''));
-                    if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do điều chỉnh (tối đa 2.000 ký tự).');
+                    if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException(qltk_t('Hãy ghi lý do điều chỉnh (tối đa 2.000 ký tự).'));
                     $before = ['task_name'=>$task['task_name'],'start_at'=>$task['start_at'],'finish_at'=>$task['finish_at'],'duration_text'=>$task['duration_text'],'percent_complete'=>(float)$task['percent_complete']];
                     $after = ['task_name'=>$name,'start_at'=>$startAt,'finish_at'=>$finishAt,'duration_text'=>$duration,'percent_complete'=>(float)$percent];
                     $db->prepare('UPDATE project_schedule_tasks SET task_name=?,start_at=?,finish_at=?,duration_text=?,percent_complete=? WHERE id=? AND schedule_id=?')
@@ -384,8 +385,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $parentId = (int)($_POST['parent_task_id'] ?? 0);
                     $durationInput = trim((string)($_POST['duration_days'] ?? ''));
                     $percent = filter_var($_POST['percent_complete'] ?? '0',FILTER_VALIDATE_FLOAT);
-                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException('Tên đầu việc không được để trống và tối đa 500 ký tự.');
-                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException('MPP (%) phải nằm trong khoảng 0–100.');
+                    if ($name === '' || mb_strlen($name,'UTF-8') > 500) throw new RuntimeException(qltk_t('Tên đầu việc không được để trống và tối đa 500 ký tự.'));
+                    if ($percent === false || $percent < 0 || $percent > 100) throw new RuntimeException(qltk_t('MPP (%) phải nằm trong khoảng 0–100.'));
                     $startAt = $toDateTime(trim((string)($_POST['start_at'] ?? '')));
                     $finishAt = $toDateTime(trim((string)($_POST['finish_at'] ?? '')));
                     [$startAt,$finishAt,$duration] = schedule_resolve_dates($startAt,$finishAt,$durationInput);
@@ -394,14 +395,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pq = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                         $pq->execute([$sourceParentUid,$newScheduleId]);
                         $parent = $pq->fetch();
-                        if (!$parent) throw new RuntimeException('Không tìm thấy WBS cha trong phiên MPP mới.');
+                        if (!$parent) throw new RuntimeException(qltk_t('Không tìm thấy WBS cha trong phiên MPP mới.'));
                         if ((int)$parent['is_summary'] !== 1) {
                             $packageCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_packages WHERE schedule_task_id=?');
                             $packageCheck->execute([(int)$parent['id']]);
-                            if ((int)$packageCheck->fetchColumn() > 0 || !empty($parent['document_id'])) throw new RuntimeException('Không thể chuyển đầu việc đã gắn hồ sơ hoặc gói phát hành thành WBS cha. Hãy chọn đầu việc khác.');
+                            if ((int)$packageCheck->fetchColumn() > 0 || !empty($parent['document_id'])) throw new RuntimeException(qltk_t('Không thể chuyển đầu việc đã gắn hồ sơ hoặc gói phát hành thành WBS cha. Hãy chọn đầu việc khác.'));
                             $docCheck = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_documents WHERE schedule_task_id=?');
                             $docCheck->execute([(int)$parent['id']]);
-                            if ((int)$docCheck->fetchColumn() > 0) throw new RuntimeException('Không thể chuyển đầu việc đã liên kết hồ sơ thành WBS cha. Hãy chọn đầu việc khác.');
+                            if ((int)$docCheck->fetchColumn() > 0) throw new RuntimeException(qltk_t('Không thể chuyển đầu việc đã liên kết hồ sơ thành WBS cha. Hãy chọn đầu việc khác.'));
                             $db->prepare('UPDATE project_schedule_tasks SET is_summary=1 WHERE id=? AND schedule_id=?')->execute([(int)$parent['id'],$newScheduleId]);
                             $parent['is_summary'] = 1;
                         }
@@ -444,13 +445,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = $db->prepare('SELECT * FROM project_schedule_tasks WHERE external_uid=? AND schedule_id=?');
                     $q->execute([$sourceTask['external_uid'],$newScheduleId]);
                     $task = $q->fetch();
-                    if (!$task) throw new RuntimeException('Không tìm thấy đầu việc cần xóa.');
+                    if (!$task) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần xóa.'));
                     $q = $db->prepare('SELECT COUNT(*) FROM project_schedule_tasks WHERE schedule_id=? AND outline_level>? AND outline_number LIKE ?');
                     $q->execute([$newScheduleId,(int)$task['outline_level'],(string)$task['outline_number'].'.%']);
-                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException('Không thể xóa dòng nhóm còn đầu việc con. Hãy xử lý các đầu việc con trước.');
+                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException(qltk_t('Không thể xóa dòng nhóm còn đầu việc con. Hãy xử lý các đầu việc con trước.'));
                     $q = $db->prepare('SELECT COUNT(*) FROM project_schedule_task_packages WHERE schedule_task_id=?');
                     $q->execute([(int)$task['id']]);
-                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException('Đầu việc đang liên kết gói phát hành. Hãy gỡ liên kết gói trước khi xóa để tránh mất dấu vết hồ sơ.');
+                    if ((int)$q->fetchColumn() > 0) throw new RuntimeException(qltk_t('Đầu việc đang liên kết gói phát hành. Hãy gỡ liên kết gói trước khi xóa để tránh mất dấu vết hồ sơ.'));
                     $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND (predecessor_uid=? OR successor_uid=?)')
                         ->execute([$newScheduleId,$task['external_uid'],$task['external_uid']]);
                     $db->prepare('DELETE FROM project_schedule_tasks WHERE id=? AND schedule_id=?')->execute([(int)$task['id'],$newScheduleId]);
@@ -466,17 +467,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $taskId = (int)($_POST['task_id'] ?? 0);
                 $scopeQ = $db->prepare('SELECT id FROM project_schedules WHERE id=? AND project_id=?');
                 $scopeQ->execute([$scheduleId,$projectId]);
-                if (!$scopeQ->fetchColumn()) throw new RuntimeException('Phiên MPP không thuộc dự án đã chọn.');
-                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException('Chỉ CNDA được phân công mới được cập nhật MPP của dự án này.');
+                if (!$scopeQ->fetchColumn()) throw new RuntimeException(qltk_t('Phiên MPP không thuộc dự án đã chọn.'));
+                if (!in_array($projectId,$leadProjectIds,true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được cập nhật MPP của dự án này.'));
                 $latestQ = $db->prepare('SELECT id FROM project_schedules WHERE project_id=? ORDER BY imported_at DESC,id DESC LIMIT 1');
                 $latestQ->execute([$projectId]);
-                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException('Chỉ được chỉnh sửa phiên MPP mới nhất.');
+                if ((int)$latestQ->fetchColumn() !== $scheduleId) throw new RuntimeException(qltk_t('Chỉ được chỉnh sửa phiên MPP mới nhất.'));
                 $sourceTaskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE id=? AND schedule_id=?');
                 $sourceTaskQ->execute([$taskId,$scheduleId]);
                 $sourceTask = $sourceTaskQ->fetch();
-                if (!$sourceTask) throw new RuntimeException('Không tìm thấy đầu việc cần cập nhật.');
+                if (!$sourceTask) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc cần cập nhật.'));
                 $reason = trim((string)($_POST['change_reason'] ?? ''));
-                if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException('Hãy ghi lý do cập nhật (tối đa 2.000 ký tự).');
+                if ($reason === '' || mb_strlen($reason,'UTF-8') > 2000) throw new RuntimeException(qltk_t('Hãy ghi lý do cập nhật (tối đa 2.000 ký tự).'));
 
                 $db->beginTransaction();
                 $newScheduleId = schedule_clone_version($db,$scheduleId,$projectId,(int)$_SESSION['uid']);
@@ -484,14 +485,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $taskQ = $db->prepare('SELECT * FROM project_schedule_tasks WHERE schedule_id=? AND external_uid=?');
                 $taskQ->execute([$newScheduleId,$uid]);
                 $task = $taskQ->fetch();
-                if (!$task) throw new RuntimeException('Không tìm thấy đầu việc trong phiên MPP mới.');
+                if (!$task) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc trong phiên MPP mới.'));
 
                 if ($action === 'update_actual_progress') {
                     $actual = filter_var($_POST['actual_percent_complete'] ?? null,FILTER_VALIDATE_FLOAT);
                     $asOfRaw = trim((string)($_POST['actual_progress_at'] ?? ''));
                     $asOf = DateTime::createFromFormat('!Y-m-d',$asOfRaw);
-                    if ($actual === false || $actual < 0 || $actual > 100) throw new RuntimeException('Tiến độ thực tế phải nằm trong khoảng 0–100%.');
-                    if (!$asOf || $asOf->format('Y-m-d') !== $asOfRaw) throw new RuntimeException('Ngày chốt tiến độ thực tế không hợp lệ.');
+                    if ($actual === false || $actual < 0 || $actual > 100) throw new RuntimeException(qltk_t('Tiến độ thực tế phải nằm trong khoảng 0–100%.'));
+                    if (!$asOf || $asOf->format('Y-m-d') !== $asOfRaw) throw new RuntimeException(qltk_t('Ngày chốt tiến độ thực tế không hợp lệ.'));
                     $before = ['actual_percent_complete'=>$task['actual_percent_complete'] === null ? null : (float)$task['actual_percent_complete'],'actual_progress_at'=>$task['actual_progress_at']];
                     $after = ['actual_percent_complete'=>(float)$actual,'actual_progress_at'=>$asOfRaw];
                     $db->prepare('UPDATE project_schedule_tasks SET actual_percent_complete=?,actual_progress_at=? WHERE id=? AND schedule_id=?')
@@ -500,17 +501,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ->execute([$projectId,$newScheduleId,$scheduleId,$uid,(string)$task['task_name'],(int)$_SESSION['uid'],$reason,json_encode($before,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES),json_encode($after,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
                     $notice = 'Đã cập nhật tiến độ thực tế và lưu lịch sử; % hoàn thành trong dữ liệu MPP gốc không bị ghi đè.';
                 } else {
-                    if ((int)$task['is_summary'] === 1) throw new RuntimeException('Chỉ khai báo quan hệ cho đầu việc chi tiết, không dùng dòng nhóm WBS.');
+                    if ((int)$task['is_summary'] === 1) throw new RuntimeException(qltk_t('Chỉ khai báo quan hệ cho đầu việc chi tiết, không dùng dòng nhóm WBS.'));
                     $predUid = trim((string)($_POST['predecessor_uid'] ?? ''));
                     $type = strtoupper(trim((string)($_POST['link_type'] ?? 'FS')));
                     if ($action === 'add_predecessor') {
-                        if ($predUid === '' || $predUid === $uid) throw new RuntimeException('Hãy chọn một công việc tiền nhiệm khác công việc hiện tại.');
-                        if (!in_array($type,['FS','SS','FF','SF'],true)) throw new RuntimeException('Loại quan hệ không hợp lệ.');
+                        if ($predUid === '' || $predUid === $uid) throw new RuntimeException(qltk_t('Hãy chọn một công việc tiền nhiệm khác công việc hiện tại.'));
+                        if (!in_array($type,['FS','SS','FF','SF'],true)) throw new RuntimeException(qltk_t('Loại quan hệ không hợp lệ.'));
                         $predQ = $db->prepare('SELECT is_summary FROM project_schedule_tasks WHERE schedule_id=? AND external_uid=?');
                         $predQ->execute([$newScheduleId,$predUid]);
                         $predSummary = $predQ->fetchColumn();
-                        if ($predSummary === false) throw new RuntimeException('Công việc tiền nhiệm không thuộc phiên MPP này.');
-                        if ((int)$predSummary === 1) throw new RuntimeException('Không chọn dòng nhóm WBS làm công việc tiền nhiệm.');
+                        if ($predSummary === false) throw new RuntimeException(qltk_t('Công việc tiền nhiệm không thuộc phiên MPP này.'));
+                        if ((int)$predSummary === 1) throw new RuntimeException(qltk_t('Không chọn dòng nhóm WBS làm công việc tiền nhiệm.'));
                         // A new edge predecessor -> successor is invalid if successor already reaches predecessor.
                         $edgeQ = $db->prepare('SELECT predecessor_uid,successor_uid FROM project_schedule_links WHERE schedule_id=?');
                         $edgeQ->execute([$newScheduleId]);
@@ -519,7 +520,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $queue = [$uid]; $seen = [];
                         while ($queue) {
                             $current = array_shift($queue);
-                            if ($current === $predUid) throw new RuntimeException('Quan hệ này tạo vòng lặp predecessor. Hãy chọn công việc khác.');
+                            if ($current === $predUid) throw new RuntimeException(qltk_t('Quan hệ này tạo vòng lặp predecessor. Hãy chọn công việc khác.'));
                             if (isset($seen[$current])) continue;
                             $seen[$current] = true;
                             foreach (($adj[$current] ?? []) as $nextUid) if (!isset($seen[$nextUid])) $queue[] = $nextUid;
@@ -538,12 +539,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
                         $notice = 'Đã cập nhật quan hệ trước–sau trong phiên MPP mới. Ngày kế hoạch không tự dịch chuyển.';
                     } else {
-                        if ($predUid === '') throw new RuntimeException('Thiếu công việc tiền nhiệm cần gỡ.');
+                        if ($predUid === '') throw new RuntimeException(qltk_t('Thiếu công việc tiền nhiệm cần gỡ.'));
                         $beforeQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
                         $beforeQ->execute([$newScheduleId,$uid]); $before = $beforeQ->fetchAll();
                         $del = $db->prepare('DELETE FROM project_schedule_links WHERE schedule_id=? AND predecessor_uid=? AND successor_uid=?');
                         $del->execute([$newScheduleId,$predUid,$uid]);
-                        if ($del->rowCount() < 1) throw new RuntimeException('Quan hệ predecessor cần gỡ không còn tồn tại.');
+                        if ($del->rowCount() < 1) throw new RuntimeException(qltk_t('Quan hệ predecessor cần gỡ không còn tồn tại.'));
                         $afterQ = $db->prepare('SELECT predecessor_uid,successor_uid,link_type,lag_value FROM project_schedule_links WHERE schedule_id=? AND successor_uid=? ORDER BY predecessor_uid');
                         $afterQ->execute([$newScheduleId,$uid]); $after = $afterQ->fetchAll();
                         $notice = 'Đã gỡ quan hệ trước–sau trong phiên MPP mới.';
@@ -563,15 +564,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $q = $db->prepare('SELECT s.project_id,t.is_summary,t.schedule_id FROM project_schedule_tasks t JOIN project_schedules s ON s.id=t.schedule_id WHERE t.id=?');
                 $q->execute([$taskId]);
                 $taskScope = $q->fetch();
-                if (!$taskScope) throw new RuntimeException('Không tìm thấy đầu việc MPP.');
+                if (!$taskScope) throw new RuntimeException(qltk_t('Không tìm thấy đầu việc MPP.'));
                 $projectId = (int)$taskScope['project_id'];
-                if ((int)$taskScope['is_summary'] === 1) throw new RuntimeException('Chỉ liên kết gói với đầu việc chi tiết, không liên kết vào dòng nhóm WBS.');
-                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException('Chỉ CNDA được phân công mới được quản lý Project này.');
+                if ((int)$taskScope['is_summary'] === 1) throw new RuntimeException(qltk_t('Chỉ liên kết gói với đầu việc chi tiết, không liên kết vào dòng nhóm WBS.'));
+                if (!in_array($projectId, $leadProjectIds, true)) throw new RuntimeException(qltk_t('Chỉ CNDA được phân công mới được quản lý Project này.'));
                 if ($packageIds) {
                     $marks = implode(',', array_fill(0, count($packageIds), '?'));
                     $check = $db->prepare('SELECT COUNT(*) FROM design_release_packages WHERE project_id=? AND id IN ('.$marks.')');
                     $check->execute(array_merge([$projectId], $packageIds));
-                    if ((int)$check->fetchColumn() !== count($packageIds)) throw new RuntimeException('Tất cả gói liên kết phải thuộc cùng dự án với tiến độ MPP.');
+                    if ((int)$check->fetchColumn() !== count($packageIds)) throw new RuntimeException(qltk_t('Tất cả gói liên kết phải thuộc cùng dự án với tiến độ MPP.'));
                 }
                 $db->beginTransaction();
                 $db->prepare('DELETE FROM project_schedule_task_packages WHERE schedule_task_id=?')->execute([$taskId]);
@@ -684,7 +685,7 @@ if (isset($_GET['imported'])) $notice = 'Đã nhập tiến độ MPP. Các liê
 if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong một phiên MPP mới; lịch sử trước đó được giữ nguyên.';
 ?>
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiến độ Project · QLTK</title>
+<html lang="<?=sh(qltk_language())?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=qltk_t('Tiến độ Project · QLTK')?></title>
 <style>
 :root{--blue:#1458a6;--ink:#18304e;--muted:#63758a;--line:#dce4ee;--bg:#f3f6fb}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:14px Arial,sans-serif;color:var(--ink)}header{background:#fff;border-bottom:1px solid var(--line);padding:15px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}main{max-width:1400px;margin:22px auto;padding:0 16px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:15px;box-shadow:0 3px 12px #17375e08}h1{font-size:21px;margin:0 0 4px}h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted)}label{display:block;font-weight:600;margin:10px 0 5px}input,select{width:100%;padding:10px;border:1px solid #cbd6e4;border-radius:8px;background:#fff;color:var(--ink)}button,.btn{display:inline-block;background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-weight:600;text-decoration:none;cursor:pointer}button.secondary,.btn.secondary{background:#eef4fb;color:var(--blue);border:1px solid #d3e1f1}.row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.row>div{flex:1;min-width:190px}.notice{padding:11px 13px;background:#eef6ff;border:1px solid #d2e4fa;border-radius:9px;margin:10px 0}.error{padding:11px 13px;background:#fff0f0;color:#8e2525;border-radius:9px;margin:10px 0}.stats{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.stat{padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fafcff}.tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:9px}table{width:100%;border-collapse:collapse;min-width:950px}th,td{padding:9px 10px;border-bottom:1px solid #edf1f6;text-align:left;vertical-align:top}th{position:sticky;top:0;background:#f6f8fb;z-index:1;color:#52657c;font-size:12px}td{font-size:13px}.small{font-size:12px;color:var(--muted)}.taskname{min-width:290px}.summary{font-weight:700;background:#f9fbfe}.indent{display:inline-block}.tag{display:inline-block;padding:3px 7px;border-radius:6px;background:#f0f4f8;color:#53667c;font-size:11px}.linked{color:#187044;font-weight:600}.linked a{color:#1458a6;text-decoration:none}.linked a:hover{text-decoration:underline}.unlinked{color:#9a6a16}details{margin-top:7px}details summary{cursor:pointer;color:#284766;padding:4px 0}.taskform{display:flex;gap:5px;min-width:290px}.taskform select{min-width:190px;padding:6px}.taskform button{padding:7px 9px;font-size:12px}@media(max-width:650px){header{padding:12px;align-items:flex-start;flex-direction:column}main{margin:12px auto}.card{padding:13px}}
@@ -693,76 +694,76 @@ if (isset($_GET['edited'])) $notice = 'Đã cập nhật tiến độ trong mộ
 <main>
 <?php if($error):?><div class="error"><?=sh($error)?></div><?php endif?>
 <?php if($notice):?><div class="notice"><?=sh($notice)?></div><?php endif?>
-<div class="row" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap"><a class="btn" href="schedule.php?project_id=<?=sh($projectId)?>&amp;schedule_id=<?=sh($scheduleId)?>" aria-current="page">Tiến độ MPP</a><a class="btn secondary" href="project_structure.php?project_id=<?=sh($projectId)?>&amp;schedule_id=<?=sh($scheduleId)?>">Ánh xạ WBS &amp; cấu trúc</a></div>
-<section class="card"><h2>1. Tạo tiến độ trực tiếp trong QLTK</h2>
-<p class="muted">Không cần Microsoft Project. Tạo khung tiến độ, sau đó thêm các nhóm WBS và đầu việc, khai báo thời gian, thời lượng, quan hệ trước–sau và tiến độ ngay trong QLTK.</p>
+<div class="row" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap"><a class="btn" href="schedule.php?project_id=<?=sh($projectId)?>&amp;schedule_id=<?=sh($scheduleId)?>" aria-current="page" ><?=qltk_t('Tiến độ MPP')?></a><a class="btn secondary" href="project_structure.php?project_id=<?=sh($projectId)?>&amp;schedule_id=<?=sh($scheduleId)?>" ><?=qltk_t('Ánh xạ WBS &amp; cấu trúc')?></a></div>
+<section class="card"><h2><?=qltk_t('1. Tạo tiến độ trực tiếp trong QLTK')?></h2>
+<p class="muted"><?=qltk_t('Không cần Microsoft Project. Tạo khung tiến độ, sau đó thêm các nhóm WBS và đầu việc, khai báo thời gian, thời lượng, quan hệ trước–sau và tiến độ ngay trong QLTK.')?></p>
 <?php if($canManageProject):?>
 <form method="post"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="create_native_schedule">
-<div class="row"><div><label>Dự án QLTK</label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
-<div><label>Tên tiến độ</label><input name="schedule_title" maxlength="255" required placeholder="Ví dụ: Tiến độ tổng thể thiết kế"></div>
-<div><label>Ngày bắt đầu</label><input type="date" name="source_start"></div><div><label>Ngày kết thúc dự kiến</label><input type="date" name="source_finish"></div>
-<div style="flex:0 0 auto"><button type="submit">Tạo tiến độ QLTK</button></div></div></form>
-<?php else:?><p class="muted">Chỉ CNDA được phân công dự án mới có quyền tạo hoặc điều chỉnh tiến độ.</p><?php endif?>
+<div class="row"><div><label><?=qltk_t('Dự án QLTK')?></label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
+<div><label><?=qltk_t('Tên tiến độ')?></label><input name="schedule_title" maxlength="255" required placeholder="<?=htmlspecialchars(qltk_t('Ví dụ: Tiến độ tổng thể thiết kế'),ENT_QUOTES,'UTF-8')?>"></div>
+<div><label><?=qltk_t('Ngày bắt đầu')?></label><input type="date" name="source_start"></div><div><label><?=qltk_t('Ngày kết thúc dự kiến')?></label><input type="date" name="source_finish"></div>
+<div style="flex:0 0 auto"><button type="submit"><?=qltk_t('Tạo tiến độ QLTK')?></button></div></div></form>
+<?php else:?><p class="muted"><?=qltk_t('Chỉ CNDA được phân công dự án mới có quyền tạo hoặc điều chỉnh tiến độ.')?></p><?php endif?>
 </section>
-<section class="card"><h2>2. Nhập tiến độ từ Microsoft Project (tùy chọn)</h2><p class="muted">Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.</p>
+<section class="card"><h2><?=qltk_t('2. Nhập tiến độ từ Microsoft Project (tùy chọn)')?></h2><p class="muted"><?=qltk_t('Nếu đã có file Microsoft Project, bạn vẫn có thể nhập XML để tiếp tục sử dụng dữ liệu hiện hữu. Đây là phương án chuyển đổi tùy chọn, không bắt buộc. QLTK lưu các đầu việc, WBS, ngày kế hoạch và quan hệ predecessor; không tự coi phần trăm hoàn thành trong file là tiến độ thực tế.')?></p>
 <?php if($canManageProject):?>
 <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="import_schedule">
-<div class="row"><div><label>Dự án QLTK</label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><div><label>File tiến độ XML</label><input type="file" name="schedule_xml" accept=".xml,text/xml,application/xml" required></div><div style="flex:0 0 auto"><button type="submit">Nhập tiến độ</button></div></div>
+<div class="row"><div><label>Dự án QLTK</label><select name="project_id" required><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><div><label><?=qltk_t('File tiến độ XML')?></label><input type="file" name="schedule_xml" accept=".xml,text/xml,application/xml" required></div><div style="flex:0 0 auto"><button type="submit"><?=qltk_t('Nhập tiến độ')?></button></div></div>
 </form>
-<?php else:?><p class="muted">Tài khoản hiện tại có quyền xem.</p><?php endif?>
+<?php else:?><p class="muted"><?=qltk_t('Tài khoản hiện tại có quyền xem.')?></p><?php endif?>
 </section>
-<section class="card"><h2>3. Danh sách phiên bản tiến độ</h2>
-<form method="get" class="row"><div><label>Chọn dự án</label><select name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
-<?php if($schedules):?><div><label>Phiên bản tiến độ</label><select name="schedule_id" onchange="this.form.submit()"><?php foreach($schedules as $s):?><option value="<?=sh($s['id'])?>" <?=$scheduleId===(int)$s['id']?'selected':''?>><?=sh(date('d/m/Y H:i',strtotime($s['imported_at'])).' · '.$s['source_filename'])?></option><?php endforeach?></select></div><?php endif?></form>
-<?php if(!$project):?><p class="muted">Chưa có dự án. Hãy tạo dự án trước.</p>
-<?php elseif(!$schedule):?><p class="muted">Dự án này chưa có phiên bản tiến độ nào.</p>
+<section class="card"><h2><?=qltk_t('3. Danh sách phiên bản tiến độ')?></h2>
+<form method="get" class="row"><div><label><?=qltk_t('Chọn dự án')?></label><select name="project_id" onchange="this.form.submit()"><?php foreach($projects as $p):?><option value="<?=sh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=sh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div>
+<?php if($schedules):?><div><label><?=qltk_t('Phiên bản tiến độ')?></label><select name="schedule_id" onchange="this.form.submit()"><?php foreach($schedules as $s):?><option value="<?=sh($s['id'])?>" <?=$scheduleId===(int)$s['id']?'selected':''?>><?=sh(date('d/m/Y H:i',strtotime($s['imported_at'])).' · '.$s['source_filename'])?></option><?php endforeach?></select></div><?php endif?></form>
+<?php if(!$project):?><p class="muted"><?=qltk_t('Chưa có dự án. Hãy tạo dự án trước.')?></p>
+<?php elseif(!$schedule):?><p class="muted"><?=qltk_t('Dự án này chưa có phiên bản tiến độ nào.')?></p>
 <?php else:?>
-<div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> đầu việc / dòng WBS</div><div class="stat"><b><?=sh($schedule['link_count'])?></b> quan hệ trước–sau<?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
-<p class="small">Nguồn: <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · Tạo / nhập lúc <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?>.</p>
-<div class="notice"><b>Báo cáo cảnh báo tiến độ · lần nhập MPP đang xem</b><div class="stats"><div class="stat"><b><?=count($lateTasks)?></b> đầu việc quá hạn, MPP ghi nhận chưa hoàn thành</div><div class="stat"><b><?=count($upcomingTasks)?></b> đầu việc đến hạn trong 14 ngày</div><div class="stat"><b><?=count($unlinkedTasks)?></b> đầu việc chi tiết chưa gắn gói phát hành</div><div class="stat"><b><?=$actualReportedTasks?></b> đầu việc đã có tiến độ thực tế</div></div>
-<div class="small">Cảnh báo quá hạn ưu tiên % thực tế đã cập nhật; nếu chưa có, tạm dùng % từ file MPP và cần xác nhận. “Chưa gắn gói” là tín hiệu rà soát, không tự kết luận thiếu hồ sơ.</div>
-<?php if($lateTasks):?><details open><summary><b>Đầu việc quá hạn</b></summary><?php foreach($lateTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — hạn <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
-<?php if($upcomingTasks):?><details><summary><b>Đầu việc sắp đến hạn</b></summary><?php foreach($upcomingTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — hạn <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
-<?php if($unlinkedTasks):?><details><summary><b>Đầu việc chưa gắn gói phát hành (rà soát)</b></summary><?php foreach($unlinkedTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a> — <?=sh($a['finish_at']?date('d/m/Y',strtotime($a['finish_at'])):'chưa có hạn')?></div><?php endforeach?></details><?php endif?><?php if($actualMissingTasks):?><details><summary><b>Chưa cập nhật tiến độ thực tế (<?=count($actualMissingTasks)?>)</b></summary><?php foreach($actualMissingTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a></div><?php endforeach?></details><?php endif?></div>
-<?php if($scheduleDiff):?><div class="notice"><b>So sánh với lần nhập trước:</b> <?=sh($scheduleDiff['previous'])?><div class="stats"><div class="stat"><b><?=sh($scheduleDiff['added'])?></b> đầu việc mới</div><div class="stat"><b><?=sh($scheduleDiff['changed'])?></b> đầu việc thay đổi</div><div class="stat"><b><?=sh($scheduleDiff['removed'])?></b> đầu việc không còn trong bản mới</div></div><span class="small">Đây là đối chiếu theo UID của Microsoft Project. QLTK vẫn giữ nguyên các phiên bản MPP cũ và không tự xóa cấu trúc/hồ sơ đã xác nhận.</span></div><?php endif?>
+<div class="stats"><div class="stat"><b><?=sh($schedule['task_count'])?></b> <?=qltk_t('đầu việc / dòng WBS')?></div><div class="stat"><b><?=sh($schedule['link_count'])?></b> <?=qltk_t('quan hệ trước–sau')?><?php if($linkTypeCounts):?><div class="small"><?php foreach($linkTypeCounts as $lt):?><?=sh($lt['total'].' '.$lt['link_type'])?> · <?php endforeach?></div><?php endif?></div><div class="stat"><b><?=sh($schedule['source_start']?date('d/m/Y',strtotime($schedule['source_start'])):'—')?></b> → <b><?=sh($schedule['source_finish']?date('d/m/Y',strtotime($schedule['source_finish'])):'—')?></b></div></div>
+<p class="small"><?=qltk_t('Nguồn:')?> <?=sh($schedule['source_title'] ?: $schedule['source_filename'])?> · <?=qltk_t('Tạo / nhập lúc')?> <?=sh(date('d/m/Y H:i',strtotime($schedule['imported_at'])))?>.</p>
+<div class="notice"><b><?=qltk_t('Báo cáo cảnh báo tiến độ · lần nhập MPP đang xem')?></b><div class="stats"><div class="stat"><b><?=count($lateTasks)?></b> <?=qltk_t('đầu việc quá hạn, MPP ghi nhận chưa hoàn thành')?></div><div class="stat"><b><?=count($upcomingTasks)?></b> <?=qltk_t('đầu việc đến hạn trong 14 ngày')?></div><div class="stat"><b><?=count($unlinkedTasks)?></b> <?=qltk_t('đầu việc chi tiết chưa gắn gói phát hành')?></div><div class="stat"><b><?=$actualReportedTasks?></b> <?=qltk_t('đầu việc đã có tiến độ thực tế')?></div></div>
+<div class="small"><?=qltk_t('Cảnh báo quá hạn ưu tiên % thực tế đã cập nhật; nếu chưa có, tạm dùng % từ file MPP và cần xác nhận. “Chưa gắn gói” là tín hiệu rà soát, không tự kết luận thiếu hồ sơ.')?></div>
+<?php if($lateTasks):?><details open><summary><b><?=qltk_t('Đầu việc quá hạn')?></b></summary><?php foreach($lateTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — <?=qltk_t('Hạn:')?> <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
+<?php if($upcomingTasks):?><details><summary><b><?=qltk_t('Đầu việc sắp đến hạn')?></b></summary><?php foreach($upcomingTasks as $a):?><div class="small"><?=sh($a['outline_number'].' · '.$a['task_name'])?> — hạn <?=sh(date('d/m/Y',strtotime($a['finish_at'])))?> · <?=sh(number_format((float)$a['percent_complete'],0))?>%</div><?php endforeach?></details><?php endif?>
+<?php if($unlinkedTasks):?><details><summary><b><?=qltk_t('Đầu việc chưa gắn gói phát hành (rà soát)')?></b></summary><?php foreach($unlinkedTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a> — <?=sh($a['finish_at']?date('d/m/Y',strtotime($a['finish_at'])):qltk_t('chưa có hạn'))?></div><?php endforeach?></details><?php endif?><?php if($actualMissingTasks):?><details><summary><b><?=qltk_t('Chưa cập nhật tiến độ thực tế')?> (<?=count($actualMissingTasks)?>)</b></summary><?php foreach($actualMissingTasks as $a):?><div class="small"><a href="#task-<?=sh($a['id'])?>"><?=sh($a['outline_number'].' · '.$a['task_name'])?></a></div><?php endforeach?></details><?php endif?></div>
+<?php if($scheduleDiff):?><div class="notice"><b><?=qltk_t('So sánh với lần nhập trước:')?></b> <?=sh($scheduleDiff['previous'])?><div class="stats"><div class="stat"><b><?=sh($scheduleDiff['added'])?></b> <?=qltk_t('đầu việc mới')?></div><div class="stat"><b><?=sh($scheduleDiff['changed'])?></b> <?=qltk_t('đầu việc thay đổi')?></div><div class="stat"><b><?=sh($scheduleDiff['removed'])?></b> <?=qltk_t('đầu việc không còn trong bản mới')?></div></div><span class="small"><?=qltk_t('Đây là đối chiếu theo UID của Microsoft Project. QLTK vẫn giữ nguyên các phiên bản MPP cũ và không tự xóa cấu trúc/hồ sơ đã xác nhận.')?></span></div><?php endif?>
 
 <?php if($canEditSchedule && $schedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
-<div class="notice"><b>Chỉnh sửa trực tiếp trong QLTK</b><div class="small">Mỗi lần lưu sẽ tạo một phiên MPP mới; phiên cũ không bị ghi đè. UID, ánh xạ WBS và liên kết gói phát hành được kế thừa.</div>
+<div class="notice"><b><?=qltk_t('Chỉnh sửa trực tiếp trong QLTK')?></b><div class="small"><?=qltk_t('Mỗi lần lưu sẽ tạo một phiên MPP mới; phiên cũ không bị ghi đè. UID, ánh xạ WBS và liên kết gói phát hành được kế thừa.')?></div>
 <form method="post" class="row" style="margin-top:10px;align-items:end">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>">
-<div style="flex:2"><label>Tên đầu việc mới</label><input name="task_name" maxlength="500" required placeholder="Ví dụ: Triển khai bản vẽ mặt bằng tầng 1"></div>
-<div><label>WBS cha</label><select name="parent_task_id"><option value="0">Đầu việc cấp cao nhất</option><?php foreach($tasks as $pt):if(empty($taskPackages[(int)$pt['id']]) && empty($pt['document_id'])):?><option value="<?=sh($pt['id'])?>"><?=sh($pt['outline_number'].' · '.$pt['task_name'])?><?=((int)$pt['is_summary']===1?' · Nhóm':' · Chuyển thành nhóm khi thêm con')?></option><?php endif;endforeach?></select></div>
-<div><label>Bắt đầu</label><input type="datetime-local" name="start_at"></div><div><label>Kết thúc</label><input type="datetime-local" name="finish_at"></div>
-<div><label>Thời lượng (ngày lịch)</label><input type="number" name="duration_days" min="0" max="36500" step="0.01" placeholder="Ví dụ: 10"></div><div><label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="0"></div>
-<div style="flex:0 0 auto"><button type="submit">+ Thêm đầu việc</button></div>
+<div style="flex:2"><label><?=qltk_t('Tên đầu việc mới')?></label><input name="task_name" maxlength="500" required placeholder="<?=htmlspecialchars(qltk_t('Ví dụ: Triển khai bản vẽ mặt bằng tầng 1'),ENT_QUOTES,'UTF-8')?>"></div>
+<div><label><?=qltk_t('WBS cha')?></label><select name="parent_task_id"><option value="0"><?=qltk_t('Đầu việc cấp cao nhất')?></option><?php foreach($tasks as $pt):if(empty($taskPackages[(int)$pt['id']]) && empty($pt['document_id'])):?><option value="<?=sh($pt['id'])?>"><?=sh($pt['outline_number'].' · '.$pt['task_name'])?><?=((int)$pt['is_summary']===1?' · Nhóm':' · Chuyển thành nhóm khi thêm con')?></option><?php endif;endforeach?></select></div>
+<div><label><?=qltk_t('Bắt đầu')?></label><input type="datetime-local" name="start_at"></div><div><label><?=qltk_t('Kết thúc')?></label><input type="datetime-local" name="finish_at"></div>
+<div><label><?=qltk_t('Thời lượng (ngày lịch)')?></label><input type="number" name="duration_days" min="0" max="36500" step="0.01" placeholder="Ví dụ: 10"></div><div><label><?=qltk_t('MPP (%)')?></label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="0"></div>
+<div style="flex:0 0 auto"><button type="submit"><?=qltk_t('+ Thêm đầu việc')?></button></div>
 </form></div>
 <?php endif?>
-<div class="tablewrap"><table><thead><tr><th>WBS</th><th>Đầu việc / giai đoạn / bộ môn</th><th>Kế hoạch</th><th>MPP nhập (%)</th><th>Thực tế (%)</th><th>Quan hệ predecessor</th><th>Gói phát hành thiết kế liên kết</th></tr></thead><tbody>
-<?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag">Nhóm</span><?php endif?>
+<div class="tablewrap"><table><thead><tr><th>WBS</th><th><?=qltk_t('Đầu việc / giai đoạn / bộ môn')?></th><th><?=qltk_t('Kế hoạch')?></th><th><?=qltk_t('MPP nhập (%)')?></th><th><?=qltk_t('Thực tế (%)')?></th><th><?=qltk_t('Quan hệ predecessor')?></th><th><?=qltk_t('Gói phát hành thiết kế liên kết')?></th></tr></thead><tbody>
+<?php foreach($tasks as $t):?><tr id="task-<?=sh($t['id'])?>" class="<?=$t['is_summary']?'summary':''?>"><td><?=sh($t['outline_number'])?></td><td class="taskname"><span class="indent" style="width:<?=min(8,(int)$t['outline_level'])*15?>px"></span><?=sh($t['task_name'])?><?php if($t['is_summary']):?> <span class="tag"><?=qltk_t('Nhóm')?></span><?php endif?>
 <?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?>
-<details><summary>Sửa đầu việc</summary><form method="post" style="min-width:250px">
+<details><summary><?=qltk_t('Sửa đầu việc')?></summary><form method="post" style="min-width:250px">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="edit_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>">
-<label>Tên đầu việc</label><input name="task_name" maxlength="500" required value="<?=sh($t['task_name'])?>">
-<label>Bắt đầu</label><input type="datetime-local" name="start_at" value="<?=sh($t['start_at']?date('Y-m-d\TH:i',strtotime($t['start_at'])):'')?>">
-<label>Kết thúc</label><input type="datetime-local" name="finish_at" value="<?=sh($t['finish_at']?date('Y-m-d\TH:i',strtotime($t['finish_at'])):'')?>">
-<label>Thời lượng (ngày lịch)</label><input type="number" name="duration_days" min="0" max="36500" step="0.01" value="<?=sh(schedule_duration_days($t['start_at'],$t['finish_at']))?>">
+<label><?=qltk_t('Tên đầu việc')?></label><input name="task_name" maxlength="500" required value="<?=sh($t['task_name'])?>">
+<label><?=qltk_t('Bắt đầu')?></label><input type="datetime-local" name="start_at" value="<?=sh($t['start_at']?date('Y-m-d\TH:i',strtotime($t['start_at'])):'')?>">
+<label><?=qltk_t('Kết thúc')?></label><input type="datetime-local" name="finish_at" value="<?=sh($t['finish_at']?date('Y-m-d\TH:i',strtotime($t['finish_at'])):'')?>">
+<label><?=qltk_t('Thời lượng (ngày lịch)')?></label><input type="number" name="duration_days" min="0" max="36500" step="0.01" value="<?=sh(schedule_duration_days($t['start_at'],$t['finish_at']))?>">
 <label>MPP (%)</label><input type="number" name="percent_complete" min="0" max="100" step="0.01" value="<?=sh($t['percent_complete'])?>">
-<label>Lý do điều chỉnh</label><textarea name="change_reason" rows="2" maxlength="2000" required style="width:100%;padding:9px;border:1px solid #cbd6e4;border-radius:8px" placeholder="Ví dụ: Chậm thanh toán nên phải điều chỉnh tiến độ..."></textarea>
-<button type="submit">Lưu phiên mới</button></form></details>
-<form method="post" onsubmit="return confirm('Xóa đầu việc này trong phiên MPP mới? Quan hệ predecessor/successor của nó cũng bị gỡ trong phiên mới; các phiên bản cũ vẫn được giữ.');" style="margin-top:6px">
+<label><?=qltk_t('Lý do điều chỉnh')?></label><textarea name="change_reason" rows="2" maxlength="2000" required style="width:100%;padding:9px;border:1px solid #cbd6e4;border-radius:8px" placeholder="<?=htmlspecialchars(qltk_t('Ví dụ: Chậm thanh toán nên phải điều chỉnh tiến độ...'),ENT_QUOTES,'UTF-8')?>"></textarea>
+<button type="submit"><?=qltk_t('Lưu phiên mới')?></button></form></details>
+<form method="post" onsubmit="return confirm(<?=json_encode(qltk_t('Xóa đầu việc này trong phiên MPP mới? Quan hệ predecessor/successor của nó cũng bị gỡ trong phiên mới; các phiên bản cũ vẫn được giữ.'))?>);" style="margin-top:6px">
 <input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="delete_task"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>">
-<button type="submit" class="secondary">Xóa đầu việc</button></form>
-<?php $taskLogs=$changeLogsByUid[(string)$t['external_uid']]??[];if($taskLogs):?><details><summary>Lịch sử điều chỉnh (<?=count($taskLogs)?>)</summary><?php foreach($taskLogs as $log):?><div class="small" style="padding:5px 0;border-top:1px solid #edf1f6"><b><?=sh(date('d/m/Y H:i',strtotime($log['changed_at'])))?></b> — <?=sh($log['change_reason'])?><div>Trước: <?=sh($log['before_json'])?></div><div>Sau: <?=sh($log['after_json'])?></div></div><?php endforeach?></details><?php endif?>
-<?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y H:i',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y H:i',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?=sh(number_format((float)$t['percent_complete'],0))?>%</td><td><?php if($t['actual_percent_complete'] !== null):?><b><?=sh(number_format((float)$t['actual_percent_complete'],0))?>%</b><div class="small">Chốt <?=sh($t['actual_progress_at']?date('d/m/Y',strtotime($t['actual_progress_at'])):'—')?></div><?php else:?><span class="small">Chưa cập nhật</span><?php endif?><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0) && (int)$t['is_summary']===0):?><details><summary>Cập nhật thực tế</summary><form method="post" style="min-width:190px"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="update_actual_progress"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><label>Hoàn thành thực tế (%)</label><input type="number" name="actual_percent_complete" min="0" max="100" step="0.01" required value="<?=sh($t['actual_percent_complete'] !== null ? $t['actual_percent_complete'] : $t['percent_complete'])?>"><label>Ngày chốt</label><input type="date" name="actual_progress_at" required value="<?=sh($t['actual_progress_at'] ?: date('Y-m-d'))?>"><label>Lý do / ghi chú</label><textarea name="change_reason" rows="2" maxlength="2000" required style="width:100%;padding:8px;border:1px solid #cbd6e4;border-radius:8px" placeholder="Ví dụ: Đã hoàn thành hồ sơ TKCS bộ môn kiến trúc..."></textarea><button type="submit">Lưu tiến độ thực tế</button></form></details><?php endif?></td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_name']??$ln['predecessor_uid'])?> <span class="tag"><?=sh($ln['link_type'])?></span><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?><form method="post" style="display:inline" onsubmit="return confirm('Gỡ quan hệ predecessor này trong phiên MPP mới?')"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="remove_predecessor"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><input type="hidden" name="predecessor_uid" value="<?=sh($ln['predecessor_uid'])?>"><input type="hidden" name="change_reason" value="Gỡ quan hệ predecessor theo rà soát tiến độ"><button type="submit" class="secondary" style="padding:3px 6px;font-size:11px">Gỡ</button></form><?php endif?></div><?php endforeach;endif?><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0) && (int)$t['is_summary']===0):?><details><summary>Thêm / sửa predecessor</summary><form method="post" style="min-width:220px"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_predecessor"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><label>Công việc tiền nhiệm</label><select name="predecessor_uid" required><option value="">Chọn công việc</option><?php foreach($tasks as $candidate):if((int)$candidate['is_summary']===0 && (string)$candidate['external_uid']!==(string)$t['external_uid']):?><option value="<?=sh($candidate['external_uid'])?>"><?=sh($candidate['outline_number'].' · '.$candidate['task_name'])?></option><?php endif;endforeach?></select><label>Loại quan hệ</label><select name="link_type"><option value="FS">FS · Kết thúc – Bắt đầu</option><option value="SS">SS · Bắt đầu – Bắt đầu</option><option value="FF">FF · Kết thúc – Kết thúc</option><option value="SF">SF · Bắt đầu – Kết thúc</option></select><label>Lý do điều chỉnh</label><input name="change_reason" maxlength="2000" required placeholder="Ví dụ: Điều chỉnh trình tự triển khai"><button type="submit">Lưu quan hệ</button></form></details><?php endif?></td><td>
+<button type="submit" class="secondary"><?=qltk_t('Xóa đầu việc')?></button></form>
+<?php $taskLogs=$changeLogsByUid[(string)$t['external_uid']]??[];if($taskLogs):?><details><summary><?=qltk_t('Lịch sử điều chỉnh')?> (<?=count($taskLogs)?>)</summary><?php foreach($taskLogs as $log):?><div class="small" style="padding:5px 0;border-top:1px solid #edf1f6"><b><?=sh(date('d/m/Y H:i',strtotime($log['changed_at'])))?></b> — <?=sh($log['change_reason'])?><div><?=qltk_t('Trước:')?> <?=sh($log['before_json'])?></div><div><?=qltk_t('Sau:')?> <?=sh($log['after_json'])?></div></div><?php endforeach?></details><?php endif?>
+<?php endif?></td><td><?=sh($t['start_at']?date('d/m/Y H:i',strtotime($t['start_at'])):'—')?> – <?=sh($t['finish_at']?date('d/m/Y H:i',strtotime($t['finish_at'])):'—')?><div class="small"><?=sh($t['duration_text'])?></div></td><td><?=sh(number_format((float)$t['percent_complete'],0))?>%</td><td><?php if($t['actual_percent_complete'] !== null):?><b><?=sh(number_format((float)$t['actual_percent_complete'],0))?>%</b><div class="small"><?=qltk_t('Chốt')?> <?=sh($t['actual_progress_at']?date('d/m/Y',strtotime($t['actual_progress_at'])):'—')?></div><?php else:?><span class="small"><?=qltk_t('Chưa cập nhật')?></span><?php endif?><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0) && (int)$t['is_summary']===0):?><details><summary><?=qltk_t('Cập nhật thực tế')?></summary><form method="post" style="min-width:190px"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="update_actual_progress"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><label><?=qltk_t('Hoàn thành thực tế (%)')?></label><input type="number" name="actual_percent_complete" min="0" max="100" step="0.01" required value="<?=sh($t['actual_percent_complete'] !== null ? $t['actual_percent_complete'] : $t['percent_complete'])?>"><label><?=qltk_t('Ngày chốt')?></label><input type="date" name="actual_progress_at" required value="<?=sh($t['actual_progress_at'] ?: date('Y-m-d'))?>"><label><?=qltk_t('Lý do / ghi chú')?></label><textarea name="change_reason" rows="2" maxlength="2000" required style="width:100%;padding:8px;border:1px solid #cbd6e4;border-radius:8px" placeholder="<?=htmlspecialchars(qltk_t('Ví dụ: Đã hoàn thành hồ sơ TKCS bộ môn kiến trúc...'),ENT_QUOTES,'UTF-8')?>"></textarea><button type="submit"><?=qltk_t('Lưu tiến độ thực tế')?></button></form></details><?php endif?></td><td><?php $preds=$linksBySuccessor[$t['external_uid']]??[];if(!$preds):?><span class="small">—</span><?php else:foreach($preds as $ln):?><div class="small"><?=sh($ln['predecessor_name']??$ln['predecessor_uid'])?> <span class="tag"><?=sh($ln['link_type'])?></span><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0)):?><form method="post" style="display:inline" onsubmit="return confirm(<?=json_encode(qltk_t('Gỡ quan hệ predecessor này trong phiên MPP mới?'))?>)"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="remove_predecessor"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><input type="hidden" name="predecessor_uid" value="<?=sh($ln['predecessor_uid'])?>"><input type="hidden" name="change_reason" value="Gỡ quan hệ predecessor theo rà soát tiến độ"><button type="submit" class="secondary" style="padding:3px 6px;font-size:11px"><?=qltk_t('Gỡ')?></button></form><?php endif?></div><?php endforeach;endif?><?php if($canEditSchedule && (int)$schedule['id']===(int)($schedules[0]['id']??0) && (int)$t['is_summary']===0):?><details><summary><?=qltk_t('Thêm / sửa predecessor')?></summary><form method="post" style="min-width:220px"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="add_predecessor"><input type="hidden" name="project_id" value="<?=sh($projectId)?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><label><?=qltk_t('Công việc tiền nhiệm')?></label><select name="predecessor_uid" required><option value=""><?=qltk_t('Chọn công việc')?></option><?php foreach($tasks as $candidate):if((int)$candidate['is_summary']===0 && (string)$candidate['external_uid']!==(string)$t['external_uid']):?><option value="<?=sh($candidate['external_uid'])?>"><?=sh($candidate['outline_number'].' · '.$candidate['task_name'])?></option><?php endif;endforeach?></select><label><?=qltk_t('Loại quan hệ')?></label><select name="link_type"><option value="FS">FS · <?=qltk_t('Kết thúc – Bắt đầu')?></option><option value="SS">SS · <?=qltk_t('Bắt đầu – Bắt đầu')?></option><option value="FF">FF · <?=qltk_t('Kết thúc – Kết thúc')?></option><option value="SF">SF · <?=qltk_t('Bắt đầu – Kết thúc')?></option></select><label><?=qltk_t('Lý do điều chỉnh')?></label><input name="change_reason" maxlength="2000" required placeholder="<?=htmlspecialchars(qltk_t('Ví dụ: Điều chỉnh trình tự triển khai'),ENT_QUOTES,'UTF-8')?>"><button type="submit"><?=qltk_t('Lưu quan hệ')?></button></form></details><?php endif?></td><td>
 <?php $linkedPackages=$taskPackages[(int)$t['id']]??[];?>
-<?php if($t['is_summary']):?><span class="small">Nhóm tiến độ</span>
+<?php if($t['is_summary']):?><span class="small"><?=qltk_t('Nhóm tiến độ')?></span>
 <?php else:?>
-<?php if($linkedPackages):foreach($linkedPackages as $lp):?><div class="linked"><a href="release_packages.php?project_id=<?=sh($projectId)?>&package_id=<?=sh($lp['package_id'])?>"><?=sh($lp['package_code'].' · '.$lp['title'])?></a> <span class="tag"><?=sh($lp['status'])?></span></div><?php endforeach;else:?><span class="unlinked">Chưa liên kết gói</span><?php endif?>
-<?php if($canManageProject):?><form class="taskform" method="post"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="link_packages"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><select name="package_ids[]" multiple size="3" title="Có thể liên kết nhiều gói"><?php foreach($releasePackages as $rp):?><option value="<?=sh($rp['id'])?>" <?php foreach($linkedPackages as $lp){if((int)$lp['package_id']===(int)$rp['id']){echo 'selected';break;}}?>><?=sh($rp['package_code'].' · '.$rp['title'].' · '.$rp['status'])?></option><?php endforeach?></select><button type="submit">Lưu gói</button></form><div class="small muted">Có thể chọn nhiều gói; giữ Ctrl để chọn nhiều. Lưu danh sách mới sẽ thay thế liên kết hiện tại.</div><?php endif?>
+<?php if($linkedPackages):foreach($linkedPackages as $lp):?><div class="linked"><a href="release_packages.php?project_id=<?=sh($projectId)?>&package_id=<?=sh($lp['package_id'])?>"><?=sh($lp['package_code'].' · '.$lp['title'])?></a> <span class="tag"><?=sh($lp['status'])?></span></div><?php endforeach;else:?><span class="unlinked"><?=qltk_t('Chưa liên kết gói')?></span><?php endif?>
+<?php if($canManageProject):?><form class="taskform" method="post"><input type="hidden" name="csrf" value="<?=sh(schedule_csrf())?>"><input type="hidden" name="action" value="link_packages"><input type="hidden" name="task_id" value="<?=sh($t['id'])?>"><input type="hidden" name="schedule_id" value="<?=sh($scheduleId)?>"><select name="package_ids[]" multiple size="3" title="Có thể liên kết nhiều gói"><?php foreach($releasePackages as $rp):?><option value="<?=sh($rp['id'])?>" <?php foreach($linkedPackages as $lp){if((int)$lp['package_id']===(int)$rp['id']){echo 'selected';break;}}?>><?=sh($rp['package_code'].' · '.$rp['title'].' · '.$rp['status'])?></option><?php endforeach?></select><button type="submit"><?=qltk_t('Lưu gói')?></button></form><div class="small muted"><?=qltk_t('Có thể chọn nhiều gói; giữ Ctrl để chọn nhiều. Lưu danh sách mới sẽ thay thế liên kết hiện tại.')?></div><?php endif?>
 <?php endif?>
 </td></tr><?php endforeach?>
 </tbody></table></div>
-<p class="small">MPP liên kết ở cấp gói phát hành, không liên kết trực tiếp từng bản vẽ. Nhấn mã/tên gói để mở trang chi tiết; một đầu việc có thể gắn nhiều gói và một gói có thể gắn nhiều đầu việc.</p>
+<p class="small"><?=qltk_t('MPP liên kết ở cấp gói phát hành, không liên kết trực tiếp từng bản vẽ. Nhấn mã/tên gói để mở trang chi tiết; một đầu việc có thể gắn nhiều gói và một gói có thể gắn nhiều đầu việc.')?></p>
 <?php endif?></section>
 </main>
 <script>

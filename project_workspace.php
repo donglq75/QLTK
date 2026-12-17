@@ -4,12 +4,12 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
 $roles=qltk_nav_roles($db);
-if(!$roles['admin']&&!$roles['project_lead']){http_response_code(403);exit('Chỉ Chủ nhiệm được phân công Project hoặc Admin hệ thống được xem trang này.');}
+if(!$roles['admin']&&!$roles['project_lead']){http_response_code(403);exit(qltk_t('Chỉ Chủ nhiệm được phân công Project hoặc Admin hệ thống được xem trang này.'));}
 if($roles['admin']){
  $q=$db->query("SELECT p.id,p.code,p.name,p.project_type,p.status,
   (SELECT s.imported_at FROM project_schedules s WHERE s.project_id=p.id ORDER BY s.imported_at DESC,s.id DESC LIMIT 1) latest_import,
@@ -30,7 +30,7 @@ if($roles['admin']){
  $q->execute([(int)$_SESSION['uid']]);$projects=$q->fetchAll();
 }
 function pwh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
-?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project của tôi · QLTK</title>
+?><!doctype html><html lang="<?= qltk_language()==="zh"?"zh-CN":qltk_language() ?>"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=qltk_t('Project của tôi · QLTK')?></title>
 <style>
 :root{--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb;--blue:#1556a2}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}
@@ -56,7 +56,7 @@ main{max-width:1200px;margin:24px auto;padding:0 16px}h1{margin:0 0 8px}.muted{c
 <div class="stat"><strong><?=number_format((int)$p['stage_count'])?></strong><span><?= pwh(qltk_t('Giai đoạn')) ?></span></div>
 <div class="stat"><strong><?=number_format((int)$p['discipline_count'])?></strong><span><?= pwh(qltk_t('Bộ môn')) ?></span></div>
 </div>
-<p class="muted">Lần nhập MPP gần nhất: <b><?=!empty($p['latest_import'])?pwh(date('d/m/Y H:i',strtotime($p['latest_import']))):'Chưa nhập'?></b></p>
+<p class="muted"><?=qltk_t('Lần nhập MPP gần nhất:')?> <b><?=!empty($p['latest_import'])?pwh(date('d/m/Y H:i',strtotime($p['latest_import']))):'Chưa nhập'?></b></p>
 <div class="actions"><a class="btn" href="schedule.php?project_id=<?=pwh($p['id'])?>"><?= pwh(qltk_t('Tiến độ MPP')) ?></a><a class="btn secondary" href="project_structure.php?project_id=<?=pwh($p['id'])?>"><?= pwh(qltk_t('Cấu trúc WBS')) ?></a></div>
 </section><?php endforeach?>
 </div><?php else:?><div class="empty"><?= pwh(qltk_t('Tài khoản chưa được phân công làm Chủ nhiệm dự án nào.')) ?></div><?php endif?>
