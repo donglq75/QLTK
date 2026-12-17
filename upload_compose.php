@@ -409,7 +409,7 @@ if($requestedUpdateIds){
  $uq->execute(array_merge($requestedUpdateIds,[$projectId]));$updateDocuments=$uq->fetchAll();
  $valid=count($updateDocuments)===count($requestedUpdateIds);
  if($valid){$first=$updateDocuments[0];foreach($updateDocuments as $ud){if(!uc_can_project($db,$userId,$isAdmin,(int)$ud['project_id'],(int)$ud['discipline_id'])){$valid=false;break;}foreach(['project_area_id','project_building_id','project_stage_id','discipline_id','project_consultant_id','project_contract_package_id','project_contractor_id'] as $k){if((int)($ud[$k]??0)!==(int)($first[$k]??0)){$valid=false;break 2;}}}}
- if(!$valid){$updateDocuments=[];$updateDocumentId=0;$requestedUpdateIds=[];$error='Các bản vẽ phải còn CURRENT, thuộc cùng Project và cùng phạm vi khu vực/công trình/giai đoạn/bộ môn/TVTK (hoặc gói thầu/nhà thầu), đồng thời bạn phải được phân công bộ môn.';}
+ if(!$valid){$updateDocuments=[];$updateDocumentId=0;$requestedUpdateIds=[];$error=qltk_t('Các bản vẽ phải còn CURRENT, thuộc cùng Project và cùng phạm vi khu vực/công trình/giai đoạn/bộ môn/TVTK (hoặc gói thầu/nhà thầu), đồng thời bạn phải được phân công bộ môn.');}
  else{$updateDocument=$updateDocuments[0];$updateDocumentId=(int)$updateDocument['id'];$projectId=(int)$updateDocument['project_id'];}
 }
 if($projectId && !array_filter($projects,static function($p)use($projectId){return (int)$p['id']===$projectId;})){$projectId=0;$updateDocument=null;$updateDocuments=[];$updateDocumentId=0;}
