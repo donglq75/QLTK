@@ -4669,6 +4669,7 @@ function qltk_t(string $text): string {
         'Đã thu hồi phiên bản ' => '已撤回版本',
         ' khỏi hàng chờ Chủ nhiệm. Tệp và lịch sử vẫn được giữ nguyên; bạn có thể chỉnh sửa rồi trình lại.' => '，已从项目负责人审批队列中移除。文件及历史记录均予以保留；您可以修改后重新提交。',
         'Đường tải phiên bản cũ đã ngừng sử dụng. Hãy vào Tiếp nhận & quản lý hồ sơ để nộp bản vẽ.' => '旧版文件上传入口已停用。请前往“文件接收与管理”提交图纸。',
+        'Chỉ hồ sơ đang Chờ Chủ nhiệm duyệt mới được thu hồi. Hồ sơ đã chuyển cấp hoặc đã có quyết định không thể thu hồi。' => '只有处于等待项目负责人审批状态的文件才能撤回。已升级审批或已有审批决定的文件不能撤回。',
         'Website' => '网站',
         'Project' => '项目',
         'Đang hoạt động' => '启用中',
