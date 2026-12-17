@@ -2040,6 +2040,8 @@ function qltk_t(string $text): string {
         'Không nhận được file editable thứ ' => 'Could not receive editable file number ',
         'Định dạng file editable không được hỗ trợ: ' => 'Unsupported editable file format: ',
         'File editable rỗng hoặc vượt giới hạn 500 MB: ' => 'The editable file is empty or exceeds the 500 MB limit: ',
+        '. Kiểm tra giới hạn upload của hosting.' => '. Check the hosting upload limits.',
+        'Hồ sơ thiết kế' => 'Design documents',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4019,6 +4021,8 @@ function qltk_t(string $text): string {
         'Không nhận được file editable thứ ' => '无法接收第',
         'Định dạng file editable không được hỗ trợ: ' => '不支持的可编辑文件格式：',
         'File editable rỗng hoặc vượt giới hạn 500 MB: ' => '可编辑文件为空或超过500 MB限制：',
+        '. Kiểm tra giới hạn upload của hosting.' => '。请检查主机上传限制。',
+        'Hồ sơ thiết kế' => '设计文件',
       ]
     ];
     $lang=qltk_language();
