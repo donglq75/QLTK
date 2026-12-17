@@ -34,6 +34,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Cấu hình SMTP | Đã dịch giao diện chính | Hướng dẫn App Password, tài khoản gửi/nhận, lựa chọn CN thử nghiệm và thông báo |
 | Email public gửi Ban/đơn vị ngoài | Còn tiếng Việt | Project Directory chưa có lựa chọn ngôn ngữ cho từng đầu mối; trang public có thể tự chọn ngôn ngữ khi mở link |
 | Trang cài đặt ban đầu | Đã dịch giao diện chính | Có chọn VI/EN/中文; giữ nguyên khóa cài đặt và logic bảo mật |
+| Màn hình quản trị legacy trong index.php | Đã dịch giao diện chính | Đã dịch cấu hình OneDrive thử nghiệm, dung lượng, dự án, lưu trữ/xóa dự án, danh mục bộ môn, cấu trúc mã hồ sơ, danh mục/tiếp nhận/rà soát hồ sơ, phát hành và các biểu mẫu TVTK/thanh toán. Giữ nguyên tên thư mục OneDrive thực tế và mã dữ liệu |
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
 
 ## Kiểm tra kỹ thuật
