@@ -55,6 +55,9 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - `reset_password.php` và `set_language.php`: dịch lỗi/hoàn tất thao tác đặt lại mật khẩu và lưu lựa chọn ngôn ngữ.
 - `resubmit_rejected.php`: dịch tiêu đề, nội dung thông báo và nhật ký nộp lại; `index.php` bổ sung bản dịch cho lựa chọn bộ môn động.
 
+- `onedrive_callback.php`: hoàn thiện màn hình callback OAuth Microsoft bằng ngôn ngữ hiện tại, gồm lỗi xác thực và kết quả kết nối.
+- Bổ sung EN/ZH cho các thông báo còn thiếu được phát hiện khi audit lại trang lịch sử, Project Directory, reset mật khẩu, màn hình quản trị và trang sản phẩm phát hành.
+
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
