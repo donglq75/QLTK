@@ -147,7 +147,7 @@ $isAdmin=(($_SESSION['role']??'')==='admin');
 $roleQ=$db->prepare('SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1');$roleQ->execute([$userId]);$roleKeys=$roleQ->fetchAll(PDO::FETCH_COLUMN);
 $isLead=in_array('project_lead',$roleKeys,true);$isSpecialist=in_array('specialist',$roleKeys,true);
 $directorQ=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND role_key='director' AND project_id IS NULL AND active=1 LIMIT 1");$directorQ->execute([$userId]);$isDirector=(bool)$directorQ->fetchColumn();
-if(!$isAdmin&&!$isLead&&!$isSpecialist&&!$isDirector){http_response_code(403);exit('Tài khoản chưa được phân công quyền truy cập gói phát hành.');}
+if(!$isAdmin&&!$isLead&&!$isSpecialist&&!$isDirector){http_response_code(403);exit(qltk_t('Tài khoản chưa được phân công quyền truy cập gói phát hành.'));}
 $error='';$notice=$_SESSION['release_package_notice']??'';unset($_SESSION['release_package_notice']);
 $formValues=$_SERVER['REQUEST_METHOD']==='POST'?$_POST:[];$rpCreateStep='';
 $purposeLabels=['coordination_internal'=>'Phối hợp giữa các bộ môn trong Ban','coordination_external'=>'Phối hợp với Ban/đơn vị khác','tender'=>'Phục vụ đấu thầu','legal'=>'Phục vụ thủ tục pháp lý','quantity_survey'=>'Phục vụ QS / tính khối lượng','construction'=>'Phát hành thi công'];
@@ -795,7 +795,7 @@ $packageStageId=(int)($pkg['project_stage_id']??0);
 if($isAdmin||$isDirector){$projects=$db->query('SELECT id,code,name FROM projects WHERE archived_at IS NULL ORDER BY name')->fetchAll();}
 else{$q=$db->prepare("SELECT DISTINCT p.id,p.code,p.name FROM projects p JOIN project_user_roles r ON r.project_id=p.id WHERE r.user_id=? AND r.active=1 AND r.role_key IN ('project_lead','specialist') AND p.archived_at IS NULL ORDER BY p.name");$q->execute([$userId]);$projects=$q->fetchAll();}
 if(!$projectId&&$projects)$projectId=(int)$projects[0]['id'];
-if($projectId&&!rp_can_project($db,$userId,$isAdmin,$isDirector,$projectId)){http_response_code(403);exit('Project không thuộc phạm vi phân công của bạn.');}
+if($projectId&&!rp_can_project($db,$userId,$isAdmin,$isDirector,$projectId)){http_response_code(403);exit(qltk_t('Project không thuộc phạm vi phân công của bạn.'));}
 $selectedProject=null;foreach($projects as $p){if((int)$p['id']===$projectId)$selectedProject=$p;}
 $disciplines=[];$areas=[];$buildings=[];$stages=[];$consultants=[];$packages=[];$package=null;$items=[];$availableFiles=[];$referenceFiles=[];$availableReferencePackages=[];$packageReferences=[];$recipients=[];$events=[];
 if($projectId){
