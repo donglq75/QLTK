@@ -2043,6 +2043,14 @@ function qltk_t(string $text): string {
         '. Kiểm tra giới hạn upload của hosting.' => '. Check the hosting upload limits.',
         'Hồ sơ thiết kế' => 'Design documents',
         'Microsoft không cấp URL tải PDF trực tiếp (HTTP ' => 'Microsoft did not provide a direct PDF download URL (HTTP ',
+        'Ví dụ: Tiến độ tổng thể thiết kế' => 'Example: Overall design schedule',
+        'Ví dụ: Triển khai bản vẽ mặt bằng tầng 1' => 'Example: Prepare the Level 1 floor plan drawings',
+        'Ví dụ: Chậm thanh toán nên phải điều chỉnh tiến độ...' => 'Example: Payment delay requires a schedule adjustment...',
+        'Ví dụ: Đã hoàn thành hồ sơ TKCS bộ môn kiến trúc...' => 'Example: The architectural basic design documents have been completed...',
+        'Ví dụ: Điều chỉnh trình tự triển khai' => 'Example: Adjust the execution sequence',
+        'Có thể liên kết nhiều gói' => 'Multiple packages can be linked',
+        'Có thể chọn nhiều gói; giữ Ctrl để chọn nhiều. Lưu danh sách mới sẽ thay thế liên kết hiện tại.' => 'You can select multiple packages; hold Ctrl to select more than one. Saving replaces the current links.',
+        'Giữ Ctrl để chọn nhiều' => 'Hold Ctrl to select multiple items',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -4025,6 +4033,14 @@ function qltk_t(string $text): string {
         '. Kiểm tra giới hạn upload của hosting.' => '。请检查主机上传限制。',
         'Hồ sơ thiết kế' => '设计文件',
         'Microsoft không cấp URL tải PDF trực tiếp (HTTP ' => 'Microsoft未提供PDF直接下载URL（HTTP ',
+        'Ví dụ: Tiến độ tổng thể thiết kế' => '例如：设计总体进度计划',
+        'Ví dụ: Triển khai bản vẽ mặt bằng tầng 1' => '例如：绘制一层平面图',
+        'Ví dụ: Chậm thanh toán nên phải điều chỉnh tiến độ...' => '例如：由于付款延迟，需要调整进度计划……',
+        'Ví dụ: Đã hoàn thành hồ sơ TKCS bộ môn kiến trúc...' => '例如：建筑专业初步设计文件已完成……',
+        'Ví dụ: Điều chỉnh trình tự triển khai' => '例如：调整实施顺序',
+        'Có thể liên kết nhiều gói' => '可以关联多个发布包',
+        'Có thể chọn nhiều gói; giữ Ctrl để chọn nhiều. Lưu danh sách mới sẽ thay thế liên kết hiện tại.' => '可以选择多个发布包；按住Ctrl进行多选。保存新列表将替换当前关联。',
+        'Giữ Ctrl để chọn nhiều' => '按住Ctrl可多选',
       ]
     ];
     $lang=qltk_language();
