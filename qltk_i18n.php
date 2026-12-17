@@ -2648,6 +2648,7 @@ function qltk_t(string $text): string {
                 'Tổng số gói/bản vẽ cần đánh giá: ' => '需要评估的文件包/图纸总数：',
                 'Gói: ' => '文件包：',
                 'Phần bộ môn đang chờ bạn: ' => '等待您处理的专业：',
+      ]
     ];
     $lang=qltk_language();
     return $lang==='vi'?$text:($d[$lang][$text]??$text);
