@@ -267,7 +267,7 @@ select{width:100%;padding:11px;border:1px solid #cbd6e3;border-radius:8px;backgr
 <span class="code"><?=rphx($p['package_code'])?></span>
 <div><b><?=rphx($p['title'])?></b></div>
 <div class="small muted"><?=rphx($p['issuing_discipline'])?> · <?=rphx($p['design_stage']?:qltk_t('Chưa khai báo giai đoạn'))?></div>
-<div class="small muted">Phát hành: <?=rphx($p['released_at']?:'')?></div>
+<div class="small muted"><?=qltk_t('Phát hành:')?> <?=rphx($p['released_at']?:'')?></div>
 </a>
 <?php endforeach?>
 <?php if(!$products):?><p class="muted"><?=qltk_t('Project chưa có sản phẩm phát hành chính thức.')?></p><?php endif?>
