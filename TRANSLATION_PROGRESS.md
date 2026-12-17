@@ -84,3 +84,12 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 
 ## Phụ thuộc triển khai
 Nhánh `feat/qltk-multilingual-ui` được tạo từ `feat/bulk-review-and-recall-v1` để kế thừa nền mã hiện tại. PR #25 vẫn là Draft và chưa merge; chưa có triển khai FTP/SQL trên hosting. Không tự ý merge hoặc triển khai khi chưa có xác nhận của người dùng.
+
+
+## Rà soát mở rộng ngày 17/12/2026 (lượt tiếp theo)
+- Kiểm tra lại 14 trang nghiệp vụ: `project_workspace.php`, `project_directory.php`, `document_review.php`, `released_products.php`, `specialist_current_drawings.php`, `onedrive_structure_requests.php`, `profile.php`, `dashboard.php`, `user_management.php`, `smtp_test.php`, `public_release.php`, `document_library.php`, `resubmit_rejected.php` và `index.php`.
+- Đối chiếu các lời gọi `qltk_t()` với cả hai bộ từ điển EN/ZH: không phát hiện khóa thiếu trong các trang trên.
+- Rà soát thêm `coordination.php`, `consultant_catalog.php`, `onedrive_lib.php`, `project_notifications_lib.php`, `smtp_mailer_lib.php`, `setup.php`, `forgot_password.php` và `reset_password.php`: không phát hiện khóa dịch thiếu hoặc nhãn UI tiếng Việt trực tiếp theo mẫu quét.
+- Một chuỗi mô tả thư mục mẫu trong trang quản trị legacy được giữ nguyên có chủ đích vì là tên/cấu trúc dữ liệu hướng dẫn, không phải nhãn giao diện cần dịch.
+- Hai workflow PHP syntax check trên commit `69dda9a8915fb81a8a3dde64af381767ecc5ee63` đều hoàn tất với kết quả `success`.
+- PR #25 vẫn open, Draft; chưa merge và chưa triển khai FTP/SQL.
