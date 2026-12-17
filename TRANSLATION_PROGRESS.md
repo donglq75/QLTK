@@ -20,7 +20,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Thư viện hồ sơ | Đã dịch giao diện chính | Bảng, bộ lọc, trạng thái và các thao tác chính đã nối bộ dịch |
 | Duyệt hồ sơ và thao tác hàng loạt | Đã dịch giao diện chính | Đã dịch nhãn, trạng thái, xác nhận, prompt JavaScript và kết quả xử lý hàng loạt |
 | Thông báo nội bộ | Đã dịch giao diện chính | Đã dịch bộ lọc, nhãn sự kiện, tiêu đề/nội dung động phổ biến; giữ nguyên tên dự án và hồ sơ |
-| Email workflow nội bộ | Đã dịch phần chuẩn | Ngôn ngữ lấy theo `users.ui_language`; dịch tiêu đề, nhãn dữ liệu và CTA. Các câu nghiệp vụ mới phát sinh vẫn cần bổ sung từ điển |
+| Email workflow nội bộ | Đã dịch phần chuẩn | Ngôn ngữ lấy theo `users.ui_language`; đã bổ sung bản dịch EN/ZH cho tiêu đề email, nhãn dữ liệu, CTA và các thông báo thao tác thường gặp. Cần kiểm thử email thực tế theo tài khoản EN/ZH |
 | Bản vẽ CURRENT và đánh giá ảnh hưởng gói | Đã dịch giao diện chính | Bộ lọc, bảng CURRENT, quyền cập nhật/chỉ xem, đánh giá ảnh hưởng và bước CNDA/GĐB phê duyệt |
 | Tiếp nhận bản vẽ / Compose Draft | Đã dịch giao diện chính | Phạm vi, loại hồ sơ, chọn PDF/OneDrive, lưu/khôi phục nháp, file editable, trạng thái upload, xác nhận xóa và thu hồi bản trình |
 | Phối hợp bản vẽ | Đã dịch giao diện chính | Ma trận, bản vẽ phụ thuộc/căn cứ, revision, trạng thái rà soát và biểu mẫu; quyền hiện tại không thay đổi |
@@ -32,7 +32,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính | Quy trình CN đề xuất – GĐB duyệt – System Admin thực hiện, trạng thái, lịch sử và xác nhận |
 | API bộ chọn OneDrive | Đã dịch thông báo người dùng | Lỗi phiên, mã thư mục/tệp, định dạng và giới hạn dung lượng |
 | Cấu hình SMTP | Đã dịch giao diện chính | Hướng dẫn App Password, tài khoản gửi/nhận, lựa chọn CN thử nghiệm và thông báo |
-| Email public gửi Ban/đơn vị ngoài | Còn tiếng Việt | Project Directory chưa có lựa chọn ngôn ngữ cho từng đầu mối; trang public có thể tự chọn ngôn ngữ khi mở link |
+| Email public gửi Ban/đơn vị ngoài | Chưa có tùy chọn ngôn ngữ riêng | Nội dung email phát hành hiện vẫn theo mẫu tiếng Việt vì Project Directory chưa lưu ngôn ngữ của từng đầu mối; trang public có thể tự chọn VI/EN/中文 khi mở link |
 | Trang cài đặt ban đầu | Đã dịch giao diện chính | Có chọn VI/EN/中文; giữ nguyên khóa cài đặt và logic bảo mật |
 | Màn hình quản trị legacy trong index.php | Đã dịch giao diện chính | Đã dịch cấu hình OneDrive thử nghiệm, dung lượng, dự án, lưu trữ/xóa dự án, danh mục bộ môn, cấu trúc mã hồ sơ, danh mục/tiếp nhận/rà soát hồ sơ, phát hành và các biểu mẫu TVTK/thanh toán. Giữ nguyên tên thư mục OneDrive thực tế và mã dữ liệu |
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
