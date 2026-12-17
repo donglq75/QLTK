@@ -1292,6 +1292,7 @@ function qltk_t(string $text): string {
         'Phiên chọn file nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.' => 'The OneDrive source file selection has expired. Select the file again.',
         'Tiếp nhận bản vẽ · QLTK' => 'Drawing intake · QLTK',
         'Bản vẽ CURRENT cần thay thế *' => 'CURRENT drawing to replace *',
+        'QLTK sẽ xóa các PDF trang, PDF nguồn và file editable còn nằm trong khu vực 0. BẢN NHÁP trên OneDrive. Các trang đã gửi duyệt và file đã chuyển sang hồ sơ chính thức sẽ được giữ nguyên. Không thể hoàn tác.' => 'QLTK will delete the page PDFs, source PDFs and editable files remaining in the 0. DRAFT area on OneDrive. Submitted pages and files already moved to official records will be preserved. This action cannot be undone.',
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
         'Tạo & quản lý dự án'=>'创建与管理项目','Project được giao'=>'已分配项目',
@@ -2568,6 +2569,8 @@ function qltk_t(string $text): string {
         'Phiên chọn file nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.' => 'OneDrive源文件选择已过期，请重新选择文件。',
         'Tiếp nhận bản vẽ · QLTK' => '图纸接收 · QLTK',
         'Bản vẽ CURRENT cần thay thế *' => '需要替换的CURRENT图纸 *',
+        'Gói thầu đã được gán cho nhà thầu khác. Hãy kiểm tra danh mục gói thầu.' => '该合同包已分配给其他承包商，请检查合同包目录。',
+        'QLTK sẽ xóa các PDF trang, PDF nguồn và file editable còn nằm trong khu vực 0. BẢN NHÁP trên OneDrive. Các trang đã gửi duyệt và file đã chuyển sang hồ sơ chính thức sẽ được giữ nguyên. Không thể hoàn tác.' => 'QLTK将删除OneDrive“0.草稿”区域中剩余的页面PDF、源PDF和可编辑文件。已提交审批的页面以及已转入正式文件的文件将保留。此操作无法撤销。',
     ];
     $lang=qltk_language();
     return $lang==='vi'?$text:($d[$lang][$text]??$text);
