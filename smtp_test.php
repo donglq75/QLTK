@@ -27,17 +27,17 @@ $message='';$error='';
 $existing=qltk_smtp_read_config();
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals($_SESSION['smtp_test_csrf'],(string)($_POST['csrf']??''))) throw new RuntimeException('Phiên làm việc hết hạn. Tải lại trang.');
+  if(!hash_equals($_SESSION['smtp_test_csrf'],(string)($_POST['csrf']??''))) throw new RuntimeException(qltk_t('Phiên làm việc hết hạn. Tải lại trang.'));
   $recipientId=(int)($_POST['recipient_user_id']??0);
   $recipientQ=$db->prepare("SELECT u.id,u.email,u.name FROM users u JOIN project_user_roles r ON r.user_id=u.id WHERE u.id=? AND u.active=1 AND r.role_key='project_lead' AND r.active=1 AND u.email<>'' GROUP BY u.id,u.email,u.name");
   $recipientQ->execute([$recipientId]);$recipient=$recipientQ->fetch();
-  if(!$recipient || !filter_var($recipient['email'],FILTER_VALIDATE_EMAIL))throw new RuntimeException('Chọn một tài khoản Chủ nhiệm có email hợp lệ.');
+  if(!$recipient || !filter_var($recipient['email'],FILTER_VALIDATE_EMAIL))throw new RuntimeException(qltk_t('Chọn một tài khoản Chủ nhiệm có email hợp lệ.'));
   $password=trim((string)($_POST['app_password']??''));
   if($password!==''){
    $clean=preg_replace('/\\s+/','',$password);
-   if(!preg_match('/^[A-Za-z0-9]{16}$/',$clean))throw new RuntimeException('App Password phải gồm đúng 16 ký tự. Nhập lại, bỏ khoảng trắng nếu có.');
+   if(!preg_match('/^[A-Za-z0-9]{16}$/',$clean))throw new RuntimeException(qltk_t('App Password phải gồm đúng 16 ký tự. Nhập lại, bỏ khoảng trắng nếu có.'));
    qltk_smtp_write_config($clean);$existing=qltk_smtp_read_config();
-  }elseif(empty($existing['app_password']))throw new RuntimeException('Bạn cần nhập App Password lần đầu.');
+  }elseif(empty($existing['app_password']))throw new RuntimeException(qltk_t('Bạn cần nhập App Password lần đầu.'));
   qltk_smtp_set_test_recipient($recipientId);$existing=qltk_smtp_read_config();
   qltk_smtp_send_test($existing,$recipient['email']);
   qltk_smtp_enable_email_pilot();
