@@ -1283,6 +1283,15 @@ function qltk_t(string $text): string {
         'Đợi QLTK xử lý và tự lưu PDF xong rồi hãy chọn file nguồn.' => 'Wait for QLTK to process and automatically save the PDF before selecting a source file.',
         'Chọn file nguồn cần gắn với bản vẽ này.' => 'Select the source file to attach to this drawing.',
         'Đang kiểm tra…' => 'Checking…',
+        'Thiếu mã nhận diện trang để đối soát.' => 'Missing the page identifier required for reconciliation.',
+        'Thông tin PDF nguồn không hợp lệ.' => 'Invalid source PDF information.',
+        'PDF nguồn của nhóm này đã được lưu bằng một tệp OneDrive khác.' => 'The source PDF for this group has already been saved using a different OneDrive file.',
+        'Mã tệp OneDrive không hợp lệ.' => 'Invalid OneDrive file ID.',
+        'Mục đã chọn không phải tệp OneDrive hợp lệ.' => 'The selected item is not a valid OneDrive file.',
+        'Thiếu mã xác nhận file nguồn OneDrive. Hãy chọn lại tệp.' => 'Missing the OneDrive source file confirmation token. Select the file again.',
+        'Phiên chọn file nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.' => 'The OneDrive source file selection has expired. Select the file again.',
+        'Tiếp nhận bản vẽ · QLTK' => 'Drawing intake · QLTK',
+        'Bản vẽ CURRENT cần thay thế *' => 'CURRENT drawing to replace *',
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
         'Tạo & quản lý dự án'=>'创建与管理项目','Project được giao'=>'已分配项目',
@@ -2550,6 +2559,15 @@ function qltk_t(string $text): string {
         'Đợi QLTK xử lý và tự lưu PDF xong rồi hãy chọn file nguồn.' => '请等待QLTK处理并自动保存PDF后，再选择源文件。',
         'Chọn file nguồn cần gắn với bản vẽ này.' => '选择要关联到此图纸的源文件。',
         'Đang kiểm tra…' => '正在检查…',
+        'Thiếu mã nhận diện trang để đối soát.' => '缺少用于核对的页面标识码。',
+        'Thông tin PDF nguồn không hợp lệ.' => '源PDF信息无效。',
+        'PDF nguồn của nhóm này đã được lưu bằng một tệp OneDrive khác.' => '此组的源PDF已使用其他OneDrive文件保存。',
+        'Mã tệp OneDrive không hợp lệ.' => 'OneDrive文件ID无效。',
+        'Mục đã chọn không phải tệp OneDrive hợp lệ.' => '所选项目不是有效的OneDrive文件。',
+        'Thiếu mã xác nhận file nguồn OneDrive. Hãy chọn lại tệp.' => '缺少OneDrive源文件确认码，请重新选择文件。',
+        'Phiên chọn file nguồn OneDrive đã hết hạn. Hãy chọn lại tệp.' => 'OneDrive源文件选择已过期，请重新选择文件。',
+        'Tiếp nhận bản vẽ · QLTK' => '图纸接收 · QLTK',
+        'Bản vẽ CURRENT cần thay thế *' => '需要替换的CURRENT图纸 *',
     ];
     $lang=qltk_language();
     return $lang==='vi'?$text:($d[$lang][$text]??$text);
