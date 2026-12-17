@@ -4,7 +4,7 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/app_nav.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
@@ -47,7 +47,7 @@ try{
    $companyId=(int)($_POST['company_id']??0);$selectedCompany=$companyId;
    $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException(qltk_t('Không tìm thấy TVTK.'));
    if(empty($_FILES['company_profile'])||!is_array($_FILES['company_profile']))throw new RuntimeException(qltk_t('Chọn file Company Profile dạng PDF.'));
-   $file=$_FILES['company_profile'];if((int)$file['error']!==UPLOAD_ERR_OK)throw new RuntimeException('PHP không nhận được file (mã lỗi '.$file['error'].'). Kiểm tra giới hạn upload của hosting.');
+   $file=$_FILES['company_profile'];if((int)$file['error']!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('PHP không nhận được file (mã lỗi ').$file['error'].qltk_t('). Kiểm tra giới hạn upload của hosting.'));
    $size=(int)$file['size'];if($size<1||$size>104857600)throw new RuntimeException(qltk_t('Company Profile phải có dung lượng từ 1 byte đến 100 MB.'));
    $ext=strtolower(pathinfo((string)$file['name'],PATHINFO_EXTENSION));$mime=function_exists('mime_content_type')?(string)mime_content_type((string)$file['tmp_name']):'';
    if($ext!=='pdf'||$mime!=='application/pdf')throw new RuntimeException(qltk_t('Hiện chỉ nhận Company Profile định dạng PDF.'));
