@@ -16,7 +16,7 @@ function qltk_notify_localize_body(string $body,string $language):string {
     $lines=preg_split('/(\\r\\n|\\n)/',$body);
     foreach($lines as &$line){$trim=trim($line);if($trim!=='')$line=str_replace($trim,qltk_notify_translate_for_language($trim,$language),$line);}
     unset($line);
-    return implode("\\n",$lines);
+    return implode("\n",$lines);
 }
 function qltk_notify_user(PDO $db, int $userId, string $subject, string $body, ?string $htmlBody = null): bool {
     $smtp=qltk_smtp_read_config();
