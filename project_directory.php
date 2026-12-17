@@ -4,7 +4,7 @@ $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
@@ -57,7 +57,7 @@ $leadProjectIds=array_values(array_unique($leadProjectIds));
 $specialistProjectIds=array_values(array_unique($specialistProjectIds));
 $visibleProjectIds=array_values(array_unique(array_merge($leadProjectIds,$specialistProjectIds)));
 $canViewAllProjects=$isAdmin||$isDirector;
-if(!$canViewAllProjects&&!$visibleProjectIds){http_response_code(403);exit('Bạn chưa được phân công Project để xem Project Directory.');}
+if(!$canViewAllProjects&&!$visibleProjectIds){http_response_code(403);exit(qltk_t('Bạn chưa được phân công Project để xem Project Directory.'));}
 $projectId=(int)($_GET['project_id']??$_POST['project_id']??0);
 $error='';$notice=(string)($_SESSION['project_directory_notice']??'');unset($_SESSION['project_directory_notice']);
 if(empty($_SESSION['project_directory_csrf']))$_SESSION['project_directory_csrf']=bin2hex(random_bytes(32));
@@ -69,7 +69,7 @@ else{
 }
 if(!$projectId&&$projects)$projectId=(int)$projects[0]['id'];
 $selectedProject=null;foreach($projects as $p)if((int)$p['id']===$projectId)$selectedProject=$p;
-if($projectId&&!$selectedProject){http_response_code(403);exit('Project không thuộc phạm vi quản lý của bạn.');}
+if($projectId&&!$selectedProject){http_response_code(403);exit(qltk_t('Project không thuộc phạm vi quản lý của bạn.'));}
 $canManageSelected=$isAdmin||($projectId>0&&in_array($projectId,$leadProjectIds,true));
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
