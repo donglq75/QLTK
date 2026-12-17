@@ -3,8 +3,9 @@ declare(strict_types=1);
 $isHttps=!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off';
 ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');ini_set('session.cookie_samesite','Lax');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
+require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;require_once __DIR__.'/onedrive_lib.php';require_once __DIR__.'/notifications_lib.php';require_once __DIR__.'/app_nav.php';
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function rrh($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
@@ -12,7 +13,7 @@ function rrsegment(string $v):string{$v=trim($v);$v=str_replace([chr(92),'/',':'
 function rrcsrf():string{if(empty($_SESSION['resubmit_rejected_csrf']))$_SESSION['resubmit_rejected_csrf']=bin2hex(random_bytes(32));return $_SESSION['resubmit_rejected_csrf'];}
 $userId=(int)$_SESSION['uid'];$isAdmin=(($_SESSION['role']??'')==='admin');$error='';$notice=$_SESSION['resubmit_rejected_notice']??'';unset($_SESSION['resubmit_rejected_notice']);
 $roleQ=$db->prepare("SELECT role_key FROM project_user_roles WHERE user_id=? AND active=1");$roleQ->execute([$userId]);$roles=$roleQ->fetchAll(PDO::FETCH_COLUMN);$canSpecialist=in_array('specialist',$roles,true)||$isAdmin;
-if(!$canSpecialist){http_response_code(403);exit('Chức năng này dành cho Chuyên viên được phân công.');}
+if(!$canSpecialist){http_response_code(403);exit(qltk_t('Chức năng này dành cho Chuyên viên được phân công.'));}
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
@@ -44,28 +45,28 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($ids){try{qltk_notify_project_event($db,(int)$doc['project_id'],'action_required',$ids,'Bản vẽ đã được nộp lại',"Dự án: ".$doc['project_name']."\nBản vẽ: ".$doc['title']."\nPhiên bản: ".$revision."\nTệp: ".$fileName,'document_review.php');}catch(Throwable $e){error_log('QLTK resubmit notification: '.$e->getMessage());}}
   $_SESSION['resubmit_rejected_notice']='Đã nộp lại '.$revision.' vào hàng chờ Chủ nhiệm duyệt. Phiên bản bị trả lại vẫn được giữ trong lịch sử.';
   header('Location: resubmit_rejected.php');exit;
- }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e->getMessage();}
+ }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=qltk_t($e->getMessage());}
 }
 
 if($isAdmin){$sql="SELECT d.id,d.doc_code,d.title,d.stage,d.discipline,d.short_title,d.description,p.code project_code,p.name project_name,f.revision,f.file_name,f.onedrive_url,f.review_status,f.review_note,f.uploaded_at FROM documents d JOIN projects p ON p.id=d.project_id LEFT JOIN document_files f ON f.id=(SELECT f2.id FROM document_files f2 WHERE f2.document_id=d.id ORDER BY f2.sequence_no DESC,f2.id DESC LIMIT 1) WHERE p.archived_at IS NULL ORDER BY p.name,d.id";}
 else{$sql="SELECT d.id,d.doc_code,d.title,d.stage,d.discipline,d.short_title,d.description,p.code project_code,p.name project_name,f.revision,f.file_name,f.onedrive_url,f.review_status,f.review_note,f.uploaded_at FROM documents d JOIN projects p ON p.id=d.project_id LEFT JOIN document_files f ON f.id=(SELECT f2.id FROM document_files f2 WHERE f2.document_id=d.id ORDER BY f2.sequence_no DESC,f2.id DESC LIMIT 1) WHERE p.archived_at IS NULL AND EXISTS(SELECT 1 FROM project_user_roles r WHERE r.user_id=? AND r.project_id=d.project_id AND r.role_key='specialist' AND r.discipline_id=d.discipline_id AND r.active=1) ORDER BY p.name,d.id";}
 $q=$db->prepare($sql);$q->execute($isAdmin?[]:[$userId]);$drawings=$q->fetchAll();
-$labels=['legacy_approved'=>'Bản cũ / đã có','pending_lead'=>'Chờ Chủ nhiệm','pending_director'=>'Chờ Giám đốc','approved'=>'Đã duyệt – khóa','rejected_lead'=>'Bị trả lại bởi Chủ nhiệm','rejected_director'=>'Bị trả lại bởi Giám đốc','withdrawn_specialist'=>'Đã thu hồi bởi Chuyên viên'];
-?><!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nộp lại bản vẽ · QLTK</title><style>
+$labels=['legacy_approved'=>qltk_t('Bản cũ / đã có'),'pending_lead'=>qltk_t('Chờ Chủ nhiệm'),'pending_director'=>qltk_t('Chờ Giám đốc'),'approved'=>qltk_t('Đã duyệt – khóa'),'rejected_lead'=>qltk_t('Bị trả lại bởi Chủ nhiệm'),'rejected_director'=>qltk_t('Bị trả lại bởi Giám đốc'),'withdrawn_specialist'=>qltk_t('Đã thu hồi bởi Chuyên viên')];
+?><!doctype html><html lang="<?=rrh(qltk_language())?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=rrh(qltk_t('Nộp lại bản vẽ · QLTK'))?></title><style>
 :root{--blue:#1556a2;--ink:#18304e;--muted:#64758b;--line:#dce4ee;--bg:#f3f6fb}*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px Arial,sans-serif;color:var(--ink)}main{max-width:1150px;margin:22px auto;padding:0 15px}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px;margin:12px 0}.muted{color:var(--muted);font-size:13px}.notice{padding:11px;background:#edf6ff;border-radius:8px}.error{padding:11px;background:#fff0f0;color:#8e2525;border-radius:8px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}th{background:#f7f9fc;color:#52657c}.status{font-weight:bold}.rejected{color:#a12626}.approved{color:#187247}.pending{color:#8a6500}input,textarea{width:100%;padding:9px;border:1px solid #cbd6e3;border-radius:7px;margin:5px 0;font:14px Arial}button{background:var(--blue);color:#fff;border:0;border-radius:7px;padding:9px 12px;font-weight:bold;cursor:pointer}.locked{color:#7b8796}.resubmit{min-width:220px}.resubmit form{min-width:220px}.small{font-size:12px;color:var(--muted)}@media(max-width:700px){th,td{padding:8px;min-width:100px}.resubmit{min-width:230px}}
 </style></head><body>
 <?php qltk_render_app_nav($db,'resubmit',(string)($cfg['app_name']??'QLTK')); qltk_render_document_tabs('resubmit'); ?>
-<main><h1>Danh sách bản vẽ và nộp lại</h1>
-<p class="muted">Danh sách được sắp theo dự án, giai đoạn, bộ môn và mã hồ sơ. Chỉ bản vẽ có phiên bản mới nhất bị trả lại mới được chọn PDF thay thế. Bản đang chờ duyệt và bản đã duyệt được khóa, không sửa đè.</p>
+<main><h1><?=qltk_t('Danh sách bản vẽ và nộp lại')?></h1>
+<p class="muted"><?=qltk_t('Danh sách được sắp theo dự án, giai đoạn, bộ môn và mã hồ sơ. Chỉ bản vẽ có phiên bản mới nhất bị trả lại mới được chọn PDF thay thế. Bản đang chờ duyệt và bản đã duyệt được khóa, không sửa đè.')?></p>
 <?php if($notice):?><p class="notice"><?=rrh($notice)?></p><?php endif?><?php if($error):?><p class="error"><?=rrh($error)?></p><?php endif?>
-<section class="card"><div class="tablewrap"><table><thead><tr><th>STT</th><th>Dự án / Bản vẽ</th><th>Giai đoạn / Bộ môn</th><th>Phiên bản mới nhất</th><th>Trạng thái / Ý kiến</th><th>Thao tác</th></tr></thead><tbody>
-<?php foreach($drawings as $i=>$d):$st=(string)($d['review_status']??'');$isRejected=in_array($st,['rejected_lead','rejected_director'],true);$isApproved=in_array($st,['approved','legacy_approved'],true);?><tr><td><?=($i+1)?></td><td><b><?=rrh($d['project_code'].' · '.$d['doc_code'])?></b><br><?=rrh($d['short_title']?:$d['title'])?><?php if(!empty($d['onedrive_url'])):?><div><a href="<?=rrh($d['onedrive_url'])?>" target="_blank" rel="noopener">Mở PDF hiện tại</a></div><?php endif?><div class="small"><?=rrh($d['project_name'])?></div></td><td><?=rrh($d['stage'])?><br><?=rrh($d['discipline'])?></td><td><?=rrh($d['revision']??'Chưa có phiên bản')?><br><span class="small"><?=rrh($d['file_name']??'')?></span></td><td><span class="status <?=$isRejected?'rejected':($isApproved?'approved':'pending')?>"><?=rrh($labels[$st]??($st===''?'Chưa nộp':$st))?></span><?php if($isRejected&&trim((string)$d['review_note'])!==''):?><p><?=nl2br(rrh($d['review_note']))?></p><?php endif?></td><td class="resubmit">
-<?php if($isRejected):?><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=rrh(rrcsrf())?>"><input type="hidden" name="document_id" value="<?=rrh($d['id'])?>"><label class="small">Chọn PDF đã chỉnh sửa<input type="file" name="replacement_pdf" accept="application/pdf,.pdf" required></label><textarea name="change_note" rows="2" placeholder="Ghi chú nội dung đã chỉnh sửa (khuyến nghị)"></textarea><button type="submit">Nộp lại bản vẽ</button></form>
-<?php elseif($isApproved):?><span class="locked">Đã duyệt – chỉ xem, không sửa hoặc nộp đè.</span>
-<?php elseif($st==='pending_lead'||$st==='pending_director'):?><span class="locked">Đang trong quy trình duyệt – chờ kết quả.</span>
-<?php else:?><span class="locked">Chưa có lịch sử nộp.</span><?php endif?>
+<section class="card"><div class="tablewrap"><table><thead><tr><th><?=qltk_t('STT')?></th><th><?=qltk_t('Dự án / Bản vẽ')?></th><th><?=qltk_t('Giai đoạn / Bộ môn')?></th><th><?=qltk_t('Phiên bản mới nhất')?></th><th><?=qltk_t('Trạng thái / Ý kiến')?></th><th><?=qltk_t('Thao tác')?></th></tr></thead><tbody>
+<?php foreach($drawings as $i=>$d):$st=(string)($d['review_status']??'');$isRejected=in_array($st,['rejected_lead','rejected_director'],true);$isApproved=in_array($st,['approved','legacy_approved'],true);?><tr><td><?=($i+1)?></td><td><b><?=rrh($d['project_code'].' · '.$d['doc_code'])?></b><br><?=rrh($d['short_title']?:$d['title'])?><?php if(!empty($d['onedrive_url'])):?><div><a href="<?=rrh($d['onedrive_url'])?>" target="_blank" rel="noopener"><?=qltk_t('Mở PDF hiện tại')?></a></div><?php endif?><div class="small"><?=rrh($d['project_name'])?></div></td><td><?=rrh($d['stage'])?><br><?=rrh($d['discipline'])?></td><td><?=rrh($d['revision']??qltk_t('Chưa có phiên bản'))?><br><span class="small"><?=rrh($d['file_name']??'')?></span></td><td><span class="status <?=$isRejected?'rejected':($isApproved?'approved':'pending')?>"><?=rrh($labels[$st]??($st===''?qltk_t('Chưa nộp'):$st))?></span><?php if($isRejected&&trim((string)$d['review_note'])!==''):?><p><?=nl2br(rrh($d['review_note']))?></p><?php endif?></td><td class="resubmit">
+<?php if($isRejected):?><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=rrh(rrcsrf())?>"><input type="hidden" name="document_id" value="<?=rrh($d['id'])?>"><label class="small"><?=qltk_t('Chọn PDF đã chỉnh sửa')?><input type="file" name="replacement_pdf" accept="application/pdf,.pdf" required></label><textarea name="change_note" rows="2" placeholder="<?=qltk_t('Ghi chú nội dung đã chỉnh sửa (khuyến nghị)')?>"></textarea><button type="submit"><?=qltk_t('Nộp lại bản vẽ')?></button></form>
+<?php elseif($isApproved):?><span class="locked"><?=qltk_t('Đã duyệt – chỉ xem, không sửa hoặc nộp đè.')?></span>
+<?php elseif($st==='pending_lead'||$st==='pending_director'):?><span class="locked"><?=qltk_t('Đang trong quy trình duyệt – chờ kết quả.')?></span>
+<?php else:?><span class="locked"><?=qltk_t('Chưa có lịch sử nộp.')?></span><?php endif?>
 </td></tr><?php endforeach?>
-<?php if(!$drawings):?><tr><td colspan="6" class="muted">Chưa có bản vẽ trong phạm vi phân công.</td></tr><?php endif?>
+<?php if(!$drawings):?><tr><td colspan="6" class="muted"><?=qltk_t('Chưa có bản vẽ trong phạm vi phân công.')?></td></tr><?php endif?>
 </tbody></table></div></section>
-<p><a href="upload_compose.php">← Quay lại tiếp nhận PDF mới</a></p>
+<p><a href="upload_compose.php"><?=qltk_t('← Quay lại tiếp nhận PDF mới')?></a></p>
 </main></body></html>
