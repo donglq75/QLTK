@@ -46,6 +46,10 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 
 - `project_directory.php`: bổ sung bản dịch cho nhật ký thao tác tạo/cập nhật/ngừng sử dụng đầu mối và Ban/Phòng; thông báo tiếp nhận gói phối hợp trong `released_products.php` cũng được nối EN/ZH.
 
+- `compose_draft_lib.php`: nối 101 thông báo lỗi/kiểm tra nghiệp vụ của luồng tải PDF, lưu nháp, file editable, đồng bộ OneDrive và gửi duyệt vào bộ dịch EN/ZH.
+- `document_library.php`: hoàn thiện bản dịch trang lịch sử hồ sơ, trạng thái, lỗi thu hồi và thông báo sau thao tác.
+- `forgot_password.php`: dịch thông báo đặt lại mật khẩu và nội dung email reset theo ngôn ngữ giao diện.
+
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
