@@ -42,6 +42,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - `schedule.php`: bổ sung bản dịch cho hướng dẫn nhập XML Microsoft Project, nhãn trước/sau khi điều chỉnh và hạn công việc; bổ sung EN/ZH đồng thời.
 - `upload_compose.php`: hoàn thiện các chuỗi JavaScript còn sót ở danh sách nháp, trạng thái Shop Drawing và khôi phục PDF nguồn; bản mẫu quy tắc tên file được hiển thị theo ngôn ngữ, không thay đổi quy tắc lưu trữ thực tế.
 - `notification_center.php`: bổ sung từ vựng EN/ZH cho nhãn thông báo, bộ lọc, trạng thái đã đọc, nội dung trống và các dòng tóm tắt/chi tiết thông báo động.
+- `release_packages.php`: email gửi link phát hành cho Ban/đơn vị nhận đã chuyển các câu cố định sang bộ dịch EN/ZH theo ngôn ngữ giao diện của người phát hành; giữ nguyên mã gói, dự án, tên gói, mục đích và URL động.
 
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
