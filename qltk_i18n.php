@@ -1775,6 +1775,7 @@ function qltk_t(string $text): string {
         'Chọn mục ở thanh điều hướng' => 'Select an item from the navigation bar',
         'Đã kết nối Microsoft' => 'Microsoft connected',
         'Chưa kết nối' => 'Not connected',
+
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3539,6 +3540,7 @@ function qltk_t(string $text): string {
         'Đã kết nối Microsoft' => 'Microsoft已连接',
         'Chưa kết nối' => '未连接',
         '. Tệp được gửi trực tiếp từ trình duyệt qua hosting tới OneDrive; không lưu thành tệp hồ sơ trên hosting.' => '. 文件从浏览器经主机服务器直接发送到OneDrive，不会作为文件存储在主机服务器上。',
+
       ]
     ];
     $lang=qltk_language();
