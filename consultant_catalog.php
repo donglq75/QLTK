@@ -18,13 +18,13 @@ $csrf=(string)$_SESSION['consultant_catalog_csrf'];$error='';$notice='';
 $selectedCompany=(int)($_GET['company_id']??($_POST['company_id']??0));
 try{
  if($_SERVER['REQUEST_METHOD']==='POST'){
-  if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
+  if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
   $action=(string)($_POST['action']??'');
   if($action==='create_company'){
-   if(!$isAdmin)throw new RuntimeException('Chỉ Admin được tạo hồ sơ TVTK dùng chung.');
+   if(!$isAdmin)throw new RuntimeException(qltk_t('Chỉ Admin được tạo hồ sơ TVTK dùng chung.'));
    $code=strtoupper(trim((string)($_POST['company_code']??'')));$name=trim((string)($_POST['company_name']??''));
-   if(!preg_match('/^[A-Z0-9_-]{2,60}$/',$code))throw new RuntimeException('Mã TVTK chỉ gồm chữ không dấu, số, gạch ngang hoặc gạch dưới (2–60 ký tự).');
-   if($name===''||strlen($name)>190)throw new RuntimeException('Tên TVTK bắt buộc và tối đa 190 ký tự.');
+   if(!preg_match('/^[A-Z0-9_-]{2,60}$/',$code))throw new RuntimeException(qltk_t('Mã TVTK chỉ gồm chữ không dấu, số, gạch ngang hoặc gạch dưới (2–60 ký tự).'));
+   if($name===''||strlen($name)>190)throw new RuntimeException(qltk_t('Tên TVTK bắt buộc và tối đa 190 ký tự.'));
    $q=$db->prepare('INSERT INTO consultant_companies(company_code,company_name,legal_name,tax_code,website,contact_name,contact_email,contact_phone,address,notes,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,NOW())');
    $q->execute([$code,$name,trim((string)($_POST['legal_name']??''))?:null,trim((string)($_POST['tax_code']??''))?:null,trim((string)($_POST['website']??''))?:null,trim((string)($_POST['contact_name']??''))?:null,trim((string)($_POST['contact_email']??''))?:null,trim((string)($_POST['contact_phone']??''))?:null,trim((string)($_POST['address']??''))?:null,trim((string)($_POST['notes']??''))?:null,$userId]);
    $selectedCompany=(int)$db->lastInsertId();
@@ -34,33 +34,33 @@ try{
    if($notice==='')$notice='Đã tạo hồ sơ TVTK dùng chung.';
   }elseif($action==='assign_project'){
    $companyId=(int)($_POST['company_id']??0);$projectId=(int)($_POST['project_id']??0);
-   if($companyId<1||$projectId<1)throw new RuntimeException('Chọn TVTK và Project cần liên kết.');
-   $activeProjectQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeProjectQ->execute([$projectId]);if(!$activeProjectQ->fetchColumn())throw new RuntimeException('Project không tồn tại hoặc đã được lưu trữ.');
-   if(!$isAdmin){$q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$q->execute([$userId,$projectId]);if(!$q->fetchColumn())throw new RuntimeException('Project không thuộc phạm vi Chủ nhiệm được phân công.');}
-   $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException('Không tìm thấy TVTK đang hoạt động.');
+   if($companyId<1||$projectId<1)throw new RuntimeException(qltk_t('Chọn TVTK và Project cần liên kết.'));
+   $activeProjectQ=$db->prepare('SELECT id FROM projects WHERE id=? AND archived_at IS NULL');$activeProjectQ->execute([$projectId]);if(!$activeProjectQ->fetchColumn())throw new RuntimeException(qltk_t('Project không tồn tại hoặc đã được lưu trữ.'));
+   if(!$isAdmin){$q=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='project_lead' AND active=1 LIMIT 1");$q->execute([$userId,$projectId]);if(!$q->fetchColumn())throw new RuntimeException(qltk_t('Project không thuộc phạm vi Chủ nhiệm được phân công.'));}
+   $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException(qltk_t('Không tìm thấy TVTK đang hoạt động.'));
    $q=$db->prepare('SELECT id FROM project_consultants WHERE project_id=? AND (company_id=? OR consultant_code=? OR consultant_name=?) ORDER BY (company_id IS NOT NULL) DESC,id ASC LIMIT 1');$q->execute([$projectId,$companyId,$company['company_code'],$company['company_name']]);$existingId=(int)$q->fetchColumn();
    if(!$existingId){$q=$db->prepare('INSERT INTO project_consultants(project_id,company_id,consultant_code,consultant_name,created_by) VALUES(?,?,?,?,?)');$q->execute([$projectId,$companyId,$company['company_code'],$company['company_name'],$userId]);}
    else{$db->prepare('UPDATE project_consultants SET company_id=?,consultant_code=?,consultant_name=?,active=1 WHERE id=?')->execute([$companyId,$company['company_code'],$company['company_name'],$existingId]);}
    $selectedCompany=$companyId;$notice='Đã liên kết TVTK với Project. Chuyên viên của Project có thể chọn đơn vị này khi tiếp nhận hồ sơ.';
   }elseif($action==='upload_profile'){
-   if(!$isAdmin)throw new RuntimeException('Chỉ Admin được cập nhật Company Profile dùng chung.');
+   if(!$isAdmin)throw new RuntimeException(qltk_t('Chỉ Admin được cập nhật Company Profile dùng chung.'));
    $companyId=(int)($_POST['company_id']??0);$selectedCompany=$companyId;
-   $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException('Không tìm thấy TVTK.');
-   if(empty($_FILES['company_profile'])||!is_array($_FILES['company_profile']))throw new RuntimeException('Chọn file Company Profile dạng PDF.');
+   $q=$db->prepare('SELECT id,company_code,company_name FROM consultant_companies WHERE id=? AND active=1');$q->execute([$companyId]);$company=$q->fetch();if(!$company)throw new RuntimeException(qltk_t('Không tìm thấy TVTK.'));
+   if(empty($_FILES['company_profile'])||!is_array($_FILES['company_profile']))throw new RuntimeException(qltk_t('Chọn file Company Profile dạng PDF.'));
    $file=$_FILES['company_profile'];if((int)$file['error']!==UPLOAD_ERR_OK)throw new RuntimeException('PHP không nhận được file (mã lỗi '.$file['error'].'). Kiểm tra giới hạn upload của hosting.');
-   $size=(int)$file['size'];if($size<1||$size>104857600)throw new RuntimeException('Company Profile phải có dung lượng từ 1 byte đến 100 MB.');
+   $size=(int)$file['size'];if($size<1||$size>104857600)throw new RuntimeException(qltk_t('Company Profile phải có dung lượng từ 1 byte đến 100 MB.'));
    $ext=strtolower(pathinfo((string)$file['name'],PATHINFO_EXTENSION));$mime=function_exists('mime_content_type')?(string)mime_content_type((string)$file['tmp_name']):'';
-   if($ext!=='pdf'||$mime!=='application/pdf')throw new RuntimeException('Hiện chỉ nhận Company Profile định dạng PDF.');
-   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối. Hãy kết nối trước khi upload Company Profile.');
+   if($ext!=='pdf'||$mime!=='application/pdf')throw new RuntimeException(qltk_t('Hiện chỉ nhận Company Profile định dạng PDF.'));
+   $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException(qltk_t('OneDrive chưa kết nối. Hãy kết nối trước khi upload Company Profile.'));
    $folder=qltk_od_create_consultant_company_folder($company,$od);
    $q=$db->prepare('SELECT COALESCE(MAX(revision_no),0)+1 FROM consultant_company_profiles WHERE company_id=?');$q->execute([$companyId]);$revision=(int)$q->fetchColumn();
    $stored='Company_Profile_v'.str_pad((string)$revision,2,'0',STR_PAD_LEFT).'_'.date('Ymd_His').'.pdf';
    $uploaded=qltk_od_upload_to_folder((string)$file['tmp_name'],$stored,$folder['profile_folder_id'],$od);
-   if(empty($uploaded['id']))throw new RuntimeException('OneDrive chưa xác nhận file đã được lưu.');
+   if(empty($uploaded['id']))throw new RuntimeException(qltk_t('OneDrive chưa xác nhận file đã được lưu.'));
    $db->prepare('UPDATE consultant_companies SET drive_folder_id=?,drive_folder_url=?,updated_at=NOW() WHERE id=?')->execute([$folder['folder_id'],$folder['folder_url'],$companyId]);
    $db->prepare('INSERT INTO consultant_company_profiles(company_id,revision_no,original_filename,stored_filename,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?,?)')->execute([$companyId,$revision,basename((string)$file['name']),$uploaded['name'],$size,'application/pdf',hash_file('sha256',(string)$file['tmp_name'])?:'',(string)$uploaded['id'],(string)($uploaded['webUrl']??''),$userId]);
    $notice='Đã tải Company Profile phiên bản v'.$revision.' lên thư mục TVTK dùng chung.';
-  }else{throw new RuntimeException('Thao tác không hợp lệ.');}
+  }else{throw new RuntimeException(qltk_t('Thao tác không hợp lệ.'));}
  }
 }catch(Throwable $e){$error=$e->getMessage();}
 if(isset($_GET['created']))$notice='Đã tạo hồ sơ TVTK dùng chung.';
