@@ -83,7 +83,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $q=$db->prepare("INSERT INTO project_directory_units(project_id,unit_name,unit_kind,sort_order,active,created_by,updated_by) VALUES(?,?,'external',100,1,?,?)");
    $q->execute([$projectId,$name,$userId,$userId]);
    pd_event($db,$projectId,$userId,'unit_created','Thêm Ban/Phòng: '.$name);
-   $_SESSION['project_directory_notice']='Đã thêm Ban/Phòng '.$name.'.';header('Location: project_directory.php?project_id='.$projectId);exit;
+   $_SESSION['project_directory_notice']=qltk_t('Đã thêm Ban/Phòng').' '.$name.'.';header('Location: project_directory.php?project_id='.$projectId);exit;
   }
   if($action==='save_external_member'){
    $memberId=(int)($_POST['member_id']??0);$unitId=(int)($_POST['unit_id']??0);
@@ -115,7 +115,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $q->execute([$memberId,$projectId,$projectId]);$m=$q->fetch();if(!$m)throw new RuntimeException(qltk_t('Không tìm thấy thành viên Ban QLTK.'));
    $db->prepare('UPDATE project_directory_members SET phone=?,updated_by=? WHERE id=? AND project_id=?')->execute([$phone,$userId,$memberId,$projectId]);
    pd_event($db,$projectId,$userId,'member_updated','Cập nhật số điện thoại thành viên Ban QLTK: '.$m['name']);
-   $_SESSION['project_directory_notice']='Đã cập nhật số điện thoại.';header('Location: project_directory.php?project_id='.$projectId);exit;
+   $_SESSION['project_directory_notice']=qltk_t('Đã cập nhật số điện thoại.');header('Location: project_directory.php?project_id='.$projectId);exit;
   }
   if($action==='save_notification_preferences'){
    $memberId=(int)($_POST['member_id']??0);
@@ -144,7 +144,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     try{$backlogSent=qltk_notify_pending_review_backlog($db,$projectId,(int)$member['user_id']);}
     catch(Throwable $mailError){error_log('[QLTK_EMAIL_BACKLOG_TRIGGER] '.$mailError->getMessage());}
    }
-   $_SESSION['project_directory_notice']='Đã lưu cấu hình thông báo cho '.$member['display_name'].'.'.($backlogSent?' Đã gửi bổ sung '.$backlogSent.' email hồ sơ đang chờ duyệt.':'');
+   $_SESSION['project_directory_notice']=qltk_t('Đã lưu cấu hình thông báo cho').' '.$member['display_name'].'.'.($backlogSent?' '.qltk_t('Đã gửi bổ sung').' '.$backlogSent.' '.qltk_t('email hồ sơ đang chờ duyệt.'):'');
    header('Location: project_directory.php?project_id='.$projectId);exit;
   }
   if($action==='deactivate_member'){
@@ -153,7 +153,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!$m)throw new RuntimeException(qltk_t('Chỉ có thể ngừng cán bộ liên hệ bên ngoài tại đây.'));
    $db->prepare('UPDATE project_directory_members SET active=0,updated_by=? WHERE id=? AND project_id=?')->execute([$userId,$memberId,$projectId]);
    pd_event($db,$projectId,$userId,'member_deactivated','Ngừng sử dụng cán bộ: '.$m['display_name']);
-   $_SESSION['project_directory_notice']='Đã ngừng sử dụng cán bộ; lịch sử vẫn được giữ lại.';header('Location: project_directory.php?project_id='.$projectId);exit;
+   $_SESSION['project_directory_notice']=qltk_t('Đã ngừng sử dụng cán bộ; lịch sử vẫn được giữ lại.');header('Location: project_directory.php?project_id='.$projectId);exit;
   }
   if($action==='deactivate_unit'){
    $unitId=(int)($_POST['unit_id']??0);
@@ -161,10 +161,10 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    if(!$unit)throw new RuntimeException(qltk_t('Không tìm thấy Ban/Phòng.'));
    $db->prepare('UPDATE project_directory_units SET active=0,updated_by=? WHERE id=? AND project_id=?')->execute([$userId,$unitId,$projectId]);
    pd_event($db,$projectId,$userId,'unit_deactivated','Ngừng sử dụng Ban/Phòng: '.$unit['unit_name']);
-   $_SESSION['project_directory_notice']='Đã ngừng Ban/Phòng '.$unit['unit_name'].'; dữ liệu cán bộ được giữ lại.';header('Location: project_directory.php?project_id='.$projectId);exit;
+   $_SESSION['project_directory_notice']=qltk_t('Đã ngừng Ban/Phòng').' '.$unit['unit_name'].qltk_t('; dữ liệu cán bộ được giữ lại.');header('Location: project_directory.php?project_id='.$projectId);exit;
   }
   throw new RuntimeException(qltk_t('Thao tác không hợp lệ.'));
- }catch(Throwable $e){$error=$e instanceof PDOException?'Không lưu được. Có thể email đã tồn tại trong Ban/Phòng này hoặc migration v23 chưa chạy.':$e->getMessage();}
+ }catch(Throwable $e){$error=$e instanceof PDOException?qltk_t('Không lưu được. Có thể email đã tồn tại trong Ban/Phòng này hoặc migration v23 chưa chạy.'):$e->getMessage();}
 }
 if($selectedProject){
  // Ban QLTK members are sourced from existing account/role assignments, never duplicated as separate accounts.
@@ -221,7 +221,7 @@ if($selectedProject){
 </style></head><body class="<?=!$canManageSelected?'directory-readonly':''?>">
 <?php qltk_render_app_nav($db,'directory',(string)($cfg['app_name']??'QLTK')); ?>
 <main><h1>Project Directory</h1><p class="muted"><?=qltk_t('Danh sách đầu mối theo từng Ban/Phòng của Project. Thành viên Ban QLTK lấy trực tiếp từ tài khoản và phân công hiện có; các Ban/Phòng bên ngoài quản lý như danh bạ dự án.')?><?php if(!$canManageSelected):?> <b><?=qltk_t('Chế độ xem:')?></b> <?=qltk_t('CV/GĐB chỉ tra cứu; quyền cập nhật thuộc Admin/CNDA.')?><?php endif?></p>
-<?php if($notice):?><div class="notice"><?=pdh($notice)?></div><?php endif?><?php if($error):?><div class="error"><?=pdh($error)?></div><?php endif?>
+<?php if($notice):?><div class="notice"><?=pdh(qltk_t($notice))?></div><?php endif?><?php if($error):?><div class="error"><?=pdh($error)?></div><?php endif?>
 <?php if(!$projects):?><div class="card empty"><?=qltk_t('Chưa có Project được phân công quản lý.')?></div><?php else:?>
 <div class="card"><form method="get" class="row project-select-form"><div class="grow"><label for="project_id"><?=qltk_t('Project đang quản lý')?></label><select id="project_id" name="project_id"><?php foreach($projects as $p):?><option value="<?=pdh($p['id'])?>" <?=$projectId===(int)$p['id']?'selected':''?>><?=pdh($p['code'].' · '.$p['name'])?></option><?php endforeach?></select></div><button type="submit"><?=qltk_t('Mở Project')?></button></form></div>
 <?php if($selectedProject):?>
