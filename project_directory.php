@@ -73,13 +73,13 @@ if($projectId&&!$selectedProject){http_response_code(403);exit('Project không t
 $canManageSelected=$isAdmin||($projectId>0&&in_array($projectId,$leadProjectIds,true));
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!$canManageSelected)throw new RuntimeException('CV và GĐB chỉ có quyền xem Project Directory; thao tác cập nhật do Admin/CNDA thực hiện.');
-  if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
-  if(!$selectedProject)throw new RuntimeException('Hãy chọn Project trước khi cập nhật.');
+  if(!$canManageSelected)throw new RuntimeException(qltk_t('CV và GĐB chỉ có quyền xem Project Directory; thao tác cập nhật do Admin/CNDA thực hiện.'));
+  if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
+  if(!$selectedProject)throw new RuntimeException(qltk_t('Hãy chọn Project trước khi cập nhật.'));
   $action=(string)($_POST['action']??'');
   if($action==='add_unit'){
    $name=trim((string)($_POST['unit_name']??''));
-   if($name===''||mb_strlen($name)>200)throw new RuntimeException('Tên Ban/Phòng không được để trống và tối đa 200 ký tự.');
+   if($name===''||mb_strlen($name)>200)throw new RuntimeException(qltk_t('Tên Ban/Phòng không được để trống và tối đa 200 ký tự.'));
    $q=$db->prepare("INSERT INTO project_directory_units(project_id,unit_name,unit_kind,sort_order,active,created_by,updated_by) VALUES(?,?,'external',100,1,?,?)");
    $q->execute([$projectId,$name,$userId,$userId]);
    pd_event($db,$projectId,$userId,'unit_created','Thêm Ban/Phòng: '.$name);
@@ -91,12 +91,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $phone=trim((string)($_POST['phone']??''));$title=trim((string)($_POST['role_title']??''));$notes=trim((string)($_POST['notes']??''));
    $q=$db->prepare("SELECT id,unit_name FROM project_directory_units WHERE id=? AND project_id=? AND unit_kind='external' AND active=1");
    $q->execute([$unitId,$projectId]);$unit=$q->fetch();
-   if(!$unit)throw new RuntimeException('Ban/Phòng không hợp lệ hoặc đã ngừng hoạt động.');
-   if($name===''||mb_strlen($name)>200)throw new RuntimeException('Họ tên không được để trống.');
-   if(!filter_var($email,FILTER_VALIDATE_EMAIL))throw new RuntimeException('Cần nhập email hợp lệ cho cán bộ.');
+   if(!$unit)throw new RuntimeException(qltk_t('Ban/Phòng không hợp lệ hoặc đã ngừng hoạt động.'));
+   if($name===''||mb_strlen($name)>200)throw new RuntimeException(qltk_t('Họ tên không được để trống.'));
+   if(!filter_var($email,FILTER_VALIDATE_EMAIL))throw new RuntimeException(qltk_t('Cần nhập email hợp lệ cho cán bộ.'));
    if($memberId){
     $q=$db->prepare('SELECT id FROM project_directory_members WHERE id=? AND project_id=? AND unit_id=? AND user_id IS NULL');
-    $q->execute([$memberId,$projectId,$unitId]);if(!$q->fetchColumn())throw new RuntimeException('Không tìm thấy cán bộ cần cập nhật.');
+    $q->execute([$memberId,$projectId,$unitId]);if(!$q->fetchColumn())throw new RuntimeException(qltk_t('Không tìm thấy cán bộ cần cập nhật.'));
     $q=$db->prepare('UPDATE project_directory_members SET display_name=?,email=?,phone=?,role_title=?,notes=?,active=1,updated_by=? WHERE id=? AND project_id=?');
     $q->execute([$name,$email,$phone,$title,$notes,$userId,$memberId,$projectId]);
     pd_event($db,$projectId,$userId,'member_updated','Cập nhật cán bộ '.$name.' · '.$unit['unit_name']);
@@ -112,7 +112,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='save_internal_phone'){
    $memberId=(int)($_POST['member_id']??0);$phone=trim((string)($_POST['phone']??''));
    $q=$db->prepare("SELECT m.id,u.name FROM project_directory_members m JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.project_id=? AND m.unit_id IN (SELECT id FROM project_directory_units WHERE project_id=? AND unit_kind='internal') AND u.active=1");
-   $q->execute([$memberId,$projectId,$projectId]);$m=$q->fetch();if(!$m)throw new RuntimeException('Không tìm thấy thành viên Ban QLTK.');
+   $q->execute([$memberId,$projectId,$projectId]);$m=$q->fetch();if(!$m)throw new RuntimeException(qltk_t('Không tìm thấy thành viên Ban QLTK.'));
    $db->prepare('UPDATE project_directory_members SET phone=?,updated_by=? WHERE id=? AND project_id=?')->execute([$phone,$userId,$memberId,$projectId]);
    pd_event($db,$projectId,$userId,'member_updated','Cập nhật số điện thoại thành viên Ban QLTK: '.$m['name']);
    $_SESSION['project_directory_notice']='Đã cập nhật số điện thoại.';header('Location: project_directory.php?project_id='.$projectId);exit;
@@ -121,13 +121,13 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $memberId=(int)($_POST['member_id']??0);
    $q=$db->prepare("SELECT m.id,m.user_id,m.email,m.display_name,u.unit_kind FROM project_directory_members m JOIN project_directory_units u ON u.id=m.unit_id AND u.project_id=m.project_id WHERE m.id=? AND m.project_id=? AND m.active=1 AND u.active=1");
    $q->execute([$memberId,$projectId]);$member=$q->fetch();
-   if(!$member)throw new RuntimeException('Không tìm thấy cán bộ đang hoạt động trong Project này.');
+   if(!$member)throw new RuntimeException(qltk_t('Không tìm thấy cán bộ đang hoạt động trong Project này.'));
    $allowedEvents=['coordination_release','document_update','action_required','review_result','external_release'];
    $events=array_values(array_unique(array_intersect($allowedEvents,array_map('strval',(array)($_POST['events']??[])))));
    $allowedChannels=$member['user_id']!==null?['in_app','email']:['email'];
    $channels=array_values(array_unique(array_intersect($allowedChannels,array_map('strval',(array)($_POST['channels']??[])))));
    if(in_array('email',$channels,true)&&!filter_var((string)$member['email'],FILTER_VALIDATE_EMAIL)){
-    throw new RuntimeException('Cán bộ này chưa có email hợp lệ để nhận thông báo.');
+    throw new RuntimeException(qltk_t('Cán bộ này chưa có email hợp lệ để nhận thông báo.'));
    }
    $db->beginTransaction();
    try{
@@ -150,7 +150,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='deactivate_member'){
    $memberId=(int)($_POST['member_id']??0);
    $q=$db->prepare('SELECT display_name FROM project_directory_members WHERE id=? AND project_id=? AND user_id IS NULL');$q->execute([$memberId,$projectId]);$m=$q->fetch();
-   if(!$m)throw new RuntimeException('Chỉ có thể ngừng cán bộ liên hệ bên ngoài tại đây.');
+   if(!$m)throw new RuntimeException(qltk_t('Chỉ có thể ngừng cán bộ liên hệ bên ngoài tại đây.'));
    $db->prepare('UPDATE project_directory_members SET active=0,updated_by=? WHERE id=? AND project_id=?')->execute([$userId,$memberId,$projectId]);
    pd_event($db,$projectId,$userId,'member_deactivated','Ngừng sử dụng cán bộ: '.$m['display_name']);
    $_SESSION['project_directory_notice']='Đã ngừng sử dụng cán bộ; lịch sử vẫn được giữ lại.';header('Location: project_directory.php?project_id='.$projectId);exit;
@@ -158,12 +158,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($action==='deactivate_unit'){
    $unitId=(int)($_POST['unit_id']??0);
    $q=$db->prepare("SELECT unit_name FROM project_directory_units WHERE id=? AND project_id=? AND unit_kind='external'");$q->execute([$unitId,$projectId]);$unit=$q->fetch();
-   if(!$unit)throw new RuntimeException('Không tìm thấy Ban/Phòng.');
+   if(!$unit)throw new RuntimeException(qltk_t('Không tìm thấy Ban/Phòng.'));
    $db->prepare('UPDATE project_directory_units SET active=0,updated_by=? WHERE id=? AND project_id=?')->execute([$userId,$unitId,$projectId]);
    pd_event($db,$projectId,$userId,'unit_deactivated','Ngừng sử dụng Ban/Phòng: '.$unit['unit_name']);
    $_SESSION['project_directory_notice']='Đã ngừng Ban/Phòng '.$unit['unit_name'].'; dữ liệu cán bộ được giữ lại.';header('Location: project_directory.php?project_id='.$projectId);exit;
   }
-  throw new RuntimeException('Thao tác không hợp lệ.');
+  throw new RuntimeException(qltk_t('Thao tác không hợp lệ.'));
  }catch(Throwable $e){$error=$e instanceof PDOException?'Không lưu được. Có thể email đã tồn tại trong Ban/Phòng này hoặc migration v23 chưa chạy.':$e->getMessage();}
 }
 if($selectedProject){
