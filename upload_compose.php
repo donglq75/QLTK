@@ -686,7 +686,7 @@ if($canUpload){
  function renderSavedEditable(row,item){
   const line=document.createElement('div');line.className='scrollnote editable-saved-item';line.dataset.editableId=String(item.id||'');
   const link=document.createElement('a');link.href=item.url||'#';link.target='_blank';link.rel='noopener';link.textContent=String(item.name||'File nguồn')+' · '+Math.round(Number(item.size||0)/1024)+' KB';line.appendChild(link);
-  if(item.id){const remove=document.createElement('button');remove.type='button';remove.className='secondary remove-draft-editable';remove.dataset.editableId=String(item.id);remove.textContent=<?=json_encode(qltk_t("Bỏ file này"))?>;line.appendChild(remove);}
+  if(item.id&&item.allowRemove!==false){const remove=document.createElement('button');remove.type='button';remove.className='secondary remove-draft-editable';remove.dataset.editableId=String(item.id);remove.textContent=<?=json_encode(qltk_t("Bỏ file này"))?>;line.appendChild(remove);}
   row.querySelector('.editable-saved').appendChild(line);return line;
  }
  async function saveDraftAll(){
@@ -785,7 +785,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
     }p.draftSaved=!!page.page_onedrive_item_id;p.draftDirty=false;p.uploaded=page.status==='submitted';p.originalPageName=page.original_page_name||'';p.title=page.short_title||'';p.description=page.description||'';p.changeNote=page.change_note||'';
     row.querySelector('.ptitle').value=p.title;row.querySelector('.pdesc').value=p.description;row.querySelector('.pchange').value=p.changeNote;if(Number(page.update_document_id||0)){p.updateDocumentId=Number(page.update_document_id);if(row.querySelector('.ptarget'))row.querySelector('.ptarget').value=String(p.updateDocumentId);}
     row.querySelector('.page-state').textContent=p.uploaded?<?=json_encode(qltk_t("Đã gửi vào hàng đợi duyệt"))?>:(!p.draftSaved?<?=json_encode(qltk_t("Thiếu PDF trang · cần bổ sung file đã tách"))?>:(!sourceMeta.draftSourceSaved?<?=json_encode(qltk_t("Thiếu PDF gốc · cần bổ sung trước khi gửi"))?>:<?=json_encode(qltk_t("Đã lưu nháp trên OneDrive · PDF sẵn sàng"))?>));if(p.uploaded){row.querySelector('.page-state').className='page-state success';row.querySelectorAll('input,textarea').forEach(el=>el.disabled=true);}
-    if(page.editables&&page.editables.length){page.editables.forEach(x=>renderSavedEditable(row,{id:x.id,name:x.original_filename,size:x.file_size,url:x.onedrive_url}));}
+    if(page.editables&&page.editables.length){page.editables.forEach(x=>renderSavedEditable(row,{id:x.id,name:x.original_filename,size:x.file_size,url:x.onedrive_url,allowRemove:!p.uploaded}));}
     existingByGroup[page.source_group_key].push({pageNo:Number(page.source_page_no),row:row});
    });
    Object.keys(groups).forEach(groupKey=>{
