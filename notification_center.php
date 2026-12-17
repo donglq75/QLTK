@@ -5,7 +5,7 @@ ini_set('session.use_strict_mode','1');ini_set('session.cookie_httponly','1');in
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$isHttps,'httponly'=>true,'samesite'=>'Lax']);session_start();
 require_once __DIR__.'/qltk_i18n.php';
 if(empty($_SESSION['uid'])){header('Location: index.php');exit;}
-$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit('Chưa cấu hình QLTK.');}
+$cfgFile=__DIR__.'/config.php';if(!is_file($cfgFile)){http_response_code(503);exit(qltk_t('Chưa cấu hình QLTK.'));}
 $cfg=require $cfgFile;
 $db=new PDO('mysql:host='.$cfg['db_host'].';dbname='.$cfg['db_name'].';charset=utf8mb4',$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 require_once __DIR__.'/app_nav.php';
@@ -40,11 +40,11 @@ if(empty($_SESSION['notification_center_csrf']))$_SESSION['notification_center_c
 $csrf=(string)$_SESSION['notification_center_csrf'];$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên thao tác hết hạn. Hãy tải lại trang.');
+  if(!hash_equals($csrf,(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên thao tác hết hạn. Hãy tải lại trang.'));
   $id=(int)($_POST['notification_id']??0);
   if($id>0){
    $q=$db->prepare('SELECT target_url FROM project_notifications WHERE id=? AND user_id=? LIMIT 1');$q->execute([$id,$userId]);$target=$q->fetchColumn();
-   if($target===false)throw new RuntimeException('Không tìm thấy thông báo.');
+   if($target===false)throw new RuntimeException(qltk_t('Không tìm thấy thông báo.'));
    $db->prepare('UPDATE project_notifications SET read_at=COALESCE(read_at,NOW()) WHERE id=? AND user_id=?')->execute([$id,$userId]);
    $target=(string)$target;
    if($target!==''&&!preg_match('~^(?:https?:)?//|^[a-z][a-z0-9+.-]*:~i',$target)&&strpos($target,'/')!==0){header('Location: '.$target);exit;}
