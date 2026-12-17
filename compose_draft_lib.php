@@ -424,9 +424,12 @@ function ucd_remove_editable(PDO $db,int $userId,bool $isAdmin,int $draftId,int 
     $itemId=(string)($editable['onedrive_item_id']??'');
     if($itemId!==''){
         $token=qltk_od_token($od);$auth='Authorization: Bearer '.$token['access_token'];
-        $meta=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId). '?$select=id,parentReference',[$auth],null,'GET',true)['json'];
-        if((string)($meta['parentReference']['id']??'')!==(string)$draft['onedrive_folder_id'])ucd_fail(qltk_t('File không nằm trong thư mục bản nháp; QLTK không thực hiện xóa.'));
-        qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId),[$auth],null,'DELETE',true);
+        $metaResult=qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId). '?$select=id,parentReference',[$auth],null,'GET',true);
+        if((int)$metaResult['status']!==404){
+            $meta=$metaResult['json'];
+            if((string)($meta['parentReference']['id']??'')!==(string)$draft['onedrive_folder_id'])ucd_fail(qltk_t('File không nằm trong thư mục bản nháp; QLTK không thực hiện xóa.'));
+            qltk_od_http('https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($itemId),[$auth],null,'DELETE',true);
+        }
     }
     $db->prepare('DELETE FROM compose_draft_editables WHERE id=? AND draft_page_id=?')->execute([$editableId,$pageId]);
     $db->prepare('UPDATE compose_drafts SET updated_at=NOW() WHERE id=?')->execute([$draftId]);
