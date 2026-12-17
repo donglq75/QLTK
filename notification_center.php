@@ -15,6 +15,26 @@ $userId=(int)$_SESSION['uid'];
 qltk_sync_pending_review_notifications($db, $userId);
 qltk_sync_pending_release_package_notifications($db, $userId);
 function nc_h($v):string{return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function nc_translate_notification(string $value):string{
+    $translated=qltk_t($value);
+    if($translated!==$value)return $translated;
+    if(preg_match('/^Có (\\d+) hồ sơ chờ (Chủ nhiệm|Giám đốc Ban) duyệt · (.+)$/u',$value,$m)){
+        return qltk_t('Có').' '.$m[1].' '.qltk_t('hồ sơ chờ').' '.qltk_t($m[2]).' '.qltk_t('duyệt').' · '.$m[3];
+    }
+    if(preg_match('/^Có (\\d+) nội dung cần đánh giá ảnh hưởng · (.+)$/u',$value,$m)){
+        return qltk_t('Có').' '.$m[1].' '.qltk_t('nội dung cần đánh giá ảnh hưởng').' · '.$m[2];
+    }
+    if(strpos($value,'Gói cần hoàn thiện: ')===0)return qltk_t('Gói cần hoàn thiện: ').substr($value,strlen('Gói cần hoàn thiện: '));
+    $labels=['Tổng số hồ sơ đang chờ: ','Tổng số gói/bản vẽ cần đánh giá: ','Gói: ','Phần bộ môn đang chờ bạn: ','Dự án: ','Hồ sơ: ','Phiên bản: '];
+    $lines=preg_split('/(\\r\\n|\\n)/',$value);
+    foreach($lines as &$line){
+        $line=qltk_t($line);
+        foreach($labels as $label)if(strpos($line,$label)===0)$line=qltk_t($label).substr($line,strlen($label));
+        if(preg_match('/^… và (\\d+) hồ sơ khác$/u',$line,$m))$line='… '.qltk_t('và').' '.$m[1].' '.qltk_t('hồ sơ khác');
+    }
+    unset($line);
+    return implode("\\n",$lines);
+}
 if(empty($_SESSION['notification_center_csrf']))$_SESSION['notification_center_csrf']=bin2hex(random_bytes(32));
 $csrf=(string)$_SESSION['notification_center_csrf'];$error='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -48,5 +68,5 @@ $eventLabels=['coordination_release'=>qltk_t('Phối hợp bộ môn'),'document
 <?php if($error!==''):?><div class="error"><?=nc_h(qltk_t($error))?></div><?php endif?>
 <div class="toolbar"><a class="btn <?=$filter==='all'?'active':'alt'?>" href="notification_center.php"><?=nc_h(qltk_t("Tất cả"))?></a><a class="btn <?=$filter==='unread'?'active':'alt'?>" href="notification_center.php?filter=unread"><?=nc_h(qltk_t("Chưa đọc"))?></a>
 <?php if($unread>0):?><form method="post"><input type="hidden" name="csrf" value="<?=nc_h($csrf)?>"><button class="btn alt" name="mark_all_read" value="1" type="submit"><?=nc_h(qltk_t("Đánh dấu tất cả đã đọc"))?></button></form><?php endif?></div>
-<section class="panel"><?php foreach($notifications as $n):?><article class="notice <?=$n['read_at']?'':'unread'?>"><span class="dot <?=$n['read_at']?'read':''?>"></span><div class="content"><div class="title"><?=nc_h($n['title'])?></div><div class="meta"><?=nc_h($n['project_code'].' · '.$n['project_name'])?> · <?=nc_h(($eventLabels[$n['event_key']]??nc_h($n['event_key'])))?> · <?=nc_h(date('d/m/Y H:i',strtotime($n['created_at'])))?></div><div class="body"><?=nc_h($n['body'])?></div><form method="post" style="margin-top:10px"><input type="hidden" name="csrf" value="<?=nc_h($csrf)?>"><input type="hidden" name="notification_id" value="<?=$n['id']?>"><button class="btn alt" type="submit"><?=$n['read_at']?qltk_t('Mở nội dung liên quan'):qltk_t('Đọc và mở nội dung liên quan')?></button></form></div></article><?php endforeach?><?php if(!$notifications):?><div class="empty"><?=nc_h(qltk_t($filter==='unread'?'Không có thông báo chưa đọc.':'Chưa có thông báo nào. Khi có sự kiện liên quan đến công việc được phân công, thông báo sẽ xuất hiện tại đây.'))?></div><?php endif?></section>
+<section class="panel"><?php foreach($notifications as $n):?><article class="notice <?=$n['read_at']?'':'unread'?>"><span class="dot <?=$n['read_at']?'read':''?>"></span><div class="content"><div class="title"><?=nc_h(nc_translate_notification((string)$n['title']))?></div><div class="meta"><?=nc_h($n['project_code'].' · '.$n['project_name'])?> · <?=nc_h(($eventLabels[$n['event_key']]??nc_h($n['event_key'])))?> · <?=nc_h(date('d/m/Y H:i',strtotime($n['created_at'])))?></div><div class="body"><?=nc_h(nc_translate_notification((string)$n['body']))?></div><form method="post" style="margin-top:10px"><input type="hidden" name="csrf" value="<?=nc_h($csrf)?>"><input type="hidden" name="notification_id" value="<?=$n['id']?>"><button class="btn alt" type="submit"><?=$n['read_at']?qltk_t('Mở nội dung liên quan'):qltk_t('Đọc và mở nội dung liên quan')?></button></form></div></article><?php endforeach?><?php if(!$notifications):?><div class="empty"><?=nc_h(qltk_t($filter==='unread'?'Không có thông báo chưa đọc.':'Chưa có thông báo nào. Khi có sự kiện liên quan đến công việc được phân công, thông báo sẽ xuất hiện tại đây.'))?></div><?php endif?></section>
 </main></body></html>
