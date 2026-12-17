@@ -27,7 +27,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Phát hành gói | Đã dịch giao diện chính; bổ sung hộp xác nhận JavaScript | Đã dịch danh sách gói, nhận Ban/Phòng, trạng thái, hủy/duyệt hủy, snapshot, tham chiếu, cập nhật bộ môn, link public; bổ sung EN/ZH cho các hộp xác nhận tạo/thu hồi link, hủy gói, bỏ tham chiếu/hồ sơ và xác nhận hoàn thành bộ môn |
 | Sản phẩm phát hành và trang public | Đã dịch giao diện chính | Trang public có bộ chọn VI/EN/中文; dữ liệu hồ sơ và tên dự án được giữ nguyên |
 | MPP/WBS và cấu trúc Project | Đã dịch giao diện chính; tiếp tục hoàn thiện nhãn và xác nhận | Đã nối EN/ZH cho lỗi tạo/nhập MPP XML, ngày tháng, thời lượng, quyền CNDA, WBS cha, predecessor, cập nhật tiến độ thực tế, liên kết gói phát hành, nhãn loại quan hệ, hộp xác nhận xóa/gỡ đầu việc, báo cáo cảnh báo tiến độ, so sánh phiên bản và phần tóm tắt MPP |
-| Danh bạ TVTK / Project Directory | Đã dịch giao diện chính; bổ sung thông báo thao tác | Biểu mẫu, bảng, liên hệ, cấu hình nhận thông báo, tạo/liên kết TVTK, Company Profile, cập nhật điện thoại, ngừng sử dụng cán bộ/Ban/Phòng và lỗi lưu; dữ liệu tên/mã TVTK và Project giữ nguyên |
+| Danh bạ TVTK / Project Directory | Đã dịch giao diện chính; bổ sung thông báo thao tác và hoàn thiện nhãn còn sót | Biểu mẫu, bảng, liên hệ, cấu hình nhận thông báo, tạo/liên kết TVTK, Company Profile, cập nhật điện thoại, ngừng sử dụng cán bộ/Ban/Phòng và lỗi lưu; dữ liệu tên/mã TVTK và Project giữ nguyên |
 | Tài khoản và phân quyền | Đã dịch giao diện chính; bổ sung thông báo thao tác | Đã nối EN/ZH cho tạo tài khoản, cập nhật phân công, vô hiệu hóa/xóa tài khoản, ngừng phân công và lỗi lưu; giữ nguyên tên/email người dùng |
 | Đề xuất cấu trúc OneDrive | Đã dịch giao diện chính; bổ sung thông báo và nội dung notification | Đã nối EN/ZH cho gửi đề xuất, duyệt/từ chối, chờ System Admin thực hiện, thông báo lý do và kết quả tạo/cập nhật thư mục; không thay đổi dữ liệu cấu trúc |
 | API bộ chọn OneDrive | Đã dịch thông báo người dùng | Lỗi phiên, mã thư mục/tệp, định dạng và giới hạn dung lượng |
@@ -37,6 +37,10 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 | Màn hình quản trị legacy trong index.php | Đã dịch giao diện chính; bổ sung thông báo thao tác | Đã dịch thông báo đăng nhập, cấu hình bảo mật OneDrive, dung lượng, tải tệp, rà soát ARCHIVE, lưu trữ/khôi phục/xóa Project và tạo hồ sơ OneDrive; giữ nguyên tên thư mục OneDrive thực tế và mã dữ liệu |
 | Kiểm thử trực quan VI/EN/ZH | Chưa hoàn tất | Cần kiểm tra trên desktop và Android WebView; người dùng sẽ góp ý các lỗi dịch thực tế |
 
+## Cập nhật lượt rà soát 17/12/2026
+- `consultant_catalog.php`: hoàn thiện nhãn Website/Project, trạng thái hoạt động/liên kết và placeholder; bổ sung EN/ZH đồng thời.
+- `schedule.php`: bổ sung bản dịch cho hướng dẫn nhập XML Microsoft Project, nhãn trước/sau khi điều chỉnh và hạn công việc; bổ sung EN/ZH đồng thời.
+
 ## Kiểm tra kỹ thuật
 - PHP lint đã thành công ở commit `6f77846` sau lượt cập nhật code mới nhất; cập nhật tài liệu tiến độ sau đó không làm thay đổi PHP.
 - Kiểm tra JavaScript nhúng của `upload_compose.php` đã thành công trong CI.
@@ -44,7 +48,7 @@ Hoàn thiện giao diện QLTK bằng tiếng Việt, English và 中文（简�
 - Audit từ điển cho dashboard, duyệt hồ sơ, quản trị tài khoản, cài đặt, đề xuất cấu trúc OneDrive, API OneDrive, CURRENT, MPP, phát hành gói, profile, nộp lại hồ sơ, danh bạ TVTK, Project Directory và legacy admin không còn khóa `qltk_t()` thiếu bản EN/ZH trong các trang đã kiểm tra; các chuỗi UI hiển thị trực tiếp tại nhóm trang này cũng đã được rà soát.
 
 ## Việc còn lại
-1. Tiếp tục rà soát các chuỗi xuất trực tiếp chưa đi qua `qltk_t()`, nhất là nhãn/confirm JavaScript, thông báo nghiệp vụ và email; hoàn thiện đồng thời EN và ZH.
+1. Tiếp tục rà soát các chuỗi xuất trực tiếp chưa đi qua `qltk_t()` ở các trang PHP còn lại, nhất là nhãn/confirm JavaScript, thông báo nghiệp vụ và email; hoàn thiện đồng thời EN và ZH.
 2. Kiểm tra chất lượng thuật ngữ EN/ZH trong ngữ cảnh thực tế; EN là ngôn ngữ kiểm thử chức năng chính, ZH được người dùng đối chiếu bằng Google Dịch và góp ý.
 3. Kiểm thử trực quan với các vai trò Chuyên viên, Chủ nhiệm dự án và Giám đốc Ban.
 4. Đóng gói PHP và SQL/migration thành một bộ cập nhật duy nhất có đủ cả EN và ZH.
