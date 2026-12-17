@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                     $sql = file_get_contents(__DIR__ . '/schema.sql');
                     if ($sql === false || trim($sql) === '') {
-                        throw new RuntimeException('Không đọc được schema.sql.');
+                        throw new RuntimeException(qltk_t('Không đọc được schema.sql.'));
                     }
                     foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) {
                         $pdo->exec($stmt);
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $q = $pdo->prepare("INSERT INTO users(name,email,password_hash,role) VALUES(?,?,?,'admin')");
                     $q->execute([$name, $email, password_hash($pass, PASSWORD_DEFAULT)]);
                     if (file_put_contents(__DIR__ . '/installed.lock', date(DATE_ATOM), LOCK_EX) === false) {
-                        throw new RuntimeException('Không tạo được dấu cài đặt.');
+                        throw new RuntimeException(qltk_t('Không tạo được dấu cài đặt.'));
                     }
                     session_regenerate_id(true);
                     $msg = 'Cài đặt hoàn tất. Xóa setup.php khỏi hosting, sau đó đăng nhập tại index.php.';
