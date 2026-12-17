@@ -832,7 +832,7 @@ sourceGroupsEnsured.add(p.bundleKey);p.sourceMeta.draftSourceSaved=true;p.source
   const recover=e.target.closest('.recover-draft');if(recover){const id=Number(recover.dataset.id);if(activeDraftId===id&&draftRecovery){const picker=draftRecovery.querySelector('input[type="file"]');if(picker){picker.click();return;}}await openDraft(id);if(activeDraftId===id&&draftRecovery){draftRecovery.scrollIntoView({behavior:'smooth',block:'center'});draftState.textContent=<?=json_encode(qltk_t("Đã mở bản nháp. Chọn PDF nguồn tương ứng trong khu vực khôi phục ngay bên dưới danh sách bản nháp."))?>;}return;}
   const del=e.target.closest('.delete-draft');if(!del)return;
   const id=Number(del.dataset.id);const item=del.closest('.draft-item');const small=item?item.querySelector('small'):null;
-  if(!confirm(<?=json_encode(qltk_t("Xóa bản nháp #"))?>+id+'?\n\nQLTK sẽ xóa các PDF trang, PDF nguồn và file editable còn nằm trong khu vực 0. BẢN NHÁP trên OneDrive. Các trang đã gửi duyệt và file đã chuyển sang hồ sơ chính thức sẽ được giữ nguyên. Không thể hoàn tác.'))return;
+  if(!confirm(<?=json_encode(qltk_t("Xóa bản nháp #"))?>+id+'?\n\n'+<?=json_encode(qltk_t('QLTK sẽ xóa các PDF trang, PDF nguồn và file editable còn nằm trong khu vực 0. BẢN NHÁP trên OneDrive. Các trang đã gửi duyệt và file đã chuyển sang hồ sơ chính thức sẽ được giữ nguyên. Không thể hoàn tác.'))?>)return;
   del.disabled=true;del.textContent=<?=json_encode(qltk_t("Đang xóa…"))?>;
   try{const fd=new FormData();fd.append('action','delete_draft');fd.append('csrf',csrf);fd.append('draft_id',id);const result=await postCompose(fd);
    if(activeDraftId===id){activeDraftId=0;rows.innerHTML='';pages.splice(0,pages.length);lockDraftScope();saveDraftButton.disabled=true;send.disabled=true;}
