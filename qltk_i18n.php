@@ -1612,6 +1612,10 @@ function qltk_t(string $text): string {
         'Trạng thái: ' => 'Status: ',
         'Bộ môn: ' => 'Discipline: ',
         'nội dung đánh giá khác' => 'other assessment items',
+        'Tổng quan công việc · QLTK' => 'Work overview · QLTK',
+        'Tài khoản của tôi · QLTK' => 'My account · QLTK',
+        'Project của tôi · QLTK' => 'My projects · QLTK',
+        'Đầu mối' => 'Contact',
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3212,6 +3216,10 @@ function qltk_t(string $text): string {
         'Trạng thái: ' => '状态：',
         'Bộ môn: ' => '专业：',
         'nội dung đánh giá khác' => '项其他评估内容',
+        'Tổng quan công việc · QLTK' => '工作总览 · QLTK',
+        'Tài khoản của tôi · QLTK' => '我的账户 · QLTK',
+        'Project của tôi · QLTK' => '我的项目 · QLTK',
+        'Đầu mối' => '联系人',
       ]
     ];
     $lang=qltk_language();
