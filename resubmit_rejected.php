@@ -17,24 +17,24 @@ if(!$canSpecialist){http_response_code(403);exit(qltk_t('Chức năng này dành
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
  try{
-  if(!hash_equals((string)($_SESSION['resubmit_rejected_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException('Phiên biểu mẫu hết hạn. Hãy tải lại trang.');
-  $documentId=(int)($_POST['document_id']??0);if($documentId<1)throw new RuntimeException('Thiếu mã hồ sơ cần nộp lại.');
+  if(!hash_equals((string)($_SESSION['resubmit_rejected_csrf']??''),(string)($_POST['csrf']??'')))throw new RuntimeException(qltk_t('Phiên biểu mẫu hết hạn. Hãy tải lại trang.'));
+  $documentId=(int)($_POST['document_id']??0);if($documentId<1)throw new RuntimeException(qltk_t('Thiếu mã hồ sơ cần nộp lại.'));
   $db->beginTransaction();
   $dq=$db->prepare('SELECT d.*,p.code project_code,p.name project_name,a.code area_code,b.code building_code,ps.stage_code,di.code discipline_code,di.name discipline_name,pc.consultant_code,pc.consultant_name,cp.package_code,cp.package_name,ct.contractor_code,ct.contractor_name FROM documents d JOIN projects p ON p.id=d.project_id LEFT JOIN project_areas a ON a.id=d.project_area_id LEFT JOIN project_buildings b ON b.id=d.project_building_id LEFT JOIN project_stages ps ON ps.id=d.project_stage_id LEFT JOIN disciplines di ON di.id=d.discipline_id LEFT JOIN project_consultants pc ON pc.id=d.project_consultant_id LEFT JOIN project_contract_packages cp ON cp.id=d.project_contract_package_id LEFT JOIN project_contractors ct ON ct.id=d.project_contractor_id WHERE d.id=? AND p.archived_at IS NULL FOR UPDATE');
-  $dq->execute([$documentId]);$doc=$dq->fetch();if(!$doc)throw new RuntimeException('Không tìm thấy hồ sơ.');
-  if(!$isAdmin){$perm=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND discipline_id=? AND active=1 LIMIT 1");$perm->execute([$userId,(int)$doc['project_id'],(int)$doc['discipline_id']]);if(!$perm->fetchColumn())throw new RuntimeException('Bạn không được phân công vào dự án/bộ môn của hồ sơ này.');}
+  $dq->execute([$documentId]);$doc=$dq->fetch();if(!$doc)throw new RuntimeException(qltk_t('Không tìm thấy hồ sơ.'));
+  if(!$isAdmin){$perm=$db->prepare("SELECT id FROM project_user_roles WHERE user_id=? AND project_id=? AND role_key='specialist' AND discipline_id=? AND active=1 LIMIT 1");$perm->execute([$userId,(int)$doc['project_id'],(int)$doc['discipline_id']]);if(!$perm->fetchColumn())throw new RuntimeException(qltk_t('Bạn không được phân công vào dự án/bộ môn của hồ sơ này.'));}
   $lq=$db->prepare('SELECT * FROM document_files WHERE document_id=? ORDER BY sequence_no DESC,id DESC LIMIT 1 FOR UPDATE');$lq->execute([$documentId]);$last=$lq->fetch();
-  if(!$last||!in_array($last['review_status'],['rejected_lead','rejected_director'],true))throw new RuntimeException('Chỉ hồ sơ có phiên bản mới nhất bị trả lại mới được nộp lại. Bản đang chờ hoặc đã duyệt không thể sửa.');
-  if(empty($_FILES['replacement_pdf'])||(int)($_FILES['replacement_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException('Chưa chọn được PDF mới. Sau khi chỉnh sửa và lưu file, hãy chọn lại file vừa lưu trên thiết bị.');
+  if(!$last||!in_array($last['review_status'],['rejected_lead','rejected_director'],true))throw new RuntimeException(qltk_t('Chỉ hồ sơ có phiên bản mới nhất bị trả lại mới được nộp lại. Bản đang chờ hoặc đã duyệt không thể sửa.'));
+  if(empty($_FILES['replacement_pdf'])||(int)($_FILES['replacement_pdf']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK)throw new RuntimeException(qltk_t('Chưa chọn được PDF mới. Sau khi chỉnh sửa và lưu file, hãy chọn lại file vừa lưu trên thiết bị.'));
   $tmp=(string)$_FILES['replacement_pdf']['tmp_name'];$size=(int)$_FILES['replacement_pdf']['size'];$original=basename((string)$_FILES['replacement_pdf']['name']);
-  if($size<1||$size>50*1024*1024)throw new RuntimeException('PDF rỗng hoặc vượt giới hạn 50 MB.');
-  $fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')throw new RuntimeException('Tệp thay thế không phải PDF hợp lệ.');
-  $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException('OneDrive chưa kết nối.');
+  if($size<1||$size>50*1024*1024)throw new RuntimeException(qltk_t('PDF rỗng hoặc vượt giới hạn 50 MB.'));
+  $fh=@fopen($tmp,'rb');$sig=$fh?fread($fh,5):'';if($fh)fclose($fh);if($sig!=='%PDF-')throw new RuntimeException(qltk_t('Tệp thay thế không phải PDF hợp lệ.'));
+  $od=qltk_od_read();if(empty($od['access_token']))throw new RuntimeException(qltk_t('OneDrive chưa kết nối.'));
   $parts=[rrsegment((string)$doc['project_code']),rrsegment((string)$doc['area_code']),rrsegment((string)$doc['building_code']),rrsegment((string)$doc['discipline_code']),rrsegment((string)(!empty($doc['project_contract_package_id'])?'SHOP':$doc['stage_code'])),rrsegment((string)(!empty($doc['project_contract_package_id'])?$doc['package_code']:$doc['consultant_code'])),rrsegment((string)(!empty($doc['project_contract_package_id'])?$doc['contractor_code']:'')),rrsegment((string)($doc['short_title']?:$doc['title']))];
   $parts=array_values(array_filter($parts,static function($v){return $v!=='';}));$base=implode('_',$parts);
   $sequence=(int)$last['sequence_no']+1;$revision='v'.$sequence;$fileName=$base.'_'.$revision.'.pdf';
   $pending=(string)$last['pending_folder_id'];$official=(string)$last['official_folder_id'];$archive=(string)$last['archive_folder_id'];
-  if($pending===''||$official===''||$archive==='')throw new RuntimeException('Thiếu thông tin thư mục OneDrive của hồ sơ. Hãy báo Admin kiểm tra.');
+  if($pending===''||$official===''||$archive==='')throw new RuntimeException(qltk_t('Thiếu thông tin thư mục OneDrive của hồ sơ. Hãy báo Admin kiểm tra.'));
   $uploaded=qltk_od_upload_to_folder($tmp,$fileName,$pending,$od);$sha=hash_file('sha256',$tmp)?:'';$mime='application/pdf';
   $ins=$db->prepare("INSERT INTO document_files(document_id,revision,sequence_no,file_name,original_filename,short_title,description,change_note,file_size,mime_type,file_sha256,onedrive_item_id,onedrive_url,uploaded_by,review_status,is_current,pending_folder_id,official_folder_id,archive_folder_id,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending_lead',0,?,?,?,NOW())");
   $ins->execute([$documentId,$revision,$sequence,(string)($uploaded['name']??$fileName),$original,(string)($doc['short_title']?:$doc['title']),(string)($doc['description']??''),trim((string)($_POST['change_note']??'')),(int)($uploaded['size']??$size),$mime,$sha,(string)($uploaded['id']??''),(string)($uploaded['webUrl']??''),$userId,$pending,$official,$archive]);
