@@ -1600,6 +1600,7 @@ function qltk_t(string $text): string {
         'Các bản thành công đã được bỏ chọn; bạn có thể kiểm tra và chỉ chọn lại các bản lỗi.' => 'Successfully processed drawings have been deselected. Review the results and select only the failed drawings to retry.',
         'Danh sách sẽ tự tải lại.' => 'The list will reload automatically.',
         ' bản được chọn không thuộc thao tác này và sẽ được bỏ qua.' => ' selected item(s) are not eligible for this action and will be skipped.',
+
       ],
       'zh'=>[
         'Tổng quan công việc'=>'工作总览','Tổng quan'=>'总览','Dự án'=>'项目',
@@ -3184,6 +3185,7 @@ function qltk_t(string $text): string {
         'Các bản thành công đã được bỏ chọn; bạn có thể kiểm tra và chỉ chọn lại các bản lỗi.' => '已取消勾选成功处理的图纸。请检查结果，并仅重新选择失败的图纸重试。',
         'Danh sách sẽ tự tải lại.' => '列表将自动重新加载。',
         ' bản được chọn không thuộc thao tác này và sẽ được bỏ qua.' => '个所选项目不适用于此操作，将被跳过。',
+
       ]
     ];
     $lang=qltk_language();
