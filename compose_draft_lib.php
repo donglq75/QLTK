@@ -467,6 +467,28 @@ function ucd_load_draft(PDO $db,int $userId,bool $isAdmin,int $draftId,array $od
 }
 
 
+/** Keep consultant source PDFs in BY TVTK without overwriting an unrelated file with the same name. */
+function ucd_source_target_name(string $itemId,string $folderId,string $originalName,string $group,array $od): string {
+    $token=qltk_od_token($od);$auth='Authorization: Bearer '.$token['access_token'];
+    $lookup=function(string $name)use($folderId,$auth): array {
+        $url='https://graph.microsoft.com/v1.0/me/drive/items/'.rawurlencode($folderId).':/'.rawurlencode($name);
+        return qltk_od_http($url,[$auth],null,'GET',true);
+    };
+    $existing=$lookup($originalName);
+    if((int)$existing['status']!==200)return $originalName;
+    $item=$existing['json'];
+    if((string)($item['id']??'')===$itemId)return $originalName;
+    $extension=pathinfo($originalName,PATHINFO_EXTENSION);
+    $stem=$extension!==''?substr($originalName,0,-strlen($extension)-1):$originalName;
+    $suffix='_SRC_'.substr(hash('sha256',$group),0,10);
+    $candidate=$stem.$suffix.($extension!==''?'.'.$extension:'');
+    $collision=$lookup($candidate);
+    if((int)$collision['status']===200&&(string)($collision['json']['id']??'')!==$itemId){
+        ucd_fail('BY TVTK đã có cả tệp nguồn trùng tên lẫn tên dự phòng "'.$candidate.'". QLTK chưa di chuyển hoặc ghi đè tệp nào; hãy kiểm tra thư mục này.');
+    }
+    return $candidate;
+}
+
 function ucd_od_move_rename(string $itemId,string $folderId,string $name,array $od): array {
     if($itemId===''||$folderId==='')ucd_fail(qltk_t('Thiếu mã tệp hoặc thư mục OneDrive khi chuyển bản nháp.'));
     $token=qltk_od_token($od);$auth='Authorization: Bearer '.$token['access_token'];
@@ -678,6 +700,9 @@ function ucd_submit_draft_page(PDO $db,int $userId,bool $isAdmin,int $draftId,in
             $sourceOldName=(string)$source['file_name'];$sourceNewName=basename((string)$source['source_name']);
             $sourceTargetFolder=$byFolder;
             if(($draft['scope_type']??'design')==='construction'){$sourceGroupFolder=qltk_od_ensure_child_folder($byFolder,'HS_'.$group,$od);$sourceTargetFolder=(string)($sourceGroupFolder['id']??'');if($sourceTargetFolder==='')ucd_fail(qltk_t('Không tạo được thư mục lưu bộ file gốc của nhà thầu.'));}
+            // A previous submission or another draft may already own the original filename in BY TVTK.
+            // Preserve that file and give this source group a deterministic, collision-safe name.
+            $sourceNewName=ucd_source_target_name($sourceItemId,$sourceTargetFolder,$sourceNewName,$group,$od);
             $sourceMoved=ucd_od_move_rename($sourceItemId,$sourceTargetFolder,$sourceNewName,$od);
             $moved[]=['id'=>$sourceItemId,'folder'=>(string)$draft['onedrive_folder_id'],'name'=>$sourceOldName];
             $sourceItemId=(string)($sourceMoved['id']??$sourceItemId);
